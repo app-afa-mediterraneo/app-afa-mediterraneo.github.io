@@ -63,7 +63,7 @@
   const SINO = ['fijado', 'abierta', 'abierto', 'disponible', 'secreto', 'comunicaciones', 'inscripcion', 'vigente', 'publicado'];
   // Valores cerrados de las tablas que rellena la app (los de contenido están en ESQUEMAS).
   const ESTADOS = {
-    familias: ['PENDIENTE_PAGO', 'SOCIA', 'BAJA'], tutores: ['ACTIVO', 'INVITADO', 'SOLICITADO'], pagos: ['PENDIENTE', 'CONFIRMADO', 'RECHAZADO', 'ANULADO'],
+    familias: ['PENDIENTE_PAGO', 'SOCIA', 'NO_SOCIA', 'BAJA'], tutores: ['ACTIVO', 'INVITADO', 'SOLICITADO'], pagos: ['PENDIENTE', 'CONFIRMADO', 'RECHAZADO', 'ANULADO'],
     pedidos: ['PENDIENTE', 'PAGADO', 'ENTREGADO', 'ANULADO'], inscripciones: ['ACTIVA', 'ESPERA', 'BAJA'], apuntados: ['APUNTADO', 'ESPERA', 'BAJA'],
     asistentes: ['APUNTADO', 'ESPERA', 'BAJA'], papeletas: ['RESERVADA', 'PAGADA', 'ANULADA'], consultas: ['ABIERTA', 'RESPONDIDA'],
     asambleas: ['BORRADOR', 'CONVOCADA', 'CELEBRADA'], puntos: ['PENDIENTE', 'ABIERTA', 'CERRADA'], banco: ['PENDIENTE', 'CONFIRMADO', 'DESCARTADO'],
@@ -77,7 +77,7 @@
   const SECRETARIA = ['PRESIDENCIA', 'SECRETARIA'];
   const GESTION = ['PRESIDENCIA', 'SECRETARIA', 'TESORERIA'];
   const CARGO_ACCION = {
-    'junta.pago.confirmar': TESORERIA, 'junta.pago.rechazar': TESORERIA, 'junta.pago.registrar': TESORERIA, 'junta.pago.anular': TESORERIA, 'junta.familia.cuota': TESORERIA, 'junta.papeleta.anular': TESORERIA, 'junta.familia.alta': TESORERIA,
+    'junta.pago.confirmar': TESORERIA, 'junta.pago.rechazar': TESORERIA, 'junta.pago.registrar': TESORERIA, 'junta.familia.nosocia': TESORERIA, 'junta.pago.anular': TESORERIA, 'junta.familia.cuota': TESORERIA, 'junta.papeleta.anular': TESORERIA, 'junta.familia.alta': TESORERIA,
     'junta.banco.cruzar': TESORERIA, 'junta.banco.confirmar': TESORERIA, 'junta.banco.descartar': TESORERIA, 'junta.config.guardar': TESORERIA,
     'junta.asamblea.guardar': SECRETARIA, 'junta.asamblea.convocar': SECRETARIA, 'junta.asamblea.acta': SECRETARIA, 'junta.asamblea.sala': SECRETARIA, 'junta.familia.baja': SECRETARIA,
     'junta.punto.guardar': SECRETARIA, 'junta.punto.estado': SECRETARIA, 'junta.socios.importar': SECRETARIA, 'junta.union.listar': SECRETARIA, 'junta.union.responder': SECRETARIA, 'junta.escritos.importar': SECRETARIA,
@@ -869,6 +869,7 @@
       inscripciones: ['actividades', 'actividadId', 'ACTIVA'], apuntados: ['turnos', 'turnoId', 'APUNTADO'], asistentes: ['eventos', 'eventoId', 'APUNTADO'],
     };
     const cuantas = (x) => x.personas || 1;
+    const pagadoDe = (id) => leer('pagos').some((p) => p.refId === id && p.estado === 'CONFIRMADO');
     function plazas(t, padre) {
       const def = LISTAS[t];
       const filas = leer(t).filter((x) => x[def[1]] === padre.id);
@@ -880,6 +881,11 @@
       const cabe = p.libres === null || (p.libres >= cuantas(datos) && p.espera === 0);
       const f = Object.assign({ estado: cabe ? LISTAS[t][2] : 'ESPERA' }, datos);
       f[LISTAS[t][1]] = padre.id;
+      // Quien se dio de baja habiendo pagado recupera su plaza: no se le cobra otra vez.
+      const antes = leer(t).filter((x) => x.estado === 'BAJA' && x[LISTAS[t][1]] === padre.id && x.familiaId === f.familiaId && x.alumnoId === f.alumnoId && cuantas(datos) <= cuantas(x) && pagadoDe(x.id))[0];
+      if (antes && cabe) return actualizar(t, antes, f);
+      // Si toca esperar, pasa al final de la cola (la cola va por orden de fila) conservando su número y su pago.
+      if (antes) { borrar(t, antes.id); return insertar(t, Object.assign({}, antes, f, { id: antes.id })); }
       return insertar(t, f);
     }
     // Al quedar una plaza libre entra la primera familia que espera, por orden.
@@ -966,11 +972,26 @@
       const sorteos = leer('sorteos');
       return ids.some((id) => { const x = sorteos.filter((y) => y.id === id)[0]; return !x || !/^\d{4}-\d{2}-\d{2}$/.test(x.fecha) || x.fecha <= (dia || hoy()); });
     }
+    // Ya se soltó lo que se iba a pagar (o la familia se fue): aunque la orden siga aprobada, no se captura.
+    function soltado(p) {
+      if (p.familiaId && !leer('familias').some((f) => f.id === p.familiaId && f.estado !== 'BAJA')) return true;
+      if (p.tipo === 'ACTIVIDAD' || p.tipo === 'EVENTO') return !leer(p.tipo === 'ACTIVIDAD' ? 'inscripciones' : 'asistentes').some((x) => x.id === p.refId && x.estado !== 'BAJA');
+      if (p.tipo === 'TIENDA' && p.refId) return !leer('pedidos').some((x) => x.id === p.refId && x.estado !== 'ANULADO');
+      return false;
+    }
     // Antes de soltar un pago pendiente se mira si PayPal ya lo ha cobrado.
-    function sinCobrarEnPaypal(pagos) {
+    // Con mirar=true nunca se captura: quien se da de baja o rechaza un pago no puede acabar cobrando.
+    function sinCobrarEnPaypal(pagos, mirar) {
       pagos.filter((p) => p.paypal_orden && env.paypal).forEach((p) => {
-        try { comprobarPaypal(p); } catch (e) { if (e.codigo !== 'PAYPAL_NO_COMPLETADO') throw e; return; }
+        try { comprobarPaypal(p, mirar); } catch (e) { if (e.codigo !== 'PAYPAL_NO_COMPLETADO') throw e; return; }
         throw fallo('YA_PAGADA');
+      });
+    }
+    // Para lo que no puede quedarse a medias (borrar la cuenta, quitar un hijo): devuelve los pagos que se pueden rechazar.
+    // El que PayPal ya cobró queda confirmado, y el que no se ha podido mirar sigue pendiente para la tarea diaria.
+    function sinCobro(pagos) {
+      return pagos.filter((p) => {
+        try { sinCobrarEnPaypal([p], true); return true; } catch (e) { if (!/^(YA_PAGADA|PAYPAL_|IMPORTE_)/.test(e.codigo)) throw e; return false; }
       });
     }
     // Reservas sin pagar que se dejan: quedan ANULADAS y vuelven a estar disponibles. Si iban en un pago pendiente, ese pago se anula
@@ -1051,14 +1072,14 @@
     // PayPal: solo se confirma con una captura COMPLETED, en euros, por el importe exacto y de este mismo pago.
     // El dinero solo se mueve al capturar aquí, orden por orden. Ante una cobrada, en trámite o que no responde se para:
     // así nunca se cobran dos órdenes del mismo pago.
-    function comprobarPaypal(p) {
+    function comprobarPaypal(p, mirar) {
       if (p.estado !== 'PENDIENTE') return p;
       const ordenes = ordenesDe(p); const vivas = [];
       if (!ordenes.length) throw fallo('PAYPAL_NO_COMPLETADO');
       // Si ya consta cobrado por otra vía no se captura el dinero.
-      if (yaCobrado(p)) throw fallo('YA_PAGADA');
+      if (!mirar && yaCobrado(p)) throw fallo('YA_PAGADA');
       // Hecho el sorteo solo se mira: capturar sería cobrar un décimo con el resultado ya sabido.
-      const soloMirar = sorteoHecho(p);
+      const soloMirar = mirar === true || soltado(p) || sorteoHecho(p);
       for (let i = 0; i < ordenes.length; i++) {
         let r;
         try { r = env.paypal.comprobar(ordenes[i], soloMirar); } catch (e) {
@@ -1069,6 +1090,7 @@
         if (estado === 'PENDING') throw fallo('PAYPAL_EN_CURSO');
         if (estado !== 'COMPLETED') { if (ORDEN_MUERTA.indexOf(estado) < 0) vivas.push(ordenes[i]); continue; }
         if (r.moneda !== 'EUR' || centimos(num(r.importe)) !== p.importe || r.pagoId !== p.id) { anotar('PayPal', 'Un cobro no coincide con el pago ' + p.referencia + '. Revísalo a mano'); throw fallo('IMPORTE_NO_COINCIDE'); }
+        if (yaCobrado(p)) throw fallo('YA_PAGADA');
         auditar('PayPal', 'pago.confirmar', p.id);
         return confirmarPago(p, 'PayPal', { metodo: 'PAYPAL' });
       }
@@ -1569,6 +1591,8 @@
     A['info.publica'] = ['opc', (d, s) => {
       const c = config(); const pub = {};
       CONFIG_PUBLICA.forEach((k) => { pub[k] = c[k]; });
+      // Quien tiene el enlace de un grupo entra y ve los teléfonos: solo socias y Junta. Un canal no los enseña.
+      if (/^https:\/\/chat\.whatsapp\.com(?![\w.-])/i.test(pub.whatsapp_canal) && !conSocios(s)) pub.whatsapp_canal = '';
       pub.paypal_automatico = Boolean(env.paypal);
       pub.paypal_sandbox = Boolean(env.paypal && env.paypal.sandbox); // entorno de pruebas de PayPal
       const ver = (nombre, fn) => seccion(nombre, fn, []);
@@ -1662,15 +1686,17 @@
         if (prev) { quedan[prev.id] = true; actualizar('alumnos', prev, datos); } else insertar('alumnos', Object.assign(datos, { familiaId: f.id }));
       });
       antes.filter((x) => !quedan[x.id]).forEach((x) => {
-        leer('inscripciones').filter((i) => i.alumnoId === x.id && i.estado !== 'BAJA').forEach((i) => darDeBaja('inscripciones', i));
+        leer('inscripciones').filter((i) => i.alumnoId === x.id && i.estado !== 'BAJA').forEach((i) => darDeBaja('inscripciones', i, true));
         borrar('alumnos', x.id);
       });
     }
     // Baja en una actividad, turno o evento: anula su pago pendiente y deja entrar a quien espera.
-    function darDeBaja(t, i) {
+    function darDeBaja(t, i, sinFallar) {
       if (i.estado === 'BAJA') return i;
+      let pend = leer('pagos').filter((p) => p.refId === i.id && p.estado === 'PENDIENTE');
+      if (sinFallar) pend = sinCobro(pend); else sinCobrarEnPaypal(pend, true);
       const r = actualizar(t, i, { estado: 'BAJA' });
-      leer('pagos').filter((p) => p.refId === i.id && p.estado === 'PENDIENTE').forEach((p) => actualizar('pagos', p, { estado: 'RECHAZADO' }));
+      pend.forEach((p) => actualizar('pagos', p, { estado: 'RECHAZADO' }));
       promover(t, i[LISTAS[t][1]]);
       return r;
     }
@@ -1683,7 +1709,7 @@
       const curso = config().curso;
       const datos = { nombre: linea(d.nombre, 'nombre', 100), telefono: telefono(d.telefono), consentimiento: VERSION_POLITICA + ' ' + env.ahora().toISOString(), comunicaciones: d.comunicaciones === true ? 'SI' : 'NO' };
       if (!f) f = insertar('familias', Object.assign(datos, { ref: refFamilia(maxRef() + 1), email: s.email, estado: 'PENDIENTE_PAGO', curso: curso }));
-      else f = actualizar('familias', f, Object.assign(datos, f.estado === 'SOCIA' && f.curso === curso ? {} : { curso: curso, estado: exenta(f) || cuotaPagada(f, curso) ? 'SOCIA' : 'PENDIENTE_PAGO' }));
+      else f = actualizar('familias', f, Object.assign(datos, f.estado === 'SOCIA' && f.curso === curso ? {} : { curso: curso, estado: exenta(f) || cuotaPagada(f, curso) ? 'SOCIA' : f.estado === 'NO_SOCIA' ? 'NO_SOCIA' : 'PENDIENTE_PAGO' }));
       ponerAlumnos(f, alumnos);
       return familiaVista(f);
     }];
@@ -1817,13 +1843,14 @@
     A['familia.tutor.quitar'] = ['fam', (d, s) => {
       const f = miFamilia(s); const t = porId('tutores', d.id);
       if (t.familiaId !== f.id || (!s.principal && t.email !== s.email)) throw fallo('NO_ENCONTRADO');
-      olvidarVoto(t.email, 'baja-' + nuevoId());
+      // Una invitación sin aceptar no da derecho a tocar nada de esa persona.
+      if (t.estado === 'ACTIVO') olvidarVoto(t.email, 'baja-' + nuevoId());
       borrar('tutores', t.id);
       return { quitado: true };
     }];
     A['familia.renovar'] = ['fam', (d, s) => {
       const f = miFamilia(s); const curso = config().curso;
-      if (f.curso === curso) throw fallo('YA_RENOVADA');
+      if (f.curso === curso && f.estado !== 'NO_SOCIA') throw fallo('YA_RENOVADA');
       if (d.alumnos !== undefined) ponerAlumnos(f, listaAlumnos(d.alumnos));
       return familiaVista(actualizar('familias', f, Object.assign({ curso: curso, estado: exenta(f) || cuotaPagada(f, curso) ? 'SOCIA' : 'PENDIENTE_PAGO' }, exenta(f) && !f.alta ? { alta: hoy() } : {})));
     }];
@@ -1899,7 +1926,11 @@
     }];
     A['consulta.enviar'] = ['fam', (d, s) => {
       if (leer('consultas').filter((c) => c.email === s.email && c.fecha === hoy()).length >= L.consultasDia) throw fallo('LIMITE');
-      return insertar('consultas', { fecha: hoy(), email: s.email, asunto: linea(d.asunto, 'asunto', 120), texto: texto(d.texto, 'texto', 2000), estado: 'ABIERTA' });
+      const primera = !leer('consultas').some((c) => c.fecha === hoy());
+      const nueva = insertar('consultas', { fecha: hoy(), email: s.email, asunto: linea(d.asunto, 'asunto', 120), texto: texto(d.texto, 'texto', 2000), estado: 'ABIERTA' });
+      // Un aviso al día como mucho y sin gastar la reserva de correos de acceso. Sin el texto: se lee en la app.
+      if (primera && !(env.cuotaCorreo && env.cuotaCorreo() <= L.reservaConocidos)) avisarAfa('AFA: consulta nueva en la app', 'Hay una consulta nueva. Se contesta en la app: Junta → Consultas.', 'No se ha podido avisar de una consulta nueva');
+      return nueva;
     }];
     A['consulta.mias'] = ['fam', (d, s) => leer('consultas').filter((c) => c.email === s.email).sort((a, b) => asc(b, a))];
 
@@ -2033,10 +2064,12 @@
     // Lo que una familia deja libre al irse: plazas, reservas, pedidos y pagos sin hacer.
     function soltarTodo(f) {
       const suyo = (t, estado) => leer(t).filter((x) => x.familiaId === f.id && x.estado === estado);
-      Object.keys(LISTAS).forEach((t) => leer(t).filter((x) => x.familiaId === f.id && x.estado !== 'BAJA').forEach((x) => darDeBaja(t, x)));
+      // Primero se confirma lo que PayPal ya cobró, antes de anular sus papeletas o pedidos.
+      sinCobro(suyo('pagos', 'PENDIENTE'));
+      Object.keys(LISTAS).forEach((t) => leer(t).filter((x) => x.familiaId === f.id && x.estado !== 'BAJA').forEach((x) => darDeBaja(t, x, true)));
       suyo('papeletas', 'RESERVADA').forEach((x) => actualizar('papeletas', x, { estado: 'ANULADA', pagoId: '' }));
       suyo('pedidos', 'PENDIENTE').forEach((x) => actualizar('pedidos', x, { estado: 'ANULADO' }));
-      suyo('pagos', 'PENDIENTE').forEach((x) => actualizar('pagos', x, { estado: 'RECHAZADO' }));
+      sinCobro(suyo('pagos', 'PENDIENTE')).forEach((x) => actualizar('pagos', x, { estado: 'RECHAZADO' }));
     }
     A['datos.suprimir'] = ['fam', (d, s) => {
       if (d.confirmar !== 'SUPRIMIR') throw fallo('CONFIRMACION_REQUERIDA');
@@ -2064,7 +2097,7 @@
           borrarSi('alumnos', (x) => x.familiaId === f.id);
           borrarSi('encuestas_votos', (x) => x.familiaId === f.id);
           // Quien solo había pedido unirse no es de la familia: se borra su petición, no sus datos.
-          tutoresDe(f).filter((t) => t.estado !== 'SOLICITADO').forEach((t) => olvidar(t.email));
+          tutoresDe(f).filter((t) => t.estado === 'ACTIVO').forEach((t) => olvidar(t.email));
           borrarSi('tutores', (x) => x.familiaId === f.id);
           // Quedan los recibos, por obligación contable, sin nada que identifique a la familia.
           actualizar('familias', f, { email: '', nombre: 'Familia suprimida', telefono: '', estado: 'BAJA', consentimiento: '', comunicaciones: 'NO', cuota: '' });
@@ -2200,6 +2233,7 @@
     A['junta.pago.rechazar'] = ['junta', (d, s) => {
       const p = porId('pagos', d.id);
       if (p.estado !== 'PENDIENTE') throw fallo('PAGO_CERRADO');
+      sinCobrarEnPaypal([p], true);
       leer('papeletas').filter((x) => x.pagoId === p.id).forEach((x) => actualizar('papeletas', x, { pagoId: '' }));
       auditar(s.email, 'pago.rechazar', p.id);
       return actualizar('pagos', p, { estado: 'RECHAZADO', gestor: s.email });
@@ -2218,12 +2252,21 @@
       const pend = leer('pagos').filter((p) => p.familiaId === f.id && p.tipo === 'CUOTA' && p.estado === 'PENDIENTE');
       const era = exenta(f); const cambia = cuotaDe(Object.assign({}, f, { cuota: cuota })) !== cuotaDe(f);
       // El pago a medias llevaba el importe de antes: se deja y la familia lo vuelve a empezar.
-      if (cambia) { sinCobrarEnPaypal(pend); pend.forEach((p) => actualizar('pagos', p, { estado: 'RECHAZADO', gestor: s.email })); }
+      if (cambia) { sinCobrarEnPaypal(pend, true); pend.forEach((p) => actualizar('pagos', p, { estado: 'RECHAZADO', gestor: s.email })); }
       f = actualizar('familias', f, { cuota: cuota });
       if (exenta(f) && f.curso === curso && f.estado !== 'SOCIA') f = actualizar('familias', f, { estado: 'SOCIA', alta: f.alta || hoy() });
       else if (!exenta(f) && f.curso === curso && f.estado === 'SOCIA' && era && !cuotaPagada(f, curso)) f = actualizar('familias', f, { estado: 'PENDIENTE_PAGO' });
       auditar(s.email, 'familia.cuota', f.ref + ' ' + (cuota === '' ? 'general' : importeTexto(cuota)));
       return familiaVista(f);
+    }];
+    // Familias que solo compran lotería o similares: ni deben cuota ni se les recuerda.
+    A['junta.familia.nosocia'] = ['junta', (d, s) => {
+      const f = porId('familias', d.id);
+      if (f.estado === 'BAJA' || esSocia(f)) throw fallo('ESTADO_INVALIDO');
+      const pend = leer('pagos').filter((p) => p.familiaId === f.id && p.tipo === 'CUOTA' && p.estado === 'PENDIENTE');
+      if (d.noSocia === true) { sinCobrarEnPaypal(pend, true); pend.forEach((p) => actualizar('pagos', p, { estado: 'RECHAZADO', gestor: s.email })); }
+      auditar(s.email, 'familia.nosocia', f.ref + ' ' + (d.noSocia === true ? 'SI' : 'NO'));
+      return familiaVista(actualizar('familias', f, d.noSocia === true ? { estado: 'NO_SOCIA' } : { estado: 'PENDIENTE_PAGO', curso: config().curso }));
     }];
     // Lo que una familia tiene por pagar de un tipo, para enlazar un cobro en mano aunque no se diga a qué corresponde.
     function porPagar(tipo, f) {
@@ -2243,10 +2286,10 @@
       const conocidos = leer('familias').filter((x) => x.estado !== 'BAJA').map((x) => x.id);
       if (familiaDe(email) || leer('tutores').some((x) => x.email === email)) throw fallo('FAMILIA_EXISTE', 'correo');
       if (leer('alumnos').some((a) => conocidos.indexOf(a.familiaId) >= 0 && claves.indexOf(claveAlumno(a)) >= 0)) throw fallo('FAMILIA_EXISTE', 'alumno');
-      const f = insertar('familias', { ref: refFamilia(maxRef() + 1), nombre: linea(d.nombre, 'nombre', 100), email: email, telefono: telefono(d.telefono), estado: 'PENDIENTE_PAGO', curso: config().curso, comunicaciones: 'NO', consentimiento: '' });
+      const f = insertar('familias', { ref: refFamilia(maxRef() + 1), nombre: linea(d.nombre, 'nombre', 100), email: email, telefono: telefono(d.telefono), estado: d.soloLoteria === true ? 'NO_SOCIA' : 'PENDIENTE_PAGO', curso: config().curso, comunicaciones: 'NO', consentimiento: '' });
       ponerAlumnos(f, alumnos);
       auditar(s.email, 'junta.familia.alta', f.id);
-      return f;
+      return familiaVista(f);
     }];
     A['junta.pago.registrar'] = ['junta', (d, s) => {
       const f = porId('familias', d.familiaId);
@@ -2367,7 +2410,7 @@
     A['junta.familia.baja'] = ['junta', (d, s) => {
       const f = porId('familias', d.id);
       if (f.estado === 'BAJA') throw fallo('ESTADO_INVALIDO');
-      sinCobrarEnPaypal(leer('pagos').filter((p) => p.familiaId === f.id && p.estado === 'PENDIENTE'));
+      sinCobrarEnPaypal(leer('pagos').filter((p) => p.familiaId === f.id && p.estado === 'PENDIENTE'), true);
       soltarTodo(f);
       // Sin esto, la segunda persona recuperaría el acceso si la familia volviera a darse de alta.
       borrarVarios('tutores', tutoresDe(f).map((x) => x.id));
@@ -2567,7 +2610,10 @@
         r = repartir(a, claveId || 'texto:' + env.firmar(hoy() + asunto + t).slice(0, 16), asunto, t + BAJA_CORREO);
       }
       auditar(s.email, 'difundir', objeto);
-      return Object.assign({ texto: t, texto_va: tVa, texto_es: tEs, ruta: ruta, enlaceWhatsapp: enlaceWhatsapp(t) }, r);
+      // Lo de socias no debe acabar entero en un grupo o canal abierto: se ofrece solo el título y el enlace.
+      const soloSocios = d.soloSocios === true || soloDef || Boolean(d.avisoId && porId('avisos', d.avisoId).audiencia !== 'PUBLICO');
+      const textoBreve = (objeto === 'texto' ? 'AFA: hi ha novetats per a les famílies sòcies. / Hay novedades para las familias socias.' : cuerpoVa.split('\n')[0] + (cuerpoEs.split('\n')[0] === cuerpoVa.split('\n')[0] ? '' : '\n' + cuerpoEs.split('\n')[0])) + p;
+      return Object.assign({ soloSocios: soloSocios, textoBreve: textoBreve, texto: t, texto_va: tVa, texto_es: tEs, ruta: ruta, enlaceWhatsapp: enlaceWhatsapp(t) }, r);
     }];
     A['junta.recordatorio.cuota'] = ['junta', (d, s) => {
       const c = config(); const ruta = '#/pagos';
@@ -2580,10 +2626,14 @@
       if (d.enviarCorreo === true) {
         // Es gestión de la cuota, no un aviso voluntario: va a quien dejó su correo, acepte o no otras comunicaciones. A cada cual, su importe.
         const deben = leer('familias').filter((f) => debeCuota(f) && !exenta(f)); const importes = deben.map(cuotaDe).filter((x, i, l) => l.indexOf(x) === i);
+        // Quien ya lo tiene en cola de un día anterior no recibe otro igual.
+        const enCola = leer('cola_correos').filter((e) => String(e.clave).indexOf('cuota:' + c.curso + ':') === 0).map((e) => e.email);
         importes.forEach((n) => {
-          const x = repartir(deben.filter((f) => cuotaDe(f) === n).reduce((l, f) => l.concat(correosDe(f)), []), 'cuota:' + c.curso + ':' + hoy(), 'AFA: quota / cuota ' + c.curso, con(n));
+          const x = repartir(deben.filter((f) => cuotaDe(f) === n).reduce((l, f) => l.concat(correosDe(f)), []).filter((e) => enCola.indexOf(e) < 0), 'cuota:' + c.curso + ':' + hoy(), 'AFA: quota / cuota ' + c.curso, con(n));
           r = { enviados: r.enviados + x.enviados, pendientes: x.pendientes };
         });
+        // Los que siguen en cola de otro día también están por salir.
+        r.pendientes += leer('cola_correos').filter((e) => String(e.clave).indexOf('cuota:' + c.curso + ':') === 0 && e.clave !== 'cuota:' + c.curso + ':' + hoy()).length;
         auditar(s.email, 'recordatorio.cuota', c.curso);
       }
       return Object.assign({ texto: t, texto_va: conLang(c.cuota, true), texto_es: conLang(c.cuota, false), ruta: ruta, enlaceWhatsapp: enlaceWhatsapp(t) }, r);
@@ -2600,6 +2650,8 @@
       pon(SECRETARIA, 'Peticions per a unir-se a una família', 'Peticiones para unirse a una familia', n('tutores', (t) => t.estado === 'SOLICITADO' && (!t.familiaId || peticionViva(t))), 'junta-uniones');
       pon(SECRETARIA, 'Documents sense publicar', 'Documentos sin publicar', n('documentos', (x) => x.publicado !== 'SI'), 'junta-documentos');
       pon(SECRETARIA, 'Votacions obertes', 'Votaciones abiertas', n('puntos', (p) => p.estado === 'ABIERTA'), 'junta-asambleas');
+      const bajas = {}; ['inscripciones', 'asistentes'].forEach((t) => leer(t).forEach((x) => { if (x.estado === 'BAJA' || x.estado === 'ESPERA') bajas[x.id] = true; }));
+      pon(TESORERIA, 'Pagat i sense plaça', 'Pagado y sin plaza', n('pagos', (p) => p.estado === 'CONFIRMADO' && bajas[p.refId]), 'junta-tesoreria');
       pon(TESORERIA, 'Famílies amb la quota pendent', 'Familias con la cuota pendiente', n('familias', debeCuota), 'junta-recordatorio');
       pon(null, 'Dades mal escrites en el full (pestanya «errores»)', 'Datos mal escritos en la hoja (pestaña «errores»)', leer('errores').length, '');
       return out;

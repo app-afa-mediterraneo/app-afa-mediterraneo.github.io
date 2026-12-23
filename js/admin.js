@@ -50,7 +50,7 @@
   }
 
   const ETIQ = {
-    PENDIENTE_PAGO: ['Falta la quota', 'Falta la cuota'], SOCIA: ['Sòcia', 'Socia'], BAJA: ['Baixa', 'Baja'],
+    PENDIENTE_PAGO: ['Falta la quota', 'Falta la cuota'], SOCIA: ['Sòcia', 'Socia'], NO_SOCIA: ['No sòcia', 'No socia'], BAJA: ['Baixa', 'Baja'],
     PENDIENTE: ['Pendent', 'Pendiente'], CONFIRMADO: ['Confirmat', 'Confirmado'], RECHAZADO: ['Rebutjat', 'Rechazado'], ANULADO: ['Anul·lat', 'Anulado'],
     ABIERTA: ['Oberta', 'Abierta'], CERRADA: ['Tancada', 'Cerrada'], RESPONDIDA: ['Resposta', 'Respondida'],
     BORRADOR: ['Esborrany', 'Borrador'], CONVOCADA: ['Convocada', 'Convocada'], CELEBRADA: ['Celebrada', 'Celebrada'],
@@ -244,7 +244,7 @@
       const l = listado({
         filas: familias.slice().sort(porNombre),
         filtros: [
-          { n: 'estado', et: ['Estat', 'Estado'], op: ops('SOCIA', 'PENDIENTE_PAGO', 'BAJA'), def: params.estado },
+          { n: 'estado', et: ['Estat', 'Estado'], op: ops('SOCIA', 'PENDIENTE_PAGO', 'NO_SOCIA', 'BAJA'), def: params.estado },
           { n: 'curso', et: ['Curs', 'Curso'], op: [3, 4, 5].map((n) => [`INFANTIL-${n}`, cursoAl({ etapa: 'INFANTIL', nivel: n })]).concat([1, 2, 3, 4, 5, 6].map((n) => [`PRIMARIA-${n}`, cursoAl({ etapa: 'PRIMARIA', nivel: n })])) },
           { n: 'grupo', et: ['Grup', 'Grupo'], op: opsDe(alumnos, 'grupo').map((o) => [o[0], o[0]]).sort() },
         ],
@@ -282,7 +282,7 @@
     const [pagos, insc, acts] = await Promise.all([PERMISO.dinero() ? listar('pagos') : [], listarO('inscripciones'), listarO('actividades')]);
     const act = indice(acts), ps = pagos.filter(mia).sort(porFecha), is = insc.filter(mia);
     const hecho = () => { dlg.close(); recargar(); };
-    const dlg = ui.dialogo(nombreFam(f), [acciones(insignia(f.estado)), sub(f.email, f.telefono), sub(cuotaPropia(f)), sub(f.alta && `${T('Alta', 'Alta')}: ${fecha(f.alta)}`, f.curso), !texto(f.consentimiento) && nota(T('Encara no ha acceptat la política de privacitat.', 'Todavía no ha aceptado la política de privacidad.')),
+    const dlg = ui.dialogo(nombreFam(f), [acciones(insignia(f.estado)), sub(f.email, f.telefono), sub(cuotaPropia(f)), sub(f.alta && `${T('Alta', 'Alta')}: ${fecha(f.alta)}`, f.curso), PERMISO.dinero() && !f.socia && f.estado !== 'BAJA' && acciones(btn(f.estado === 'NO_SOCIA' ? T('Passar a pendent de quota', 'Pasar a pendiente de cuota') : T('Marcar com a no sòcia', 'Marcar como no socia'), async () => { await AFA.api('junta.familia.nosocia', { id: f.id, noSocia: f.estado !== 'NO_SOCIA' }); avisar(T('Guardat.', 'Guardado.')); hecho(); }, 'secundario')), !texto(f.consentimiento) && nota(T('Encara no ha acceptat la política de privacitat.', 'Todavía no ha aceptado la política de privacidad.')),
       h('h3', {}, T('Alumnat', 'Alumnado')), ui.lista(hijos, (a) => `${nombreAl(a)} · ${cursoAl(a)}`),
       tutores.length ? [h('h3', {}, T('Altres tutors', 'Otros tutores')), tutores.map((t) => itemDe(cab(texto(t.nombre) || texto(t.email), insignia(t.estado)), sub(t.email, t.telefono)))] : null,
       PERMISO.dinero() ? [h('h3', {}, T('Pagaments', 'Pagos')), ps.length ? ps.map((p) => itemPago(p, f)) : h('p', {}, T('Sense pagaments.', 'Sin pagos.'))] : null,
@@ -357,9 +357,10 @@
       { n: 'apellidos', req: true, et: ['Cognoms de l’alumne/a', 'Apellidos del alumno/a'] },
       { n: 'curso', t: 'select', req: true, et: ['Curs', 'Curso'], op: [['', T('Tria el curs', 'Elige el curso')], ...[3, 4, 5].map((n) => [`INFANTIL-${n}`, cursoAl({ etapa: 'INFANTIL', nivel: n })]), ...[1, 2, 3, 4, 5, 6].map((n) => [`PRIMARIA-${n}`, cursoAl({ etapa: 'PRIMARIA', nivel: n })])] },
       { n: 'grupo', et: ['Grup (A, B…)', 'Grupo (A, B…)'] },
+      { n: 'soloLoteria', t: 'sino', et: ['No és sòcia (només loteria o compres)', 'No es socia (solo lotería o compras)'], ay: ['No deu quota ni rep recordatoris.', 'No debe cuota ni recibe recordatorios.'] },
     ], {}, T('Crear família', 'Crear familia'), async (v) => {
       const [etapa, nivel] = String(v.curso).split('-');
-      const nueva = await AFA.api('junta.familia.alta', { nombre: v.nombre, email: v.email, telefono: v.telefono, alumnos: [{ nombre: v.alumno, apellidos: v.apellidos, etapa, nivel: Number(nivel), grupo: v.grupo || '' }] });
+      const nueva = await AFA.api('junta.familia.alta', { nombre: v.nombre, email: v.email, telefono: v.telefono, alumnos: [{ nombre: v.alumno, apellidos: v.apellidos, etapa, nivel: Number(nivel), grupo: v.grupo || '' }], soloLoteria: v.soloLoteria === 'SI' });
       dlg.close(); avisar(T('Família creada. Ara registra el cobrament.', 'Familia creada. Ahora registra el cobro.')); hecho(texto(nueva.id));
     });
     const dlg = ui.dialogo(T('Nova família', 'Nueva familia'), [x.nodo, nota(T('Per a germans, la família afig la resta des de l’app.', 'Para hermanos, la familia añade el resto desde la app.'))]);
@@ -575,7 +576,7 @@
     eventos: {
       nuevo: ['Nou esdeveniment', 'Nuevo evento'], tit: (f) => bi(f, 'titulo'), sub: (f) => [fecha(f.fecha), texto(f.hora), f.lugar, esSi(f.inscripcion) && `${T('Amb inscripció', 'Con inscripción')}, ${texto(f.plazas) || T('sense límit de', 'sin límite de')} ${T('places', 'plazas')}, ${precios(f)}`], cuerpo: (f) => bi(f, 'texto'), orden: porFecha,
       campos: [...DOS('titulo', 'Títol', 'Título', { req: true, max: 140 }), { n: 'fecha', t: 'date', req: true, et: ['Data', 'Fecha'] }, { n: 'hora', t: 'time', et: ['Hora', 'Hora'] }, { n: 'lugar', et: ['Lloc', 'Lugar'], max: 140 }, ...DOS('texto', 'Text', 'Texto', { t: 'textarea' }), { n: 'inscripcion', t: 'sino', et: ['Cal apuntar-se', 'Hay que apuntarse'] }, { n: 'plazas', t: 'number', min: 0, et: ['Places (si cal apuntar-se)', 'Plazas (si hay que apuntarse)'] }, ...PRECIOS],
-      extra: (f) => btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'evento', id: texto(f.id) }) : difundirDirecto(bi(f, 'titulo'), textoItem(f, 'evento', true), textoItem(f, 'evento', false), rutaItem(f, 'evento'))), 'secundario', 'whatsapp'),
+      extra: (f) => dia(f.fecha) >= AFA.hoy() && btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'evento', id: texto(f.id) }) : difundirDirecto(bi(f, 'titulo'), textoItem(f, 'evento', true), textoItem(f, 'evento', false), rutaItem(f, 'evento'))), 'secundario', 'whatsapp'),
     },
     comedor: {
       nuevo: ['Afegir un dia', 'Añadir un día'], tit: (f) => fecha(f.fecha), sub: () => [], cuerpo: (f) => bi(f, 'menu'), orden: porFecha,
@@ -610,7 +611,7 @@
     sorteos: {
       nuevo: ['Nou sorteig', 'Nuevo sorteo'], tit: (f) => `${bi(f, 'nombre')}${texto(f.numero) ? ` · ${f.numero}` : ''}`, sub: (f) => [fecha(f.fecha), euros(f.precio_papeleta), `${T('donatiu', 'donativo')} ${euros(f.donativo)}`, `${texto(f.disponibles)} ${T('disponibles', 'disponibles')}`, esSi(f.abierto) ? T('Venda oberta', 'Venta abierta') : T('Venda tancada', 'Venta cerrada')], orden: porFecha,
       campos: [...DOS('nombre', 'Nom', 'Nombre', { req: true, max: 140 }), { n: 'numero', et: ['Número', 'Número'], max: 20 }, { n: 'fecha', t: 'date', req: true, et: ['Data del sorteig', 'Fecha del sorteo'] }, { n: 'precio_papeleta', t: 'euros', req: true, et: ['Preu de la papereta (€)', 'Precio de la papeleta (€)'] }, { n: 'donativo', t: 'euros', et: ['Part que és donatiu (€)', 'Parte que es donativo (€)'] }, { n: 'disponibles', t: 'number', min: 0, req: true, et: ['Paperetes disponibles', 'Papeletas disponibles'] }, { n: 'abierto', t: 'sino', def: 'SI', et: ['Venda oberta', 'Venta abierta'] }],
-      extra: (f) => btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'sorteo', id: texto(f.id) }) : difundirDirecto(bi(f, 'nombre'), textoItem(f, 'sorteo', true), textoItem(f, 'sorteo', false), rutaItem(f, 'sorteo'))), 'secundario', 'whatsapp'),
+      extra: (f) => esSi(f.abierto) && btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'sorteo', id: texto(f.id) }) : difundirDirecto(bi(f, 'nombre'), textoItem(f, 'sorteo', true), textoItem(f, 'sorteo', false), rutaItem(f, 'sorteo'))), 'secundario', 'whatsapp'),
     },
     encuestas: {
       nuevo: ['Nova enquesta', 'Nueva encuesta'], tit: (f) => bi(f, 'pregunta'), sub: (f) => [esSi(f.abierta) ? T('Oberta', 'Abierta') : T('Tancada', 'Cerrada')], cuerpo: (f) => texto(f.opciones).split(';').map((o) => '• ' + o.trim()).join('\n'),
@@ -773,13 +774,13 @@
     if (tipo === 'encuesta') return `*${campoBi('pregunta')}*\n${va ? 'Dona la teua opinió en l’app.' : 'Da tu opinión en la app.'}`;
     return '';
   }
-  function difundirDirecto(titulo, vaText, esText, ruta) {
+  function difundirDirecto(titulo, vaText, esText, ruta, soloSocios) {
     const url = AFA.enlaceApp(ruta);
     const pie = `${url ? '\n\n' + url : ''}\n\nAFA CEIP Mediterráneo · Famílies que fan escola`;
     const tVa = vaText + pie;
     const tEs = esText + pie;
     const ambos = vaText === esText ? tVa : `${vaText}\n\n—\n\n${esText}${pie}`;
-    ui.compartir(titulo, ambos, { textos: { ambos, es: tEs, va: tVa } });
+    ui.compartir(titulo, ambos, { textos: { ambos, es: tEs, va: tVa }, soloSocios });
   }
   function insertarRuta(t, urlProfunda, baseUrl) {
     if (!t || !urlProfunda || t.includes(urlProfunda)) return t;
@@ -807,9 +808,9 @@
       const m = /^([\s\S]*?)\n\n—\n\n([\s\S]*?)(\n\n[\s\S]*AFA CEIP Mediterráneo[\s\S]*)?$/.exec(baseTxt);
       if (m) { tVa = m[1] + (m[3] || ''); tEs = m[2] + (m[3] || ''); }
     }
-    const area = h('textarea', { class: 'adm-area', rows: 8, 'aria-label': T('Text', 'Texto'), value: baseTxt });
-    const u = AFA.enlaceSeguro(d.enlaceWhatsapp);
-    const waInicial = u && new URL(u).hostname === 'wa.me' ? u : AFA.enlaceWhatsapp(baseTxt);
+    const area = h('textarea', { class: 'adm-area', rows: 8, 'aria-label': T('Text', 'Texto'), value: d.soloSocios ? texto(d.textoBreve) : baseTxt });
+    const u = d.soloSocios ? '' : AFA.enlaceSeguro(d.enlaceWhatsapp);
+    const waInicial = u && new URL(u).hostname === 'wa.me' ? u : AFA.enlaceWhatsapp(area.value);
     const btnWa = ui.enlace(T('Enviar per WhatsApp', 'Enviar por WhatsApp'), waInicial, 'whatsapp', 'whatsapp');
     const syncWa = () => { if (btnWa) btnWa.setAttribute('href', AFA.enlaceWhatsapp(area.value)); };
     area.addEventListener('input', syncWa);
@@ -825,10 +826,13 @@
     })) : null;
     const canal = AFA.enlaceSeguro(canalUrl || AFA.canalWhatsapp);
     const n = num(Array.isArray(d.pendientes) ? d.pendientes.length : d.pendientes), env = num(Array.isArray(d.enviados) ? d.enviados.length : d.enviados);
-    return ui.tarjeta(T('Llest per a compartir', 'Listo para compartir'), selIdioma, area,
+    const completo = d.soloSocios ? h('div', {}, nota(T('Contingut només per a sòcies: es proposa el títol i l’enllaç. En un grup o canal el text el vorà qualsevol que estiga dins.', 'Contenido solo para socias: se propone el título y el enlace. En un grupo o canal el texto lo verá cualquiera que esté dentro.')),
+      btn(T('Posar el text complet', 'Poner el texto completo'), () => { area.value = baseTxt; syncWa(); completo.hidden = true; if (selIdioma) selIdioma.hidden = false; }, 'secundario')) : null;
+    if (completo && selIdioma) selIdioma.hidden = true;
+    return ui.tarjeta(T('Llest per a compartir', 'Listo para compartir'), completo, selIdioma, area,
       env || n ? h('p', {}, `${T('Correus enviats', 'Correos enviados')}: ${env}${n ? `. ${n} ${T('eixiran sols els pròxims dies, perquè Google limita els correus diaris.', 'saldrán solos los próximos días, porque Google limita los correos diarios.')}${n && d.ultimo ? ` ${T('L’últim, el', 'El último, el')} ${fecha(d.ultimo)}. ${T('Envia-la també per WhatsApp.', 'Envíala también por WhatsApp.')}` : ''}` : ''}`) : null,
       acciones(btnWa,
-        canal && btn(T('Copiar i obrir el canal', 'Copiar y abrir el canal'), () => ui.copiar(area.value).then(() => { avisar(T('Text copiat. Apega’l en el canal de WhatsApp.', 'Texto copiado. Pégalo en el canal de WhatsApp.'), 'info'); window.open(canal, '_blank', 'noopener,noreferrer'); }), 'secundario', 'whatsapp'),
+        AFA.botonCanal(() => area.value, canal),
         navigator.share && btn(T('Altres aplicacions', 'Otras aplicaciones'), () => navigator.share({ title: 'AFA CEIP Mediterráneo', text: area.value }).catch((e) => { if (e.name !== 'AbortError') throw e; }), 'secundario', 'compartir'),
         btn(T('Copiar el text', 'Copiar el texto'), () => ui.copiar(area.value), 'secundario', 'copiar')));
   }
@@ -891,6 +895,7 @@
           const urlProfunda = rutaFinal ? AFA.enlaceApp(rutaFinal, d.cfg.url_app) : '';
           if (urlProfunda && x && x.texto && !x.texto.includes(urlProfunda) && (!x.ruta || !d.cfg.url_app)) {
             x.texto = insertarRuta(x.texto, urlProfunda, d.cfg.url_app);
+            if (x.textoBreve) x.textoBreve = insertarRuta(x.textoBreve, urlProfunda, d.cfg.url_app);
             if (x.texto_va) x.texto_va = insertarRuta(x.texto_va, urlProfunda, d.cfg.url_app);
             if (x.texto_es) x.texto_es = insertarRuta(x.texto_es, urlProfunda, d.cfg.url_app);
             x.enlaceWhatsapp = AFA.enlaceWhatsapp(x.texto);
@@ -915,7 +920,7 @@
         ver();
       };
       c.destino.addEventListener('change', elige); c.enviarCorreo.addEventListener('change', ver); elige();
-      r.append(ui.tarjeta(null, f.nodo), res, ui.tarjeta(T('Canal de WhatsApp', 'Canal de WhatsApp'), h('p', {}, canal ? T('Ensenya este codi perquè les famílies seguisquen el canal.', 'Enseña este código para que las familias sigan el canal.') : T('Encara no hi ha enllaç del canal. Es posa en Configuració.', 'Todavía no hay enlace del canal. Se pone en Configuración.')), canal && ui.qr(canal, 180), canal && acciones(ui.enlace(T('Obrir el canal', 'Abrir el canal'), canal, 'whatsapp', 'whatsapp'))));
+      r.append(ui.tarjeta(null, f.nodo), res, ui.tarjeta(AFA.esGrupo(canal) ? T('Grup de WhatsApp', 'Grupo de WhatsApp') : T('Canal de WhatsApp', 'Canal de WhatsApp'), h('p', {}, canal ? AFA.esGrupo(canal) ? T('Ensenya este codi només a famílies: qui l’escaneja entra al grup.', 'Enseña este código solo a familias: quien lo escanea entra en el grupo.') : T('Ensenya este codi perquè les famílies seguisquen el canal.', 'Enseña este código para que las familias sigan el canal.') : T('Encara no hi ha enllaç del canal. Es posa en Configuració.', 'Todavía no hay enlace del canal. Se pone en Configuración.')), canal && ui.qr(canal, 180), canal && acciones(ui.enlace(AFA.esGrupo(canal) ? T('Obrir el grup', 'Abrir el grupo') : T('Obrir el canal', 'Abrir el canal'), canal, 'whatsapp', 'whatsapp'))));
     }),
   });
 
@@ -971,6 +976,7 @@
             const urlAs = AFA.enlaceApp(`#/asambleas?id=${encodeURIComponent(texto(a.id))}`, d.url_app);
             if (urlAs && x && x.texto && !x.texto.includes(urlAs) && (!x.ruta || !d.url_app)) {
               x.texto = insertarRuta(x.texto, urlAs, d.url_app);
+              if (x.textoBreve) x.textoBreve = insertarRuta(x.textoBreve, urlAs, d.url_app);
               if (x.texto_va) x.texto_va = insertarRuta(x.texto_va, urlAs, d.url_app);
               if (x.texto_es) x.texto_es = insertarRuta(x.texto_es, urlAs, d.url_app);
               x.enlaceWhatsapp = AFA.enlaceWhatsapp(x.texto);
@@ -1103,7 +1109,7 @@
     { n: 'voto_valido', t: 'sino', et: ['El vot en l’app és vot de l’assemblea', 'El voto en la app es voto de la asamblea'], ay: ['No ho marques fins que els Estatuts amb vot electrònic estiguen inscrits. Sense marcar, és una consulta orientativa.', 'No lo marques hasta que los Estatutos con voto electrónico estén inscritos. Sin marcar, es una consulta orientativa.'] },
     { n: 'dias_convocatoria', t: 'number', min: 0, req: true, et: ['Dies d’antelació per a convocar una assemblea', 'Días de antelación para convocar una asamblea'], ay: ['Els que diuen els Estatuts vigents.', 'Los que dicen los Estatutos vigentes.'] },
     { n: 'dias_reserva_loteria', t: 'number', min: 1, req: true, et: ['Dies per a pagar una reserva de loteria', 'Días para pagar una reserva de lotería'], ay: ['Després, les paperetes tornen a la venda.', 'Después, las papeletas vuelven a la venta.'] },
-    { n: 'whatsapp_canal', t: 'url', et: ['Enllaç del canal de WhatsApp', 'Enlace del canal de WhatsApp'] }, { n: 'whatsapp_contacto', t: 'tel', et: ['Telèfon de WhatsApp de l’AFA (opcional)', 'Teléfono de WhatsApp del AFA (opcional)'], ay: ['El voran totes les famílies.', 'Lo verán todas las familias.'] },
+    { n: 'whatsapp_canal', t: 'url', et: ['Enllaç del grup o canal de WhatsApp', 'Enlace del grupo o canal de WhatsApp'], ay: ['El d’un grup només el veuen les famílies sòcies i la Junta.', 'El de un grupo solo lo ven las familias socias y la Junta.'] }, { n: 'whatsapp_contacto', t: 'tel', et: ['Telèfon de WhatsApp de l’AFA (opcional)', 'Teléfono de WhatsApp del AFA (opcional)'], ay: ['El voran totes les famílies.', 'Lo verán todas las familias.'] },
     { n: 'url_blog', t: 'url', et: ['Enllaç del blog', 'Enlace del blog'] }, { n: 'url_extraescolares', t: 'url', et: ['Pàgina d’inscripció a extraescolars', 'Página de inscripción a extraescolares'] },
     { n: 'url_comedor', t: 'url', et: ['Pàgina del menú del menjador', 'Página del menú del comedor'] }, { n: 'comedor_codigo', max: 12, et: ['Codi de centre del menjador', 'Código de centro del comedor'] },
     { n: 'paypal_boton_cuota', t: 'url', et: ['Enllaç de PayPal de la quota de 20 €', 'Enlace de PayPal de la cuota de 20 €'] },

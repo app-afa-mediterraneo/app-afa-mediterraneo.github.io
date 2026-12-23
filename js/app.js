@@ -304,6 +304,12 @@
   }
   function avisoFlotante(texto, tipo) {
     var zona = document.getElementById('avisos-flotantes')
+    // Un diálogo abierto tapa la página entera: el aviso va dentro para que se vea y se lea.
+    var abiertos = document.querySelectorAll ? document.querySelectorAll('dialog[open]') : []
+    if (abiertos.length) {
+      var dentro = abiertos[abiertos.length - 1]
+      zona = dentro.querySelector('.avisos-flotantes') || dentro.appendChild(h('div', { class: 'avisos-flotantes', 'aria-live': 'polite' }))
+    }
     var a = cajaAviso(texto, tipo)
     zona.appendChild(a)
     setTimeout(function () { a.classList.add('fuera'); setTimeout(function () { a.remove() }, 300) }, tipo === 'error' ? 7000 : 4000)
@@ -356,19 +362,23 @@
   }
 
   ui.copiar = function (texto) {
-    function ok() { avisoFlotante(AFA.t('Copiat', 'Copiado'), 'ok') }
+    function ok() { avisoFlotante(AFA.t('Copiat', 'Copiado'), 'ok'); return true }
     function manual() {
       var t = h('textarea', { class: 'sr', readonly: true, value: texto })
       document.body.appendChild(t); t.select()
       var bien = false
       try { bien = document.execCommand('copy') } catch (e) { /* no disponible */ }
       t.remove()
-      bien ? ok() : avisoFlotante(AFA.t('No s’ha pogut copiar. Selecciona el text i copia’l a mà.', 'No se ha podido copiar. Selecciona el texto y cópialo a mano.'), 'error')
+      if (bien) return ok()
+      avisoFlotante(AFA.t('No s’ha pogut copiar. Selecciona el text i copia’l a mà.', 'No se ha podido copiar. Selecciona el texto y cópialo a mano.'), 'error')
+      return false
     }
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(texto).then(ok, manual)
     return Promise.resolve(manual())
   }
   AFA.urlApp = ''
+  // El mismo campo admite el enlace de un canal o de un grupo: los textos lo nombran como es.
+  AFA.esGrupo = function (url) { return /^https:\/\/chat\.whatsapp\.com(?![\w.-])/i.test(String(url || '')) }
   AFA.canalWhatsapp = null
   AFA.enlaceApp = function (ruta, base) {
     var u = (AFA.enlaceSeguro(base) || AFA.urlApp || (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : '')).replace(/index\.html$/i, '')
@@ -383,10 +393,25 @@
     if (n.length === 9) n = '34' + n
     return 'https://wa.me/' + n + '?text=' + encodeURIComponent(texto)
   }
+  // Enlace de verdad (no window.open tras copiar, que el iPhone bloquea): copia y abre en el mismo toque.
+  // En un canal solo publican sus administradores: a las familias solo se les ofrece si es un grupo.
+  AFA.botonCanal = function (texto, canal) {
+    if (!canal || !(AFA.esGrupo(canal) || AFA.esJunta())) return null
+    var grupo = AFA.esGrupo(canal)
+    var a = ui.enlace(grupo ? AFA.t('Copiar i obrir el grup', 'Copiar y abrir el grupo') : AFA.t('Copiar i obrir el canal', 'Copiar y abrir el canal'), canal, 'secundario', 'whatsapp')
+    if (a) a.addEventListener('click', function () {
+      ui.copiar(texto()).then(function (bien) {
+        if (bien) avisoFlotante(grupo ? AFA.t('Text copiat. Apega’l en el grup de WhatsApp.', 'Texto copiado. Pégalo en el grupo de WhatsApp.') : AFA.t('Text copiat. Apega’l en el canal de WhatsApp.', 'Texto copiado. Pégalo en el canal de WhatsApp.'), 'info')
+      })
+    })
+    return a
+  }
   ui.compartir = function (titulo, texto, opciones) {
     var ops = opciones || {}
     var textos = ops.textos
-    var actual = texto
+    // Lo de socias sale resumido (título y enlace) salvo que quien comparte pida el texto entero.
+    var breve = ops.soloSocios ? (ops.breve || titulo + '\n' + AFA.t('Més informació per a les famílies sòcies en l’app.', 'Más información para las familias socias en la app.') + '\n' + AFA.enlaceApp('')) : ''
+    var actual = breve || texto
     var vista = h('p', { class: 'cita' }, actual)
     var enlaceWa = ui.enlace('WhatsApp', AFA.enlaceWhatsapp(actual), 'whatsapp', 'whatsapp')
     var canal = AFA.enlaceSeguro(ops.canal || AFA.canalWhatsapp)
@@ -405,14 +430,12 @@
       botones.push(b)
       return b
     })) : null
-    return ui.dialogo('Compartir', [selector, vista, h('div', { class: 'pila' },
+    var completo = breve ? h('div', {}, ui.aviso(AFA.t('Contingut només per a sòcies. En un grup o canal el vorà qualsevol que estiga dins.', 'Contenido solo para socias. En un grupo o canal lo verá cualquiera que esté dentro.'), 'alerta'),
+      ui.boton(AFA.t('Posar el text complet', 'Poner el texto completo'), function () { poner(texto); completo.hidden = true; if (selector) selector.hidden = false }, 'fantasma')) : null
+    if (breve && selector) selector.hidden = true
+    return ui.dialogo('Compartir', [completo, selector, vista, h('div', { class: 'pila' },
       enlaceWa,
-      canal ? ui.boton(AFA.t('Copiar i obrir el canal', 'Copiar y abrir el canal'), function () {
-        return ui.copiar(actual).then(function () {
-          avisoFlotante(AFA.t('Text copiat. Apega’l en el canal de WhatsApp.', 'Texto copiado. Pégalo en el canal de WhatsApp.'), 'info')
-          window.open(canal, '_blank', 'noopener,noreferrer')
-        })
-      }, 'secundario', 'whatsapp') : null,
+      AFA.botonCanal(function () { return actual }, canal),
       navigator.share ? ui.boton(AFA.t('Altres aplicacions', 'Otras aplicaciones'), function () {
         return navigator.share({ title: titulo, text: actual }).catch(function (e) { if (e.name !== 'AbortError') throw e })
       }, 'secundario', 'compartir') : null,
@@ -480,6 +503,9 @@
     return intento(0)
   }
   function copia(o) { return o == null ? o : JSON.parse(JSON.stringify(o)) }
+  // Pedidos y consultas llevan un identificador: si se repiten tras un corte, el servidor no los duplica.
+  var REPETIBLES = { 'tienda.pedir': 1, 'consulta.enviar': 1 }
+  var enEspera = {}
   AFA.api = function (action, data) {
     var clave = CACHEABLES[action] && !Object.keys(data || {}).length ? action + AFA.lang : null
     if (clave && action === 'info.publica' && !arranque[clave]) {
@@ -494,12 +520,16 @@
     var viejo = action === 'info.publica' && previa && Date.now() - previa.t < 600000
     var usado = token
     var peticion = { action: action, token: token || undefined, data: Object.assign({}, data, { lang: AFA.lang }) }
+    var huella = REPETIBLES[action] ? action + JSON.stringify(data) : ''
+    if (huella) peticion.data.peticion = enEspera[huella] = enEspera[huella] || Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
     var escribe = !SOLO_LECTURA.test(action)
     if (escribe) enviando++
     var p = conPaciencia(function () { return llamar(peticion) }, function () {
       avisoFlotante(AFA.t('Hi ha molta gent en l’app. Espera: ho tornem a provar sols.', 'Hay mucha gente en la app. Espera: lo volvemos a intentar solos.'), 'info')
     }, function (ms) { return new Promise(function (res) { setTimeout(res, ms) }) }).then(function (r) {
       if (!SOLO_LECTURA.test(action)) cache = {}
+      // Con una respuesta clara el siguiente envío es otro; si no consta qué pasó, se repite el mismo identificador.
+      if (huella && r && (r.ok || !/^(OCUPADO|ERROR_INTERNO)$/.test(r.error))) delete enEspera[huella]
       if (r && r.ok) {
         if (action === 'info.publica') {
           AFA.paypalSandbox = !!(r.data && r.data.config && r.data.config.paypal_sandbox === true)
@@ -639,7 +669,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v25'
+  var VERSION = 'v26'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)

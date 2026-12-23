@@ -82,7 +82,7 @@
       : h('a', { class: 'fila fila-enlace', href: hrefOFn, target: externo ? '_blank' : null, rel: externo ? 'noopener noreferrer' : null }, dentro)
   }
   var ESTADOS = {
-    PENDIENTE_PAGO: ['Pendent de pagament', 'Pendiente de pago', 'coral'], SOCIA: ['Família sòcia', 'Familia socia', 'verde'], BAJA: ['Baixa', 'Baja', 'gris'],
+    PENDIENTE_PAGO: ['Pendent de pagament', 'Pendiente de pago', 'coral'], SOCIA: ['Família sòcia', 'Familia socia', 'verde'], NO_SOCIA: ['No sòcia', 'No socia', 'gris'], BAJA: ['Baixa', 'Baja', 'gris'],
     PENDIENTE: ['Pendent', 'Pendiente', 'arena'], CONFIRMADO: ['Confirmat', 'Confirmado', 'verde'], CONFIRMADA: ['Confirmada', 'Confirmada', 'verde'], RECHAZADO: ['Rebutjat', 'Rechazado', 'coral'], ANULADO: ['Anul·lat', 'Anulado', 'gris'],
     PAGADO: ['Pagat', 'Pagado', 'verde'], PAGADA: ['Pagada', 'Pagada', 'verde'], ENTREGADO: ['Entregat', 'Entregado', 'verde'], RESERVADA: ['Reservada', 'Reservada', 'arena'], ESPERA: ['Llista d’espera', 'Lista de espera', 'arena'],
     ALTA: ['Inscrit/a', 'Inscrito/a', 'verde'], ACTIVA: ['Activa', 'Activa', 'verde'], INSCRITO: ['Inscrit/a', 'Inscrito/a', 'verde'], ANULADA: ['Anul·lada', 'Anulada', 'gris'], ABIERTA: ['Oberta', 'Abierta', 'arena'], RESPONDIDA: ['Contestada', 'Respondida', 'verde'], CERRADA: ['Tancada', 'Cerrada', 'gris'],
@@ -205,7 +205,8 @@
   function bandaWhatsapp(config) {
     var canal = AFA.enlaceSeguro(config.whatsapp_canal)
     if (!canal) return null
-    return h('div', { class: 'tarjeta banda-whatsapp' }, h('div', {}, h('h2', {}, t('Segueix el canal de WhatsApp', 'Sigue el canal de WhatsApp')), h('p', {}, t('Els avisos importants, també al teu WhatsApp.', 'Los avisos importantes, también en tu WhatsApp.'))), ui.enlace(t('Obrir WhatsApp', 'Abrir WhatsApp'), canal, 'whatsapp', 'whatsapp'))
+    var grupo = AFA.esGrupo(canal)
+    return h('div', { class: 'tarjeta banda-whatsapp' }, h('div', {}, h('h2', {}, grupo ? t('Entra al grup de WhatsApp', 'Entra en el grupo de WhatsApp') : t('Segueix el canal de WhatsApp', 'Sigue el canal de WhatsApp')), h('p', {}, t('Els avisos importants, també al teu WhatsApp.', 'Los avisos importantes, también en tu WhatsApp.'))), ui.enlace(t('Obrir WhatsApp', 'Abrir WhatsApp'), canal, 'whatsapp', 'whatsapp'))
   }
 
   function botonEnlace(url, va, es) {
@@ -256,7 +257,8 @@
         var bVa = '*' + (a.titulo_va || titulo) + '*\n' + (a.texto_va || texto)
         var bEs = '*' + (a.titulo_es || titulo) + '*\n' + (a.texto_es || texto)
         ui.compartir(titulo, textoCompartir(['*' + titulo + '*', texto], ruta), {
-          textos: { ambos: bVa === bEs ? textoCompartir([bVa], ruta) : textoCompartir([bVa + '\n\n—\n\n' + bEs], ruta), va: textoCompartir([bVa], ruta), es: textoCompartir([bEs], ruta) }
+          textos: { ambos: bVa === bEs ? textoCompartir([bVa], ruta) : textoCompartir([bVa + '\n\n—\n\n' + bEs], ruta), va: textoCompartir([bVa], ruta), es: textoCompartir([bEs], ruta) },
+          soloSocios: !!a.audiencia && a.audiencia !== 'PUBLICO', breve: textoCompartir(['*' + titulo + '*'], ruta)
         })
       }, 'fantasma', 'compartir')))
   }
@@ -457,6 +459,7 @@
         var f = m && m.familia
         var cuota = h('section', { class: 'tarjeta cuota' }, h('div', { class: 'cuota-cab' }, h('div', {}, h('h2', {}, t('Quota anual ', 'Cuota anual ') + (cfg.curso || '')), h('p', {}, t('Per família, siga quin siga el nombre de fills', 'Por familia, sea cual sea el número de hijos'))), h('strong', { class: 'importe' }, ui.euros(cuotaDe(f, cfg)))))
         c.appendChild(cuota)
+        if (f && f.estado === 'NO_SOCIA') cuota.appendChild(h('a', { class: 'btn btn-primario', href: '#/renovar' }, h('span', {}, t('Fer-me família sòcia', 'Hacerme familia socia'))))
         if (!m) { cuota.appendChild(h('a', { class: 'btn btn-primario', href: '#/acceso', onclick: function () { AFA.volverA = '#/pagos' } }, h('span', {}, t('Entrar per a pagar', 'Entrar para pagar')))); return }
         if (!f) { cuota.appendChild(h('a', { class: 'btn btn-primario', href: '#/alta' }, h('span', {}, t('Fer-me família sòcia', 'Hacerme familia socia')))); return }
         if (debeRenovar(f, cfg)) cuota.appendChild(h('a', { class: 'btn btn-primario', href: '#/renovar' }, h('span', {}, t('Renovar el curs', 'Renovar el curso'))))
@@ -1069,16 +1072,19 @@
         var cfg = r[0].config
         var f = r[1].familia
         if (!f) { AFA.ir('alta'); return }
-        if (!debeRenovar(f, cfg)) { c.appendChild(ui.aviso(t('Ja estàs al dia d’este curs.', 'Ya estás al día de este curso.'), 'ok')); return }
+        // Quien no es socia y quiere serlo entra aquí con el curso ya al día: sus hijos no suben de curso.
+        var alta = f.estado === 'NO_SOCIA' && !debeRenovar(f, cfg)
+        if (!alta && !debeRenovar(f, cfg)) { c.appendChild(ui.aviso(t('Ja estàs al dia d’este curs.', 'Ya estás al día de este curso.'), 'ok')); return }
         // Propone el curso siguiente; quien acaba 6.º ya no aparece.
         var suben = r[1].alumnos.map(function (a) {
           var n = Number(a.nivel)
+          if (alta) return a
           if (a.etapa === 'INFANTIL') return Object.assign({}, a, n >= 5 ? { etapa: 'PRIMARIA', nivel: 1 } : { nivel: n + 1 })
           return n >= 6 ? null : Object.assign({}, a, { nivel: n + 1 })
         }).filter(Boolean)
         var alumnos = editorAlumnos(suben)
-        c.appendChild(h('p', { class: 'intro' }, t('Hem pujat cada fill un curs. Revisa-ho i continua al pagament.', 'Hemos subido a cada hijo un curso. Revísalo y sigue al pago.')))
-        c.appendChild(h('section', { class: 'tarjeta' }, h('h2', {}, t('Curs ', 'Curso ') + cfg.curso), ui.formulario([alumnos], t('Renovar i anar al pagament', 'Renovar e ir al pago'), function () {
+        c.appendChild(h('p', { class: 'intro' }, alta ? t('Revisa els teus fills i continua al pagament.', 'Revisa tus hijos y sigue al pago.') : t('Hem pujat cada fill un curs. Revisa-ho i continua al pagament.', 'Hemos subido a cada hijo un curso. Revísalo y sigue al pago.')))
+        c.appendChild(h('section', { class: 'tarjeta' }, h('h2', {}, t('Curs ', 'Curso ') + cfg.curso), ui.formulario([alumnos], alta ? t('Fer-me sòcia i anar al pagament', 'Hacerme socia e ir al pago') : t('Renovar i anar al pagament', 'Renovar e ir al pago'), function () {
           var as = alumnos.valores()
           if (!as.length) throw new Error(t('Afig almenys un fill o filla.', 'Añade al menos un hijo o hija.'))
           var paga = true
@@ -1180,7 +1186,11 @@
       })),
       otros.length < 1 ? ui.boton(t('Convidar una altra persona', 'Invitar a otra persona'), function () {
         ui.dialogo(t('Convidar', 'Invitar'), ui.formulario([{ etiqueta: t('Nom', 'Nombre'), nombre: 'nombre', requerido: true, maximo: 100 }, { etiqueta: t('Correu electrònic', 'Correo electrónico'), nombre: 'email', tipo: 'email', requerido: true }], t('Convidar', 'Invitar'), function (v) {
-          return AFA.api('familia.tutor.invitar', v).then(function () { cerrarDialogos(); ui.aviso(t('Fet. Digues-li que entre amb el seu correu i accepte la invitació.', 'Hecho. Dile que entre con su correo y acepte la invitación.'), 'ok'); AFA.repintar() })
+          return AFA.api('familia.tutor.invitar', v).then(function () {
+            cerrarDialogos(); AFA.repintar()
+            var msj = t('T’he convidat a la nostra família en l’app de l’AFA. Entra amb el correu ', 'Te he invitado a nuestra familia en la app del AFA. Entra con el correo ') + v.email + t(' i accepta la invitació: ', ' y acepta la invitación: ') + AFA.enlaceApp('')
+            ui.dialogo(t('Avisa-la', 'Avísale'), [h('p', {}, t('L’app no li envia res: digues-li-ho tu.', 'La app no le envía nada: díselo tú.')), ui.enlace(t('Enviar per WhatsApp', 'Enviar por WhatsApp'), AFA.enlaceWhatsapp(msj), 'whatsapp', 'whatsapp')])
+          })
         }))
       }, 'secundario', 'anadir') : null)
   }

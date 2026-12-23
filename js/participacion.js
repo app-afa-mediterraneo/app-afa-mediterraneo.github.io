@@ -498,10 +498,7 @@
         ui.tarjeta(t('Missatge', 'Mensaje'), selIdioma, vista,
           nota(t('No nomena cap família: es pot posar en el grup.', 'No nombra a ninguna familia: se puede poner en el grupo.')),
           acciones(btnWa,
-            canal ? ui.boton(t('Copiar i obrir el canal', 'Copiar y abrir el canal'), () => ui.copiar(textoActual).then(() => {
-              ui.aviso(t('Text copiat. Apega’l en el canal de WhatsApp.', 'Texto copiado. Pégalo en el canal de WhatsApp.'), 'info')
-              window.open(canal, '_blank', 'noopener,noreferrer')
-            }), 'secundario', 'whatsapp') : null,
+            AFA.botonCanal(() => textoActual, canal),
             ui.boton('Copiar', () => ui.copiar(textoActual), 'secundario', 'copiar'))),
         ui.tarjeta(t('Per correu', 'Por correo'), h('p', {}, t('S’envia a totes les famílies amb la quota pendent, també a les que no volen altres avisos: és gestió de la quota. Cada família rep el seu import.', 'Se envía a todas las familias con la cuota pendiente, también a las que no quieren otros avisos: es gestión de la cuota. Cada familia recibe su importe.')),
           acciones(ui.boton(t('Enviar per correu', 'Enviar por correo'), async (ev) => {
