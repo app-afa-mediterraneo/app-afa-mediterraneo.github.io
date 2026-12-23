@@ -223,7 +223,7 @@
             if (p.estado === 'CONFIRMADO') dlg.close()
           }, 'secundario')))
       } else {
-        const url = urlPaypalSegura(config.paypal_cuenta)
+        const url = urlPaypalSegura(pago.tipo === 'CUOTA' && Number(pago.importe) === 20 ? config.paypal_boton_cuota : config.paypal_cuenta)
         if (url) cuerpo.append(ui.enlace(t('Obrir PayPal', 'Abrir PayPal'), url, 'paypal'), ui.qr(url, 170))
         else cuerpo.append(ui.aviso(t('PayPal no està configurat. Escriu a l’AFA.', 'PayPal no está configurado. Escribe al AFA.'), 'alerta'))
       }

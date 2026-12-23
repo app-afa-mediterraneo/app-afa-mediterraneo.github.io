@@ -448,6 +448,8 @@
     var viejo = action === 'info.publica' && previa && Date.now() - previa.t < 600000
     var usado = token
     var peticion = { action: action, token: token || undefined, data: Object.assign({}, data, { lang: AFA.lang }) }
+    var escribe = !SOLO_LECTURA.test(action)
+    if (escribe) enviando++
     var p = conPaciencia(function () { return llamar(peticion) }, function () {
       avisoFlotante(AFA.t('Hi ha molta gent en l’app. Espera: ho tornem a provar sols.', 'Hay mucha gente en la app. Espera: lo volvemos a intentar solos.'), 'info')
     }, function (ms) { return new Promise(function (res) { setTimeout(res, ms) }) }).then(function (r) {
@@ -465,10 +467,16 @@
       if (usado && token === usado && /^(SESION|TOKEN|NO_SESION|SIN_SESION|NO_AUTENTICADO)/.test(e.codigo)) cerrarSesion()
       throw e
     })
+    if (escribe) p.then(function () { enviando-- }, function () { enviando-- })
     if (clave && viejo) {
       // Mientras llega lo nuevo no se vuelve a pedir; si falla, se sigue con lo que había.
       var t0 = previa.t; previa.t = Date.now()
-      p.then(function (d) { if (cache[clave] === previa) cache[clave] = { t: Date.now(), p: Promise.resolve(d) } }, function () { previa.t = t0 })
+      p.then(function (d) {
+        if (cache[clave] !== previa) return
+        cache[clave] = { t: Date.now(), p: Promise.resolve(d) }
+        // Si lo nuevo no es lo que se está viendo, se repinta.
+        previa.p.then(function (antes) { if (JSON.stringify(antes) !== JSON.stringify(d) && !ocupado()) pintar(true) })
+      }, function () { previa.t = t0 })
       return previa.p.then(copia)
     }
     if (clave) {
@@ -567,7 +575,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v20'
+  var VERSION = 'v21'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)
@@ -575,13 +583,27 @@
     return o.ruta === 'acceso' || o.escribiendo ? null : m[1]
   }
   /* fin:actualizar */
+  // No se repinta ni se recarga mientras se pide el código, se rellena algo o hay un envío en marcha.
+  var enviando = 0
+  var oculta = 0
+  function ocupado() {
+    if (enviando || ruta().id === 'acceso' || document.querySelector('dialog[open]')) return true
+    return Array.prototype.some.call(document.querySelectorAll('input, textarea, select'), function (e) {
+      if (e.type === 'search') return false
+      if (e.type === 'checkbox' || e.type === 'radio') return e.checked !== e.defaultChecked
+      if (e.tagName === 'SELECT') return Array.prototype.some.call(e.options, function (o, i) { return o.selected !== (o.defaultSelected || (i === 0 && !e.querySelector('option[selected]'))) })
+      return e.value !== e.defaultValue
+    })
+  }
   function buscarVersion() {
-    if (document.visibilityState !== 'visible') return
+    if (document.visibilityState !== 'visible') { oculta = Date.now(); return }
+    // La app instalada puede llevar días en memoria: tras unos minutos fuera se piden los datos otra vez.
+    if (oculta && Date.now() - oculta > 300000 && !ocupado()) { cache = {}; pintar(true) }
+    oculta = 0
     fetch('sw.js', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : '' }).then(function (sw) {
-      var escribiendo = !!document.querySelector('dialog[open]') || Array.prototype.some.call(document.querySelectorAll('input, textarea'), function (e) { return e.type !== 'search' && e.value !== e.defaultValue })
       var intentada = null
       try { intentada = sessionStorage.getItem('afa-version') } catch (e) { /* sin almacenamiento */ }
-      var nueva = debeRecargar({ sw: sw, version: VERSION, intentada: intentada, ruta: ruta().id, escribiendo: escribiendo })
+      var nueva = debeRecargar({ sw: sw, version: VERSION, intentada: intentada, ruta: ruta().id, escribiendo: ocupado() })
       if (!nueva) return
       try { sessionStorage.setItem('afa-version', nueva) } catch (e) { return }
       location.reload()
@@ -596,7 +618,7 @@
   // La lotería solo sale en los menús mientras haya un sorteo abierto: vuelve sola al crear el siguiente.
   AFA.hayLoteria = false
   function ponerLoteria(sorteos) {
-    var hay = (sorteos || []).some(function (s) { return String(s.abierto).toUpperCase() === 'SI' && s.fecha >= AFA.hoy() })
+    var hay = (sorteos || []).some(function (s) { return String(s.abierto).toUpperCase() === 'SI' && s.fecha > AFA.hoy() })
     if (hay === AFA.hayLoteria) return
     AFA.hayLoteria = hay
     pintarMarco()
@@ -604,7 +626,7 @@
   // Sin avisos propios publicados, «Avisos» abre directamente el blog del AFA.
   AFA.blog = null
   function ponerBlog(d) {
-    var url = d && d.config && !(d.avisos || []).length ? AFA.enlaceSeguro(d.config.url_blog) : null
+    var url = d && d.config && !(d.avisos || []).length && !d.avisosPrivados ? AFA.enlaceSeguro(d.config.url_blog) : null
     if (url === AFA.blog) return
     AFA.blog = url
     pintarMarco()

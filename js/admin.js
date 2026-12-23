@@ -919,6 +919,7 @@
     { n: 'whatsapp_canal', t: 'url', et: ['Enllaç del canal de WhatsApp', 'Enlace del canal de WhatsApp'] }, { n: 'whatsapp_contacto', t: 'tel', et: ['Telèfon de WhatsApp de l’AFA (opcional)', 'Teléfono de WhatsApp del AFA (opcional)'], ay: ['El voran totes les famílies.', 'Lo verán todas las familias.'] },
     { n: 'url_blog', t: 'url', et: ['Enllaç del blog', 'Enlace del blog'] }, { n: 'url_extraescolares', t: 'url', et: ['Pàgina d’inscripció a extraescolars', 'Página de inscripción a extraescolares'] },
     { n: 'url_comedor', t: 'url', et: ['Pàgina del menú del menjador', 'Página del menú del comedor'] }, { n: 'comedor_codigo', max: 12, et: ['Codi de centre del menjador', 'Código de centro del comedor'] },
+    { n: 'paypal_boton_cuota', t: 'url', et: ['Enllaç de PayPal de la quota de 20 €', 'Enlace de PayPal de la cuota de 20 €'] },
     { n: 'paypal_cuenta', t: 'url', et: ['Enllaç de PayPal per a pagaments', 'Enlace de PayPal para pagos'] }, { n: 'paypal_boton_campana', t: 'url', et: ['Enllaç de PayPal de la campanya', 'Enlace de PayPal de la campaña'] },
     { n: 'texto_campana_va', t: 'textarea', et: ['Text de la campanya (valencià)', 'Texto de la campaña (valenciano)'] }, { n: 'texto_campana_es', t: 'textarea', et: ['Text de la campanya (castellà)', 'Texto de la campaña (castellano)'] },
   ];

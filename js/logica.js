@@ -123,6 +123,7 @@
     iban: ['', 'IBAN del AFA. Solo se escribe aquí. Solo lo ven las personas con sesión iniciada'],
     concepto_prefijo: ['AFA', 'Prefijo del concepto de las transferencias'],
     paypal_boton_campana: ['https://www.paypal.com/ncp/payment/MJ8MSXVM9NAUA', 'Donativo de la campaña de climatización. No sirve para la cuota'],
+    paypal_boton_cuota: ['https://www.paypal.com/ncp/payment/MFKJ49HY5HN52', 'Cuota anual de 20 € por familia (botón de importe fijo)'],
     paypal_cuenta: ['https://www.paypal.com/qrcodes/p2pqrc/PXLZ4LBTUS7HE', 'Pago general: cuota, lotería y tienda'],
     correo: ['ampa.mediterraneo.pto@gmail.com', 'Correo público del AFA'],
     gracia_renovacion: ['31/10', 'Día y mes hasta los que conserva el carnet la familia que pagó el curso anterior. Vacío: sin margen'],
@@ -141,7 +142,7 @@
     comedor_codigo: ['', 'Código de centro en la app de la empresa del comedor'],
     url_extraescolares: ['', 'Página donde se apuntan a las extraescolares. Con ella, la app no inscribe'],
   };
-  const CONFIG_PUBLICA = ['cuota', 'curso', 'paypal_boton_campana', 'paypal_cuenta', 'correo', 'texto_campana_va', 'texto_campana_es', 'whatsapp_canal', 'whatsapp_contacto', 'url_app', 'url_blog', 'url_comedor', 'comedor_codigo', 'url_extraescolares', 'dias_reserva_loteria', 'gracia_renovacion', 'voto_valido', 'gracia_voto', 'dias_convocatoria'];
+  const CONFIG_PUBLICA = ['cuota', 'curso', 'paypal_boton_campana', 'paypal_boton_cuota', 'paypal_cuenta', 'correo', 'texto_campana_va', 'texto_campana_es', 'whatsapp_canal', 'whatsapp_contacto', 'url_app', 'url_blog', 'url_comedor', 'comedor_codigo', 'url_extraescolares', 'dias_reserva_loteria', 'gracia_renovacion', 'voto_valido', 'gracia_voto', 'dias_convocatoria'];
 
   const MENSAJES = {
     ACCION_DESCONOCIDA: ['Acció desconeguda', 'Acción desconocida'],
@@ -1528,7 +1529,7 @@
       if (nuevos >= L.accesosDiaDesconocidos) return { enviado: true };
       const codigo = codigoNuevo(); const dura = muchos ? L.caducidadLarga : L.ventanaEnvios; const horas = Math.round(dura / (60 * MIN));
       const id = nuevoId();
-      const fila = insertar('accesos', { id: id, creado: env.ahora().toISOString(), email: email, tipo: tipo, huella: env.firmar('CODIGO|' + id + '|' + email + '|' + codigoLimpio(codigo)), caduca: String(t + dura) });
+      const fila = insertar('accesos', { id: id, creado: env.ahora().toISOString(), email: email, tipo: tipo, huella: cabe ? env.firmar('CODIGO|' + id + '|' + email + '|' + codigoLimpio(codigo)) : '', caduca: String(t + dura) });
       if (!cabe) return { enviado: true };
       const va = 'El teu codi per a entrar en l’app de l’AFA és ' + codigo + '. Caduca en ' + (horas === 1 ? '1 hora' : horas + ' hores') + ' i val una sola vegada. Si no l’has demanat, ignora este correu.';
       const es = 'Tu código para entrar en la app del AFA es ' + codigo + '. Caduca en ' + (horas === 1 ? '1 hora' : horas + ' horas') + ' y vale una sola vez. Si no lo has pedido, ignora este correo.';
@@ -1561,6 +1562,7 @@
       const ver = (nombre, fn) => seccion(nombre, fn, []);
       return {
         config: pub,
+        avisosPrivados: ver('avisos', () => leer('avisos').some((a) => !visible(s, a.audiencia))) === true,
         avisos: ver('avisos', () => leer('avisos').filter((a) => visible(s, a.audiencia)).sort((a, b) => (a.fijado !== b.fijado ? (a.fijado === 'SI' ? -1 : 1) : asc(b, a)))),
         eventos: ver('eventos', () => conPlazas('eventos', 'asistentes').sort(asc)),
         comedor: ver('comedor', () => leer('comedor').sort(asc)),
@@ -1814,7 +1816,7 @@
     A['actividad.inscribir'] = ['fam', (d, s) => {
       const f = miFamilia(s); const a = porId('actividades', d.actividadId); const al = porId('alumnos', d.alumnoId);
       if (al.familiaId !== f.id) throw fallo('NO_ENCONTRADO');
-      if (a.abierta !== 'SI') throw fallo('CERRADO');
+      if (a.abierta !== 'SI' || config().url_extraescolares) throw fallo('CERRADO');
       if (leer('inscripciones').some((i) => i.actividadId === a.id && i.alumnoId === al.id && i.estado !== 'BAJA')) throw fallo('YA_INSCRITO');
       return entrarEnLista('inscripciones', a, { fecha: hoy(), familiaId: f.id, alumnoId: al.id });
     }];
@@ -1869,7 +1871,7 @@
       insertarVarios('papeletas', nuevas);
       // El importe es el que se cobrará: incluye las que ya tenía reservadas sin pagar de este sorteo.
       const c = calcularPago('LOTERIA', f, x.id);
-      return { papeletas: nuevas, importe: c.importe, sinPagar: c.papeletas.length, refId: x.id, pagarAntesDe: sumarDias(hoy(), Number(config().dias_reserva_loteria)) };
+      return { papeletas: nuevas, importe: c.importe, sinPagar: c.papeletas.length, refId: x.id, pagarAntesDe: [sumarDias(hoy(), Number(config().dias_reserva_loteria)), sumarDias(x.fecha, -1)].sort()[0] };
     }];
     A['loteria.anular'] = ['fam', (d, s) => {
       const f = miFamilia(s); const x = identificador(d.id); // una papeleta o el sorteo entero
@@ -2516,7 +2518,7 @@
       guardarNotas();
       return env.diferir ? r : terminar(r, seguido);
     }
-    return { ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
+    return { tipo: (a) => (typeof a === 'string' && tiene(A, a) ? A[a][0] : null), ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
   }
 
   // Acciones que no escriben: Codigo.gs las atiende sin esperar turno.

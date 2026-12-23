@@ -9,6 +9,7 @@
   var CORREO = 'ampa.mediterraneo.pto@gmail.com'
   var PAYPAL = {
     paypal_boton_campana: 'https://www.paypal.com/ncp/payment/MJ8MSXVM9NAUA',
+    paypal_boton_cuota: 'https://www.paypal.com/ncp/payment/MFKJ49HY5HN52',
     paypal_cuenta: 'https://www.paypal.com/qrcodes/p2pqrc/PXLZ4LBTUS7HE'
   }
 
@@ -48,7 +49,10 @@
   }
   function contarSinLeer(avisos) { AFA.ponerSinLeer(sinLeer(avisos).length) }
   function marcarLeidos(avisos) {
-    AFA.almacen.poner('leidos', JSON.stringify(avisos.map(function (a) { return String(a.id) }).slice(0, 300)))
+    var antes = []
+    try { antes = JSON.parse(AFA.almacen.leer('leidos')) || [] } catch (e) { /* lista ilegible */ }
+    var ids = avisos.map(function (a) { return String(a.id) })
+    AFA.almacen.poner('leidos', JSON.stringify(ids.concat(antes.filter(function (x) { return ids.indexOf(x) < 0 })).slice(0, 300)))
     AFA.ponerSinLeer(0)
   }
 
@@ -523,8 +527,10 @@
           }, 'verde', 'ok')
         }
         function paypalManual(p) {
-          var url = urlPaypal(cfg, p.tipo === 'CAMPANA' ? 'paypal_boton_campana' : 'paypal_cuenta')
-          return h('div', { class: 'pago-paypal' }, h('ol', { class: 'pasos' }, h('li', {}, t('Obri PayPal amb el botó o escaneja el QR amb un altre dispositiu.', 'Abre PayPal con el botón o escanea el QR con otro dispositivo.')), h('li', {}, t('Escriu l’import: ', 'Escribe el importe: '), h('b', {}, ui.euros(p.importe)), p.referencia ? [t(' i, en la nota, ', ' y, en la nota, '), h('b', {}, p.referencia)] : null, '.'), h('li', {}, t('Torna ací i toca «Ja he pagat».', 'Vuelve aquí y toca «Ya he pagado».'))),
+          // El botón de la cuota cobra 20 € fijos: con otro importe se usa el pago general.
+          var fijo = p.tipo === 'CUOTA' && Number(p.importe) === 20
+          var url = urlPaypal(cfg, fijo ? 'paypal_boton_cuota' : p.tipo === 'CAMPANA' ? 'paypal_boton_campana' : 'paypal_cuenta')
+          return h('div', { class: 'pago-paypal' }, h('ol', { class: 'pasos' }, h('li', {}, t('Obri PayPal amb el botó o escaneja el QR amb un altre dispositiu.', 'Abre PayPal con el botón o escanea el QR con otro dispositivo.')), h('li', {}, fijo ? t('L’import de 20 € ja ve posat. Paga amb PayPal, targeta o Apple Pay.', 'El importe de 20 € ya viene puesto. Paga con PayPal, tarjeta o Apple Pay.') : [t('Escriu l’import: ', 'Escribe el importe: '), h('b', {}, ui.euros(p.importe)), p.referencia ? [t(' i, en la nota, ', ' y, en la nota, '), h('b', {}, p.referencia)] : null, '.']), h('li', {}, t('Torna ací i toca «Ja he pagat».', 'Vuelve aquí y toca «Ya he pagado».'))),
             h('div', { class: 'pago-qr' }, ui.qr(url, 190)), h('div', { class: 'pila' }, ui.enlace(t('Obrir PayPal', 'Abrir PayPal'), url, 'paypal', 'externo'), hecho()))
         }
         function paypalAuto(p) {
@@ -628,7 +634,6 @@
     }))
   }
 
-  /* ================= COMEDOR ================= */
   /* ================= EL COLEGIO ================= */
   // Datos de la web oficial del centro (consultada el 23/12/2026). Lo que cambia a menudo va solo como enlace.
   var WEB_COLE = 'https://portal.edu.gva.es/46017559/'
@@ -663,6 +668,7 @@
     }
   })
 
+  /* ================= COMEDOR ================= */
   AFA.pantalla('comedor', {
     zona: 'familia', titulo: { va: 'Menjador', es: 'Comedor' }, icono: 'comedor', menu: true, orden: 8,
     render: function (c) {
@@ -728,7 +734,7 @@
       return Promise.all([info(), mia()]).then(function (r) {
         var i = r[0]
         var m = r[1]
-        c.appendChild(ui.lista(i.sorteos.filter(function (s) { return si(s.abierto) }), function (s) {
+        c.appendChild(ui.lista(i.sorteos.filter(function (s) { return si(s.abierto) && s.fecha > AFA.hoy() }), function (s) {
           var cantidad = ui.campo({ etiqueta: t('Paperetes', 'Papeletas'), nombre: 'cantidad', tipo: 'number', valor: 1, min: 1, max: Math.max(1, Math.min(50, Number(s.disponibles) || 1)), paso: 1, requerido: true, teclado: 'numeric' })
           var total = h('p', { class: 'total' })
           var antes = sueltas(m, s).length
@@ -1198,7 +1204,7 @@
         [t('Quant de temps', 'Cuánto tiempo'), [t('Mentre sigues persona associada, llevat del que calga conservar per llei.', 'Mientras seas persona asociada, salvo lo que haya que conservar por ley.'), t('Proposta pendent d’aprovar per la Junta: si no renoves, la teua fitxa s’esborra en acabar el curs següent.', 'Propuesta pendiente de aprobar por la Junta: si no renuevas, tu ficha se borra al acabar el curso siguiente.'),
           t('Si elimines el compte, les dades s’esborren al moment i els rebuts queden sense el teu nom.', 'Si eliminas la cuenta, los datos se borran en el momento y los recibos quedan sin tu nombre.'), t('Les còpies de seguretat les conserven fins a 30 dies més. L’historial de versions de Google pot guardar-les més temps.', 'Las copias de seguridad los conservan hasta 30 días más. El historial de versiones de Google puede guardarlos más tiempo.')]],
         [t('Els teus drets', 'Tus derechos'), [t('Accés, rectificació, supressió, limitació, oposició i portabilitat. En «El meu compte» pots descarregar, corregir i eliminar les teues dades. Per a la resta, escriu a l’AFA.', 'Acceso, rectificación, supresión, limitación, oposición y portabilidad. En «Mi cuenta» puedes descargar, corregir y eliminar tus datos. Para lo demás, escribe al AFA.'), t('Pots reclamar davant de l’Agència Espanyola de Protecció de Dades.', 'Puedes reclamar ante la Agencia Española de Protección de Datos.')]],
-        [t('En este dispositiu', 'En este dispositivo'), [t('Només es guarda l’idioma, la sessió i els avisos llegits. Sense galetes ni anuncis.', 'Solo se guarda el idioma, la sesión y los avisos leídos. Sin cookies ni anuncios.')]]
+        [t('En este dispositiu', 'En este dispositivo'), [t('Es guarda l’idioma, la sessió, els avisos llegits i una còpia de la informació i de la teua fitxa, per a obrir més ràpid. La còpia de les teues dades s’esborra en eixir. Sense galetes ni anuncis.', 'Se guarda el idioma, la sesión, los avisos leídos y una copia de la información y de tu ficha, para abrir más rápido. La copia de tus datos se borra al salir. Sin cookies ni anuncios.')]]
       ]
       bloques.forEach(function (b) { c.appendChild(ui.tarjeta(b[0], b[1].length > 1 ? h('ul', { class: 'puntos' }, b[1].map(function (x) { return h('li', {}, x) })) : h('p', {}, b[1]))) })
     }
