@@ -203,6 +203,7 @@
     ESTADO_INVALIDO: ['Canvi d’estat no permés', 'Cambio de estado no permitido'],
     PUNTO_INICIADO: ['La votació ja ha començat. No es pot modificar', 'La votación ya ha empezado. No se puede modificar'],
     ASAMBLEA_CERRADA: ['L’assemblea ja s’ha celebrat', 'La asamblea ya se ha celebrado'],
+    ASAMBLEA_CONVOCADA: ['L’assemblea ja està convocada: confirma el canvi i torna a comunicar-lo', 'La asamblea ya está convocada: confirma el cambio y vuelve a comunicarlo'],
     PESTANA_PERDIDA: ['Falta una pestanya del full de dades. No s’ha guardat res. La Junta l’ha de recuperar amb «Revisar y reparar»', 'Falta una pestaña de la hoja de datos. No se ha guardado nada. La Junta debe recuperarla con «Revisar y reparar»'],
     PLAZO_CONVOCATORIA: ['La convocatòria no arribaria a temps a tot el món', 'La convocatoria no llegaría a tiempo a todo el mundo'],
     CUOTA_PARA_VOTAR: ['Per a votar cal haver pagat la quota d’este curs', 'Para votar hay que haber pagado la cuota de este curso'],
@@ -268,7 +269,8 @@
   // Evita que alguien escriba una cuenta o una tarjeta en un texto libre.
   function datoBancario(t) {
     const tarjetas = t.match(/\d[\d .-]{11,24}\d/g) || [];
-    if (tarjetas.some((x) => { const d = x.replace(/\D/g, ''); return d.length >= 13 && d.length <= 19 && /^[3-6]/.test(d) && luhn(d); })) return true;
+    // Dos teléfonos seguidos no son una tarjeta.
+    if (tarjetas.some((x) => { if (x.split(/\s+/).every((p) => /^(\+?34)?[6-9]\d{8}$/.test(p))) return false; const d = x.replace(/\D/g, ''); return d.length >= 13 && d.length <= 19 && /^[3-6]/.test(d) && luhn(d); })) return true;
     const ibanes = t.toUpperCase().match(/[A-Z]{2}\d{2}(?:[\s.-]*\d){12,26}/g) || [];
     return ibanes.some((x) => {
       const c = x.replace(/[\s.-]/g, '');
@@ -297,7 +299,7 @@
   function telefono(x) {
     if (x == null || x === '') return '';
     const s = String(x).replace(/[\s.-]/g, '');
-    if (!/^(\+34)?[6-9]\d{8}$/.test(s)) throw fallo('CAMPO_INVALIDO', 'telefono');
+    if (!/^((\+34)?[6-9]\d{8}|\+(?!34)\d{8,15})$/.test(s)) throw fallo('CAMPO_INVALIDO', 'telefono');
     return s;
   }
   function entero(x, campo, min, max) {
@@ -1008,12 +1010,20 @@
     }
     // Reservas sin pagar que se dejan: quedan ANULADAS y vuelven a estar disponibles. Si iban en un pago pendiente, ese pago se anula
     // y sus otras papeletas siguen reservadas, sin pago.
+    function anularPedido(p, actor) {
+      const pagos = leer('pagos').filter((x) => x.tipo === 'TIENDA' && x.refId === p.id && x.estado === 'PENDIENTE');
+      sinCobrarEnPaypal(pagos, true);
+      pagos.forEach((x) => actualizar('pagos', x, { estado: 'RECHAZADO', gestor: actor }));
+      auditar(actor, 'pedido.anular', p.id);
+      return actualizar('pedidos', p, { estado: 'ANULADO' });
+    }
     function anularPapeletas(lista, actor) {
       lista = lista.filter((x) => x.entrega !== 'ENTREGADA');
       if (!lista.length) throw fallo('NO_ENCONTRADO');
       const ids = lista.map((x) => x.pagoId).filter((x, i, l) => x && l.indexOf(x) === i);
       const pagos = leer('pagos').filter((p) => ids.indexOf(p.id) >= 0 && p.estado === 'PENDIENTE');
-      sinCobrarEnPaypal(pagos);
+      // Solo la caducidad automática puede capturar: quien anula a mano no puede acabar cobrando.
+      sinCobrarEnPaypal(pagos, actor !== 'caducidad');
       pagos.forEach((p) => {
         leer('papeletas').filter((x) => x.pagoId === p.id).forEach((x) => actualizar('papeletas', x, { pagoId: '' }));
         actualizar('pagos', p, { estado: 'RECHAZADO', gestor: actor });
@@ -1319,7 +1329,7 @@
       const votos = leer('votos'); const part = leer('participacion'); const orienta = config().voto_valido !== 'SI';
       const out = [
         (va ? 'ESBORRANY D’ACTA — ' : 'BORRADOR DE ACTA — ') + a['titulo_' + l],
-        (va ? 'Data: ' : 'Fecha: ') + a.fecha + ' · ' + (va ? 'Tipus: ' : 'Tipo: ') + a.tipo + ' · ' + (va ? 'Lloc: ' : 'Lugar: ') + a.lugar,
+        (va ? 'Data: ' : 'Fecha: ') + a.fecha.split('-').reverse().join('/') + ' · ' + (va ? 'Tipus: ' : 'Tipo: ') + (a.tipo === 'EXTRAORDINARIA' ? (va ? 'extraordinària' : 'extraordinaria') : (va ? 'ordinària' : 'ordinaria')) + ' · ' + (va ? 'Lloc: ' : 'Lugar: ') + a.lugar,
         (va ? 'Primera convocatòria: ' : 'Primera convocatoria: ') + a.hora + (a.segunda_hora ? ' · ' + (va ? 'Segona: ' : 'Segunda: ') + a.segunda_hora : ''),
         (va ? 'Persones sòcies en la data de l’esborrany: ' : 'Personas socias en la fecha del borrador: ') + censo
           + (va ? '. Quòrum en primera convocatòria (un terç): ' : '. Quórum en primera convocatoria (un tercio): ') + Math.ceil(censo / 3),
@@ -1363,7 +1373,7 @@
         const partes = String(f.objeto || '').split(' ');
         if (f.id !== '' && partes.length > 1 && partes.some((x) => limpiarCorreo(x) === email)) actualizar('auditoria', { id: String(f.id) }, { objeto: partes.map((x) => (limpiarCorreo(x) === email ? anonimo : x)).join(' ') });
       });
-      [['pagos', 'gestor'], ['auditoria', 'actor'], ['auditoria', 'objeto']].forEach((x) => {
+      [['pagos', 'gestor'], ['ventas_loteria', 'vendedor'], ['auditoria', 'actor'], ['auditoria', 'objeto']].forEach((x) => {
         env.db.leer(x[0]).filter((f) => f.id !== '' && limpiarCorreo(f[x[1]]) === email).forEach((f) => { const c = {}; c[x[1]] = anonimo; actualizar(x[0], { id: String(f.id) }, c); });
       });
     }
@@ -1534,6 +1544,15 @@
       cache = {}; cfg = null; notas = [];
       // Lo que sigue mal se vuelve a anotar. Los avisos de PayPal y del correo se conservan 30 días.
       const viejo = ms() - 30 * DIA;
+      seccion('ventas_loteria', () => {
+        const limite = sumarDias(hoy(), -120); const viejos = {}; leer('sorteos').forEach((x) => { if (x.fecha && x.fecha < limite) viejos[x.id] = true; });
+        leer('ventas_loteria').filter((v) => viejos[v.sorteoId] && (v.comprador || v.contacto || v.ticket)).forEach((v) => {
+          const m = /^(?:img|pdf):(.+)$/.exec(v.ticket || '');
+          // Si Drive no deja retirarlo, se conserva la referencia para volver a intentarlo mañana.
+          const queda = m && env.borrarAdjunto && env.borrarAdjunto(m[1]) === false ? v.ticket : '';
+          actualizar('ventas_loteria', v, { comprador: '', contacto: '', ticket: queda });
+        });
+      });
       borrarSi('errores', (e) => /^(Pestaña|Sección|Carpeta)/.test(e.donde) || !(Date.parse(e.fecha) > viejo));
       Object.keys(TABLAS).forEach((t) => seccion(t, () => leer(t)));
       const c = seccion('config', config, { iban: '?', url_app: '?' });
@@ -1629,9 +1648,9 @@
       const respuesta = {
         config: pub,
         avisosPrivados: ver('avisos', () => leer('avisos').some((a) => !visible(s, a.audiencia))) === true,
-        avisos: ver('avisos', () => leer('avisos').filter((a) => visible(s, a.audiencia)).sort((a, b) => (a.fijado !== b.fijado ? (a.fijado === 'SI' ? -1 : 1) : asc(b, a)))),
-        eventos: ver('eventos', () => conPlazas('eventos', 'asistentes').sort(asc)),
-        comedor: ver('comedor', () => leer('comedor').sort(asc)),
+        avisos: ver('avisos', () => leer('avisos').filter((a) => visible(s, a.audiencia)).sort((a, b) => (a.fijado !== b.fijado ? (a.fijado === 'SI' ? -1 : 1) : asc(b, a))).slice(0, 100)),
+        eventos: ver('eventos', () => conPlazas('eventos', 'asistentes').filter((x) => !(x.fecha < sumarDias(hoy(), -365))).sort(asc)),
+        comedor: ver('comedor', () => leer('comedor').filter((x) => !(x.fecha < sumarDias(hoy(), -62))).sort(asc)),
         actividades: ver('actividades', () => conPlazas('actividades', 'inscripciones')),
         comercios: ver('comercios', () => leer('comercios')),
         documentos: ver('documentos', () => leer('documentos').filter((x) => x.publicado === 'SI' && visible(s, x.audiencia)).map((x) => { delete x.fichero; delete x.carpeta; return x; })),
@@ -1956,7 +1975,8 @@
     }];
     A['tienda.retirar'] = ['fam', (d, s) => {
       const f = miFamilia(s); const x = porId('pedidos', d.id);
-      if (x.familiaId !== f.id || x.estado !== 'SOLICITADO') throw fallo('NO_ENCONTRADO');
+      if (x.familiaId !== f.id || (x.estado !== 'SOLICITADO' && x.estado !== 'PENDIENTE')) throw fallo('NO_ENCONTRADO');
+      if (x.estado === 'PENDIENTE') { anularPedido(x, s.email); return { retirada: true }; }
       // Era solo una intención: se quita, para que pedir y retirar no llene la hoja.
       borrar('pedidos', x.id);
       return { retirada: true };
@@ -2212,7 +2232,7 @@
       // Un escrito OCULTO puede llevar datos personales sin revisar: solo lo ve quien lo gestiona.
       if ((t === 'escritos' || t === 'reclamaciones') && !tieneCargo(s, GESTION)) filas = filas.filter((x) => x.audiencia !== 'OCULTO');
       // Quien no ha renovado sale como pendiente, aunque la hoja conserve el curso que pagó.
-      if (t === 'ventas_loteria' && !tieneCargo(s, GESTION)) filas = filas.map((x) => Object.assign({}, x, { contacto: '' }));
+      if (t === 'ventas_loteria' && !tieneCargo(s, GESTION)) filas = filas.map((x) => Object.assign({}, x, { contacto: '', vendedor: x.vendedor === s.email ? x.vendedor : '' }));
       if (t === 'familias') filas = filas.map((f) => Object.assign(familiaVista(f), { estado: debeCuota(f) ? 'PENDIENTE_PAGO' : f.estado }));
       if (t === 'encuestas') { const v = leer('encuestas_votos'); return filas.map((e) => Object.assign(e, { resultados: resultadosEncuesta(e, v) })); }
       if (['pedidos', 'inscripciones', 'papeletas'].indexOf(t) >= 0) {
@@ -2287,10 +2307,12 @@
       const f = previa ? actualizar(t, previa, v) : insertar(t, v);
       if (t === 'sorteos') numerarPendientes(f);
       if (anterior && anterior !== f.adjunto) soltarAdjunto(anterior);
-      if (t === 'documentos') compartir(f);
+      // La fila ya está guardada: si Drive falla al compartir, se avisa sin dar el guardado por perdido.
+      let sinCompartir = false;
+      if (t === 'documentos') { try { compartir(f); } catch (e) { sinCompartir = true; console.error('No se pudo compartir: ' + (e && e.message)); } }
       Object.keys(LISTAS).forEach((l) => { if (previa && LISTAS[l][0] === t) promover(l, f.id); });
       auditar(s.email, 'junta.guardar ' + t, f.id);
-      return f;
+      return sinCompartir ? Object.assign({}, f, { sinCompartir: true }) : f;
     }];
     A['junta.guardarVarios'] = ['junta', (d, s) => {
       const t = String(d.tabla);
@@ -2547,9 +2569,8 @@
     // ---------- Gestión ----------
     A['junta.pedido.anular'] = ['junta', (d, s) => {
       const p = porId('pedidos', d.id);
-      if (p.estado !== 'SOLICITADO') throw fallo('ESTADO_INVALIDO');
-      auditar(s.email, 'pedido.anular', p.id);
-      return actualizar('pedidos', p, { estado: 'ANULADO' });
+      if (p.estado !== 'SOLICITADO' && p.estado !== 'PENDIENTE') throw fallo('ESTADO_INVALIDO');
+      return anularPedido(p, s.email);
     }];
     A['junta.pedido.entregar'] = ['junta', (d, s) => {
       const p = porId('pedidos', d.id);
@@ -2587,6 +2608,7 @@
       const v = porId('ventas_loteria', d.id);
       if (v.estado !== 'VALIDA') throw fallo('ESTADO_INVALIDO');
       if (porId('sorteos', v.sorteoId).fecha <= hoy()) throw fallo('CERRADO');
+      if (v.vendedor !== s.email) exigirCargo(s, GESTION); // cada cual anula lo suyo
       auditar(s.email, 'loteria.venta.anular', v.id);
       const fila = actualizar('ventas_loteria', v, { estado: 'ANULADA' });
       return tieneCargo(s, GESTION) ? fila : Object.assign({}, fila, { contacto: '' });
@@ -2695,6 +2717,7 @@
         v.estado = 'CELEBRADA';
       } else if (estado && estado !== (previa ? previa.estado : 'BORRADOR')) throw fallo('ESTADO_INVALIDO');
       if (!previa) v.estado = 'BORRADOR';
+      if (previa && previa.estado === 'CONVOCADA' && d.confirmar !== true && ['fecha', 'hora', 'segunda_hora', 'lugar', 'tipo', 'orden_del_dia_va', 'orden_del_dia_es'].some((k) => v[k] !== undefined && String(v[k]) !== String(previa[k]))) throw fallo('ASAMBLEA_CONVOCADA');
       const a = previa ? actualizar('asambleas', previa, v) : insertar('asambleas', v);
       auditar(s.email, 'asamblea.guardar', a.id);
       return a;
@@ -2705,6 +2728,7 @@
       const v = validarFila('puntos', d.fila, previa, hoy());
       const a = porId('asambleas', previa ? previa.asambleaId : v.asambleaId);
       if (a.estado === 'CELEBRADA') throw fallo('ASAMBLEA_CERRADA');
+      if (a.estado === 'CONVOCADA' && d.confirmar !== true) throw fallo('ASAMBLEA_CONVOCADA');
       v.asambleaId = a.id;
       if (!previa) { v.estado = 'PENDIENTE'; if (v.orden === '') v.orden = puntosDe(a.id).length + 1; }
       const p = previa ? actualizar('puntos', previa, v) : insertar('puntos', v);
@@ -2880,7 +2904,7 @@
     function ejecutar(peticion) {
       const p = peticion && typeof peticion === 'object' ? peticion : {};
       const d = p.data && typeof p.data === 'object' && !Array.isArray(p.data) ? p.data : {};
-      const i = d.lang === 'es' ? 1 : 0;
+      const i = d.lang === 'va' ? 0 : 1;
       cache = {}; cfg = null; salida = [];
       let r;
       try {

@@ -109,7 +109,17 @@
     if (ev.lugar) l.push('LOCATION:' + limpio(ev.lugar))
     if (ev.texto) l.push('DESCRIPTION:' + limpio(ev.texto))
     l.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + limpio(ev.titulo), 'TRIGGER:-PT' + (m ? '2H' : '6H'), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR')
-    return l.map(function (x) { return x.replace(/(.{60})(?=.)/g, '$1\r\n ') }).join('\r\n') + '\r\n'
+    var octetos = new TextEncoder()
+    return l.map(function (x) {
+      var salida = '', largo = 0
+      Array.from(x).forEach(function (c) {
+        var n = octetos.encode(c).length
+        if (largo + n > 73) { salida += '\r\n '; largo = 1 }
+        salida += c
+        largo += n
+      })
+      return salida
+    }).join('\r\n') + '\r\n'
   }
 
   /* ================= INICIO ================= */
@@ -345,7 +355,7 @@
           h('div', { class: 'carnet-cuerpo' },
             h('dl', {}, dato(t('Família', 'Familia'), k.titular), dato(t('Núm.', 'N.º'), k.ref), dato(t('Curs', 'Curso'), k.curso)),
             h('button', { type: 'button', class: 'carnet-qr', 'aria-label': t('Ampliar el codi QR', 'Ampliar el código QR'), onclick: ampliar }, ui.qr(k.codigo, 132))),
-          h('p', { class: 'carnet-pie' }, t('Comprovat ', 'Comprobado '), new Date().toLocaleString(AFA.lang === 'es' ? 'es-ES' : 'ca-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))))
+          h('p', { class: 'carnet-pie' }, m.copiaDe ? t('Còpia guardada el ', 'Copia guardada el ') : t('Comprovat ', 'Comprobado '), new Date(m.copiaDe || Date.now()).toLocaleString(AFA.lang === 'es' ? 'es-ES' : 'ca-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))))
         function ampliar() {
           var bloqueo = null
           if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (b) { bloqueo = b }, function () {})
@@ -790,7 +800,7 @@
             Number(s.disponibles) > 0 ? ui.formulario([cantidad, { etiqueta: t('On es queden', 'Dónde se quedan'), nombre: 'entrega', tipo: 'select', opciones: [['CUSTODIA', t('Les guarda l’AFA', 'Las guarda el AFA')], ['RECOGER', t('Passe a recollir-les', 'Pasaré a recogerlas')]] }, total], 'Reservar', function (v) {
               if (!AFA.sesion) { AFA.volverA = '#/loteria'; AFA.ir('acceso'); return }
               return AFA.api('loteria.reservar', { sorteoId: s.id, cantidad: v.cantidad, entrega: v.entrega }).then(function (x) {
-                ui.aviso(t('Paperetes reservades. Paga-les abans del ', 'Papeletas reservadas. Págalas como tarde el ') + ui.fecha(x.pagarAntesDe), 'ok')
+                ui.aviso(t('Paperetes reservades. Paga-les com a molt tard el ', 'Papeletas reservadas. Págalas como tarde el ') + ui.fecha(x.pagarAntesDe), 'ok')
                 AFA.ir('pago', { tipo: 'LOTERIA', refId: x.refId || s.id, importe: x.importe, concepto: tr(s, 'nombre') })
               })
             }) : ui.aviso(t('Paperetes esgotades', 'Papeletas agotadas'), 'info'),
@@ -852,7 +862,7 @@
           if (!cesta.length) { zonaCesta.replaceChildren(); return }
           zonaCesta.replaceChildren(h('section', { class: 'tarjeta' }, h('h3', {}, t('La meua cistella', 'Mi cesta')),
             cesta.map(function (x, n) { return h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + x.nombre), x.talla ? h('small', {}, x.talla) : null), ui.boton(t('Llevar', 'Quitar'), function () { cesta.splice(n, 1); pintaCesta() }, 'secundario')) }),
-            h('p', { class: 'nota' }, t('No pagues res. Si s’arriba a fer la comanda, t’avisarem.', 'No pagas nada. Si se llega a hacer el pedido, te avisaremos.')),
+            h('p', { class: 'nota' }, t('No pagues res. Si s’arriba a fer la comanda, l’AFA ho comunicarà en un avís.', 'No pagas nada. Si se llega a hacer el pedido, el AFA lo comunicará en un aviso.')),
             h('div', { class: 'acciones' }, ui.boton(t('Enviar sol·licitud', 'Enviar solicitud'), function () {
               if (!entra()) return
               return AFA.api('tienda.solicitar', { items: cesta.map(function (x) { return { productoId: x.productoId, talla: x.talla, cantidad: x.cantidad } }) }).then(function () {
@@ -890,7 +900,7 @@
             var estado = x.estado === 'SOLICITADO' ? t('Sol·licitat', 'Solicitado') : x.estado === 'PENDIENTE' ? t('Pendent de pagament', 'Pendiente de pago') : x.estado === 'PAGADO' ? t('Pagat', 'Pagado') : t('Entregat', 'Entregado')
             return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + (p ? tr(p, 'nombre') : '')), h('small', {}, [x.talla, ui.fecha(x.fecha), Number(x.importe) ? ui.euros(x.importe) : ''].filter(Boolean).join(' · '))), ui.insignia(estado, x.estado === 'PENDIENTE' ? 'coral' : 'azul')),
               x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' }, ui.boton('Pagar', ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: p ? tr(p, 'nombre') : '' }), 'secundario')) : null,
-              x.estado === 'SOLICITADO' ? h('div', { class: 'acciones' }, ui.boton(t('Retirar', 'Retirar'), function () { return AFA.api('tienda.retirar', { id: x.id }).then(function () { AFA.ir('tienda') }) }, 'secundario')) : null)
+              x.estado === 'SOLICITADO' || x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' }, ui.boton(x.estado === 'PENDIENTE' ? t('Anul·lar la comanda', 'Anular el pedido') : t('Retirar', 'Retirar'), function () { if (x.estado === 'PENDIENTE' && !window.confirm(t('Anul·lar la comanda?', '¿Anular el pedido?'))) return; return AFA.api('tienda.retirar', { id: x.id }).then(function () { AFA.ir('tienda') }) }, 'secundario')) : null)
           }))
         }
       })
@@ -1066,7 +1076,7 @@
     return [3, 4, 5].map(function (n) { return ['INFANTIL-' + n, 'Infantil ' + n + t(' anys', ' años')] }).concat([1, 2, 3, 4, 5, 6].map(function (n) { return ['PRIMARIA-' + n, (AFA.lang === 'es' ? n + '.º' : n + ['r', 'n', 'r', 't', 'é', 'é'][n - 1]) + t(' de Primària', ' de Primaria')] }))
   }
   // Solo lo imprescindible: sin observaciones ni ningún campo donde quepan datos de salud.
-  function editorAlumnos(iniciales) {
+  function editorAlumnos(iniciales, uno) {
     var lista = h('div', { class: 'alumnos' })
     function fila(a) {
       a = a || {}
@@ -1085,7 +1095,7 @@
     }
     function numerar() { lista.classList.toggle('uno', lista.children.length < 2) }
     ;(iniciales && iniciales.length ? iniciales : [null]).forEach(fila)
-    var cont = h('div', {}, lista, ui.boton(t('Afegir un altre fill o filla', 'Añadir otro hijo o hija'), function () { fila() }, 'secundario', 'anadir'))
+    var cont = h('div', {}, lista, uno ? null : ui.boton(t('Afegir un altre fill o filla', 'Añadir otro hijo o hija'), function () { fila() }, 'secundario', 'anadir'))
     cont.valores = function () { return Array.prototype.map.call(lista.children, function (x) { return x.valor() }) }
     return cont
   }
@@ -1154,7 +1164,7 @@
     zona: 'familia', titulo: { va: 'Unir-me a la meua família', es: 'Unirme a mi familia' }, icono: 'familia', menu: false,
     render: function (c) {
       if (!AFA.sesion) { AFA.volverA = '#/unirse'; c.appendChild(AFA.pideAcceso(t('Primer entra amb el teu correu.', 'Primero entra con tu correo.'))); return }
-      var alumnos = editorAlumnos([])
+      var alumnos = editorAlumnos([], true)
       var zona = h('div', {})
       zona.appendChild(h('section', { class: 'tarjeta' }, ui.formulario([
         { etiqueta: t('El teu nom i cognoms', 'Tu nombre y apellidos'), nombre: 'nombre', requerido: true, autocompletar: 'name', maximo: 100 },
@@ -1282,14 +1292,14 @@
         [t('Qui és responsable', 'Quién es responsable'), ['AMPA del Colegio Público Mediterráneo (NIF G46277703). ' + CORREO]],
         [t('Per a què usem les dades', 'Para qué usamos los datos'), [t('Gestionar l’alta, la baixa i la condició de persona associada.', 'Gestionar el alta, la baja y la condición de persona asociada.'), t('Cobrar la quota i les activitats, i emetre els rebuts.', 'Cobrar la cuota y las actividades, y emitir los recibos.'), t('Convocar assemblees i gestionar el vot.', 'Convocar asambleas y gestionar el voto.'), t('Enviar avisos per correu, només si ho has acceptat.', 'Enviar avisos por correo, solo si lo has aceptado.')]],
         [t('Amb quina base', 'Con qué base'), [t('La relació associativa que demanes (art. 6.1.b RGPD).', 'La relación asociativa que solicitas (art. 6.1.b RGPD).'), t('L’obligació legal de portar la relació de persones associades i la comptabilitat (art. 14.1 de la Llei Orgànica 1/2002; art. 6.1.c RGPD).', 'La obligación legal de llevar la relación de personas asociadas y la contabilidad (art. 14.1 de la Ley Orgánica 1/2002; art. 6.1.c RGPD).'), t('El teu consentiment per als avisos per correu. El pots retirar en «El meu compte».', 'Tu consentimiento para los avisos por correo. Lo puedes retirar en «Mi cuenta».')]],
-        [t('Quines dades guardem', 'Qué datos guardamos'), [t('De la persona adulta: nom, correu i telèfon (opcional).', 'De la persona adulta: nombre, correo y teléfono (opcional).'), t('L’última vegada que has entrat, per a comptar quanta gent usa l’app. El recompte no diu qui.', 'La última vez que has entrado, para contar cuánta gente usa la app. El recuento no dice quién.'), t('De l’alumnat: nom, cognoms, etapa, nivell i grup.', 'Del alumnado: nombre, apellidos, etapa, nivel y grupo.'), t('Dels pagaments: import, data, referència i número de rebut.', 'De los pagos: importe, fecha, referencia y número de recibo.'), t('Si et convida una altra persona de la família, ella ens dona el teu nom i el teu correu. Si rebutges, s’esborren.', 'Si te invita otra persona de la familia, ella nos da tu nombre y tu correo. Si rechazas, se borran.')]],
+        [t('Quines dades guardem', 'Qué datos guardamos'), [t('De la persona adulta: nom, correu i telèfon (opcional).', 'De la persona adulta: nombre, correo y teléfono (opcional).'), t('Si compres loteria en mà a algú de la Junta: el nom i el telèfon o correu que dones, i la foto del tiquet. S’esborren quatre mesos després del sorteig.', 'Si compras lotería en mano a alguien de la Junta: el nombre y el teléfono o correo que des, y la foto del ticket. Se borran cuatro meses después del sorteo.'), t('L’última vegada que has entrat, per a comptar quanta gent usa l’app. El recompte no diu qui.', 'La última vez que has entrado, para contar cuánta gente usa la app. El recuento no dice quién.'), t('De l’alumnat: nom, cognoms, etapa, nivell i grup.', 'Del alumnado: nombre, apellidos, etapa, nivel y grupo.'), t('Dels pagaments: import, data, referència i número de rebut.', 'De los pagos: importe, fecha, referencia y número de recibo.'), t('Si et convida una altra persona de la família, ella ens dona el teu nom i el teu correu. Si rebutges, s’esborren.', 'Si te invita otra persona de la familia, ella nos da tu nombre y tu correo. Si rechazas, se borran.')]],
         [t('Què no guardem', 'Qué no guardamos'), [t('Dades de salut ni de necessitats educatives especials.', 'Datos de salud ni de necesidades educativas especiales.'), t('Comptes bancaris ni targetes de les famílies.', 'Cuentas bancarias ni tarjetas de las familias.')]],
         [t('El vot', 'El voto'), [t('En les votacions obertes consta què ha votat cada persona.', 'En las votaciones abiertas consta qué ha votado cada persona.'), t('En les secretes consta que has votat, però el vot es guarda a banda, sense nom i barrejat.', 'En las secretas consta que has votado, pero el voto se guarda aparte, sin nombre y barajado.'), t('No és un secret absolut: qui administra el full de càlcul podria intentar deduir-ho amb l’historial de versions. Si cal garantia plena, s’ha de votar amb urna.', 'No es un secreto absoluto: quien administra la hoja de cálculo podría intentar deducirlo con el historial de versiones. Si hace falta garantía plena, hay que votar con urna.')]],
         [t('Qui les veu', 'Quién los ve'), [t('Les persones de la Junta Directiva de l’AFA, que poden vore les dades de les famílies per a gestionar l’associació.', 'Las personas de la Junta Directiva del AFA, que pueden ver los datos de las familias para gestionar la asociación.'), t('Google, que allotja el full de càlcul i envia els correus. PayPal, si pagues amb PayPal.', 'Google, que aloja la hoja de cálculo y envía los correos. PayPal, si pagas con PayPal.'), t('WhatsApp només s’obri si toques un botó de WhatsApp. L’app no li envia dades teues.', 'WhatsApp solo se abre si tocas un botón de WhatsApp. La app no le envía datos tuyos.')]],
         [t('Quant de temps', 'Cuánto tiempo'), [t('Mentre sigues persona associada, llevat del que calga conservar per llei.', 'Mientras seas persona asociada, salvo lo que haya que conservar por ley.'), t('Proposta pendent d’aprovar per la Junta: si no renoves, la teua fitxa s’esborra en acabar el curs següent.', 'Propuesta pendiente de aprobar por la Junta: si no renuevas, tu ficha se borra al acabar el curso siguiente.'),
           t('Si elimines el compte, les dades s’esborren al moment i els rebuts queden sense el teu nom.', 'Si eliminas la cuenta, los datos se borran en el momento y los recibos quedan sin tu nombre.'), t('Les còpies de seguretat les conserven fins a 30 dies més. L’historial de versions de Google pot guardar-les més temps.', 'Las copias de seguridad los conservan hasta 30 días más. El historial de versiones de Google puede guardarlos más tiempo.')]],
         [t('Els teus drets', 'Tus derechos'), [t('Accés, rectificació, supressió, limitació, oposició i portabilitat. En «El meu compte» pots descarregar, corregir i eliminar les teues dades. Per a la resta, escriu a l’AFA.', 'Acceso, rectificación, supresión, limitación, oposición y portabilidad. En «Mi cuenta» puedes descargar, corregir y eliminar tus datos. Para lo demás, escribe al AFA.'), t('Pots reclamar davant de l’Agència Espanyola de Protecció de Dades.', 'Puedes reclamar ante la Agencia Española de Protección de Datos.')]],
-        [t('En este dispositiu', 'En este dispositivo'), [t('Es guarda l’idioma, la sessió, els avisos llegits i una còpia de la informació i de la teua fitxa, per a obrir més ràpid. La còpia de les teues dades s’esborra en eixir. Sense galetes ni anuncis.', 'Se guarda el idioma, la sesión, los avisos leídos y una copia de la información y de tu ficha, para abrir más rápido. La copia de tus datos se borra al salir. Sin cookies ni anuncios.')]]
+        [t('En este dispositiu', 'En este dispositivo'), [t('Es guarda l’idioma, la sessió, els avisos llegits i una còpia de la informació i del teu carnet, per a obrir més ràpid. La còpia de les teues dades s’esborra en eixir. Sense galetes ni anuncis.', 'Se guarda el idioma, la sesión, los avisos leídos y una copia de la información y de tu carnet, para abrir más rápido. La copia de tus datos se borra al salir. Sin cookies ni anuncios.')]]
       ]
       bloques.forEach(function (b) { c.appendChild(ui.tarjeta(b[0], b[1].length > 1 ? h('ul', { class: 'puntos' }, b[1].map(function (x) { return h('li', {}, x) })) : h('p', {}, b[1]))) })
     }

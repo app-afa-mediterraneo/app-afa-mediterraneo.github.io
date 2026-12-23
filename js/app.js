@@ -72,7 +72,7 @@
       else if (k === 'class' || k === 'className') el.className = v
       else if (k === 'style') { if (typeof v === 'object') Object.keys(v).forEach(function (s) { s.indexOf('-') >= 0 ? el.style.setProperty(s, v[s]) : (el.style[s] = v[s]) }); else el.style.cssText = v }
       else if (k === 'dataset') Object.keys(v).forEach(function (d) { el.dataset[d] = v[d] })
-      else if (k === 'value' || k === 'checked' || k === 'selected' || k === 'disabled' || k === 'textContent') el[k] = v
+      else if (k === 'value' || k === 'checked' || k === 'selected' || k === 'disabled' || k === 'textContent') { el[k] = v; if (k === 'checked') el.defaultChecked = !!v }
       else if (k === 'htmlFor') el.htmlFor = v
       else if (k === 'href') { var u = hrefPermitido(v); if (u) el.setAttribute('href', u) }
       else el.setAttribute(k, v === true ? '' : v)
@@ -236,7 +236,11 @@
         return h('option', { value: o.valor == null ? '' : o.valor }, o.texto)
       }))
     } else i = h('input', Object.assign(comun, { type: tipo, step: c.paso || (tipo === 'number' ? 'any' : null) }))
-    if (c.valor != null) i.value = c.valor
+    if (c.valor != null) {
+      i.value = c.valor
+      if (tipo === 'select') Array.prototype.forEach.call(i.options, function (o) { o.defaultSelected = o.value === String(c.valor) })
+      else i.defaultValue = String(c.valor)
+    }
     el = h('div', { class: 'campo' }, h('label', { htmlFor: id }, c.etiqueta, c.requerido ? h('span', { class: 'req', 'aria-hidden': 'true' }, ' *') : null), i, ayuda)
     el.input = i
     return el
@@ -512,9 +516,34 @@
     return intento(0)
   }
   function copia(o) { return o == null ? o : JSON.parse(JSON.stringify(o)) }
-  // Pedidos y consultas llevan un identificador: si se repiten tras un corte, el servidor no los duplica.
-  var REPETIBLES = { 'tienda.pedir': 1, 'consulta.enviar': 1 }
-  var enEspera = {}
+  // Todo lo que escribe lleva un identificador: si se repite tras un corte, el servidor no lo duplica.
+  // Envíos sin respuesta clara. Se guardan en el móvil (solo una huella, sin datos) para que sobrevivan a cerrar la app.
+  /* idem:inicio */
+  var CADUCA_PETICION = 600000 // lo que el servidor recuerda una respuesta
+  function envios(guardar, ahora) {
+    var lista = {}
+    try { lista = JSON.parse(guardar.leer('envios')) || {} } catch (e) { lista = {} }
+    function grabar() { guardar.poner('envios', Object.keys(lista).length ? JSON.stringify(lista) : null) }
+    function huella(t) { var n = 5381; for (var i = 0; i < t.length; i++) n = ((n * 33) ^ t.charCodeAt(i)) >>> 0; return n.toString(36) + '.' + t.length }
+    return {
+      // Devuelve el identificador, o null si no consta si el anterior se guardó y ya no es seguro repetirlo.
+      pedir: function (texto, nuevo, sesion) {
+        var s = huella(String(sesion || ''))
+        var k = huella(texto); var x = lista[k]
+        Object.keys(lista).forEach(function (o) { if (ahora() - lista[o].t > 86400000) delete lista[o] })
+        // Con otra escritura en medio, o pasado el plazo, repetir podría tragarse algo o duplicarlo.
+        // El servidor recuerda la respuesta por sesión: con otra sesión repetiría el envío.
+        if (x && (x.dudoso || x.s !== s || ahora() - x.t > CADUCA_PETICION)) { delete lista[k]; grabar(); return null }
+        Object.keys(lista).forEach(function (o) { if (o !== k) lista[o].dudoso = true })
+        if (!x) x = lista[k] = { id: nuevo(), t: ahora(), s: s }
+        grabar()
+        return x.id
+      },
+      hecho: function (texto) { delete lista[huella(texto)]; grabar() }
+    }
+  }
+  /* idem:fin */
+  var pendientes = null
   AFA.api = function (action, data) {
     var clave = CACHEABLES[action] && !Object.keys(data || {}).length ? action + AFA.lang : null
     if (clave && action === 'info.publica' && !arranque[clave]) {
@@ -529,16 +558,21 @@
     var viejo = action === 'info.publica' && previa && Date.now() - previa.t < 600000
     var usado = token
     var peticion = { action: action, token: token || undefined, data: Object.assign({}, data, { lang: AFA.lang }) }
-    var huella = REPETIBLES[action] ? action + JSON.stringify(data) : ''
-    if (huella) peticion.data.peticion = enEspera[huella] = enEspera[huella] || Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
     var escribe = !SOLO_LECTURA.test(action)
+    var huella = escribe && token && action !== 'junta.adjunto.subir' ? action + JSON.stringify(data) : ''
+    if (huella) {
+      pendientes = pendientes || envios(almacen, Date.now)
+      var idem = pendientes.pedir(huella, function () { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36) }, token)
+      if (!idem) return Promise.reject(fallo('COMPROBAR', AFA.t('L’enviament anterior es va poder guardar. Comprova-ho abans de repetir-lo; si no està, torna a polsar.', 'El envío anterior pudo guardarse. Compruébalo antes de repetirlo; si no está, vuelve a pulsar.')))
+      peticion.data.peticion = idem
+    }
     if (escribe) enviando++
     var p = conPaciencia(function () { return llamar(peticion) }, function () {
       avisoFlotante(AFA.t('Hi ha molta gent en l’app. Espera: ho tornem a provar sols.', 'Hay mucha gente en la app. Espera: lo volvemos a intentar solos.'), 'info')
     }, function (ms) { return new Promise(function (res) { setTimeout(res, ms) }) }).then(function (r) {
       if (!SOLO_LECTURA.test(action)) cache = {}
       // Con una respuesta clara el siguiente envío es otro; si no consta qué pasó, se repite el mismo identificador.
-      if (huella && r && (r.ok || !/^(OCUPADO|ERROR_INTERNO)$/.test(r.error))) delete enEspera[huella]
+      if (huella && r && (r.ok || !/^(OCUPADO|ERROR_INTERNO)$/.test(r.error))) pendientes.hecho(huella)
       if (r && r.ok) {
         if (action === 'info.publica') {
           AFA.paypalSandbox = !!(r.data && r.data.config && r.data.config.paypal_sandbox === true)
@@ -576,7 +610,7 @@
         return p.then(copia, function (e) {
           if (e.codigo === 'SIN_CONEXION' && token === usado && location.hash.indexOf('#/carnet') === 0) {
             var miaGuardada = null
-            try { var g = JSON.parse(almacen.leer('familia.mia')); if (g && Date.now() - g.t < VIGENCIA_PUBLICO) miaGuardada = g.d } catch (x) { /* copia ilegible */ }
+            try { var g = JSON.parse(almacen.leer('familia.mia')); if (g && Date.now() - g.t < VIGENCIA_PUBLICO) { miaGuardada = g.d; miaGuardada.copiaDe = g.t } } catch (x) { /* copia ilegible */ }
             if (miaGuardada) {
               avisoFlotante(AFA.t('Sense connexió: mostrant l’última còpia guardada.', 'Sin conexión: mostrando la última copia guardada.'), 'alerta')
               return copia(miaGuardada)
@@ -678,7 +712,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v28'
+  var VERSION = 'v29'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)

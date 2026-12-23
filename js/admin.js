@@ -112,7 +112,7 @@
     } });
     const actual = h('div', {}, texto(valor) && !c.privado ? AFA.adjunto(valor) : null);
     const quitar = () => { oculto.value = ''; nodo.pendiente = null; nodo.leyendo = null; elegir.value = ''; actual.replaceChildren(); estado.replaceChildren(); };
-    const nodo = h('div', { class: 'campo' }, h('label', {}, T(c.et[0], c.et[1])), actual, elegir, c.ay ? nota(T(c.ay[0], c.ay[1])) : null, texto(valor) ? btn(T('Llevar el fitxer', 'Quitar el fichero'), quitar) : null, estado, oculto);
+    const nodo = h('div', { class: 'campo' }, h('label', { htmlFor: (elegir.id = 'adj-' + c.n) }, T(c.et[0], c.et[1])), actual, elegir, c.ay ? nota(T(c.ay[0], c.ay[1])) : null, texto(valor) ? btn(T('Llevar el fitxer', 'Quitar el fichero'), quitar) : null, estado, oculto);
     nodo.input = oculto;
     return nodo;
   }
@@ -646,7 +646,7 @@
       campos: [...DOS('nombre', 'Nom', 'Nombre', { req: true, max: 140 }), ...DOS('descripcion', 'Descripció', 'Descripción', { t: 'textarea' }), { n: 'adjunto', t: 'adjunto', et: ['Foto del producte', 'Foto del producto'] }, { n: 'venta', t: 'select', def: 'SOLICITUD', et: ['Com es demana', 'Cómo se pide'], op: () => [['SOLICITUD', T('Només sol·licitud, sense pagar (per a sondejar)', 'Solo solicitud, sin pagar (para sondear)')], ['PAGO', T('Comanda amb pagament', 'Pedido con pago')]] }, { n: 'precio', t: 'euros', et: ['Preu (€)', 'Precio (€)'], ay: ['Obligatori si es cobra. En sol·licituds pot quedar buit.', 'Obligatorio si se cobra. En solicitudes puede quedar vacío.'] }, { n: 'tallas', et: ['Talles', 'Tallas'], ay: ['Separades per comes. Buit si no en té.', 'Separadas por comas. Vacío si no tiene.'] }, { n: 'disponible', t: 'sino', def: 'SI', et: ['Disponible', 'Disponible'] }],
     },
     sorteos: {
-      nuevo: ['Nou sorteig', 'Nuevo sorteo'], tit: (f) => `${bi(f, 'nombre')}${texto(f.numero) ? ` · ${f.numero}` : ''}`, sub: (f) => [fecha(f.fecha), euros(f.precio_papeleta), `${T('donatiu', 'donativo')} ${euros(f.donativo)}`, texto(f.virtual_desde) !== '' ? `${T('bloc virtual', 'bloque virtual')} ${texto(f.virtual_desde)}-${texto(f.virtual_hasta)}` : `${texto(f.disponibles)} ${T('disponibles', 'disponibles')}`, esSi(f.abierto) ? T('Venda oberta', 'Venta abierta') : T('Venda tancada', 'Venta cerrada')], orden: porFecha,
+      nuevo: ['Nou sorteig', 'Nuevo sorteo'], puede: () => PERMISO.familias(), tit: (f) => `${bi(f, 'nombre')}${texto(f.numero) ? ` · ${f.numero}` : ''}`, sub: (f) => [fecha(f.fecha), euros(f.precio_papeleta), `${T('donatiu', 'donativo')} ${euros(f.donativo)}`, texto(f.virtual_desde) !== '' ? `${T('bloc virtual', 'bloque virtual')} ${texto(f.virtual_desde)}-${texto(f.virtual_hasta)}` : `${texto(f.disponibles)} ${T('disponibles', 'disponibles')}`, esSi(f.abierto) ? T('Venda oberta', 'Venta abierta') : T('Venda tancada', 'Venta cerrada')], orden: porFecha,
       campos: [...DOS('nombre', 'Nom', 'Nombre', { req: true, max: 140 }), { n: 'numero', et: ['Número', 'Número'], max: 20 }, { n: 'virtual_desde', t: 'number', min: 0, et: ['Bloc virtual: des de la papereta núm.', 'Bloque virtual: desde la papeleta n.º'], ay: ['Les paperetes que es venen per l’app i queden en custòdia. La resta es venen en mà.', 'Las papeletas que se venden por la app y quedan en custodia. El resto se venden en mano.'] }, { n: 'virtual_hasta', t: 'number', min: 0, et: ['Bloc virtual: fins a la núm.', 'Bloque virtual: hasta la n.º'] }, { n: 'premio_papeleta', t: 'euros', et: ['Premi per papereta (després del sorteig)', 'Premio por papeleta (después del sorteo)'] }, { n: 'fecha', t: 'date', req: true, et: ['Data del sorteig', 'Fecha del sorteo'] }, { n: 'precio_papeleta', t: 'euros', req: true, et: ['Preu de la papereta (€)', 'Precio de la papeleta (€)'] }, { n: 'donativo', t: 'euros', et: ['Part que és donatiu (€)', 'Parte que es donativo (€)'] }, { n: 'disponibles', t: 'number', min: 0, et: ['Paperetes disponibles', 'Papeletas disponibles'] }, { n: 'abierto', t: 'sino', def: 'SI', et: ['Venda oberta', 'Venta abierta'] }],
       extra: (f) => esSi(f.abierto) && btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'sorteo', id: texto(f.id) }) : difundirDirecto(bi(f, 'nombre'), textoItem(f, 'sorteo', true), textoItem(f, 'sorteo', false), rutaItem(f, 'sorteo'))), 'secundario', 'whatsapp'),
     },
@@ -672,8 +672,8 @@
       if ('precio_no_socio' in datos) datos.precio_no_socio = noSocio(datos); // vacío = mismo precio, nunca gratis
       for (const k of ['precio', 'donativo']) if (datos[k] === '' && tabla !== 'productos') datos[k] = 0;
       if (fila) datos.id = fila.id;
-      await AFA.api('junta.guardar', { tabla, fila: datos });
-      dlg.close(); avisar(T('Guardat.', 'Guardado.')); hecho();
+      const g = await AFA.api('junta.guardar', { tabla, fila: datos });
+      dlg.close(); if (g && g.sinCompartir) avisar(T('Guardat, però Drive no ha deixat compartir el fitxer. Comprova-ho.', 'Guardado, pero Drive no ha dejado compartir el fichero. Compruébalo.'), 'error'); else avisar(T('Guardat.', 'Guardado.')); hecho();
     });
     if (s.alForm) s.alForm(f.campos);
     const dlg = ui.dialogo(fila ? T('Editar', 'Editar') : T(s.nuevo[0], s.nuevo[1]), f.nodo);
@@ -685,10 +685,10 @@
       if (s.orden) filas = filas.slice().sort(s.orden);
       const l = listado({
         filas, busca: (f) => [s.tit(f), ...s.sub(f), s.cuerpo ? s.cuerpo(f) : ''], vacio: T('Encara no hi ha res. Comença amb el botó de dalt.', 'Todavía no hay nada. Empieza con el botón de arriba.'),
-        item: (f) => itemDe(h('strong', {}, s.tit(f)), sub(...s.sub(f)), s.cuerpo && parrafo(s.cuerpo(f)), acciones(btn(T('Editar', 'Editar'), () => editar(tabla, f, recargar), 'secundario', 'editar'), s.extra && s.extra(f, recargar),
-          btn(T('Esborrar', 'Borrar'), () => confirmar(T('Esborrar', 'Borrar'), `${s.tit(f)}\n\n${T('No es pot desfer.', 'No se puede deshacer.')}`, T('Esborrar', 'Borrar'), async () => { await AFA.api('junta.borrar', { tabla, id: f.id }); avisar(T('Esborrat.', 'Borrado.')); recargar(); }, 'coral'), 'secundario', 'papelera'))),
+        item: (f) => itemDe(h('strong', {}, s.tit(f)), sub(...s.sub(f)), s.cuerpo && parrafo(s.cuerpo(f)), acciones((!s.puede || s.puede()) && btn(T('Editar', 'Editar'), () => editar(tabla, f, recargar), 'secundario', 'editar'), s.extra && s.extra(f, recargar),
+          (!s.puede || s.puede()) && btn(T('Esborrar', 'Borrar'), () => confirmar(T('Esborrar', 'Borrar'), `${s.tit(f)}\n\n${T('No es pot desfer.', 'No se puede deshacer.')}`, T('Esborrar', 'Borrar'), async () => { await AFA.api('junta.borrar', { tabla, id: f.id }); avisar(T('Esborrat.', 'Borrado.')); recargar(); }, 'coral'), 'secundario', 'papelera'))),
       });
-      r.append(ui.tarjeta(null, s.nota && nota(T(s.nota[0], s.nota[1])), acciones(btn(T(s.nuevo[0], s.nuevo[1]), () => editar(tabla, null, recargar), 'primario', 'anadir'), arriba && arriba(filas, recargar)), l.nodo));
+      r.append(ui.tarjeta(null, s.nota && nota(T(s.nota[0], s.nota[1])), acciones((!s.puede || s.puede()) && btn(T(s.nuevo[0], s.nuevo[1]), () => editar(tabla, null, recargar), 'primario', 'anadir'), arriba && arriba(filas, recargar)), l.nodo));
     });
   }
   const pantallaGestor = (id, tabla, va, es, icono, extra, arriba) => pantalla(id, C[tabla].permiso || 'todos', Object.assign({ titulo: { va, es }, icono, menu: false, render: (cont) => gestor(cont, tabla, arriba) }, extra));
@@ -762,7 +762,7 @@
         filas: ped.slice().sort(porFecha), filtros: [{ n: 'prod', et: ['Producte', 'Producto'], op: prods.map((x) => [texto(x.id), bi(x, 'nombre')]) }, { n: 'estado', et: ['Estat', 'Estado'], op: opsDe(ped, 'estado') }],
         busca: (p) => [famDe(fam(p), p), que(p)], pasa: (p, e) => (!e.prod || texto(p.productoId) === e.prod) && (!e.estado || p.estado === e.estado), vacio: T('Encara no hi ha comandes.', 'Todavía no hay pedidos.'),
         pie: (v) => { const m = new Map(); v.forEach((p) => m.set(que(p), (m.get(que(p)) || 0) + num(p.cantidad))); return nota(`${T('Total', 'Total')}: ${[...m].map(([k, n]) => `${n} × ${k}`).join(' · ')}`); },
-        item: (p) => itemDe(cab(`${num(p.cantidad)} × ${que(p)}`, num(p.importe) ? h('strong', {}, euros(p.importe)) : null), sub(famDe(fam(p), p), fecha(p.fecha)), acciones(insignia(p.estado), p.estado === 'SOLICITADO' && btn(T('Tancar la sol·licitud', 'Cerrar la solicitud'), async () => { await AFA.api('junta.pedido.anular', { id: p.id }); recargar(); }, 'secundario'), p.estado === 'PAGADO' && btn(T('Entregat', 'Entregado'), () => confirmar(T('Marcar com a entregat', 'Marcar como entregado'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Ja està entregat', 'Ya está entregado'), async () => { await AFA.api('junta.pedido.entregar', { id: p.id }); avisar(T('Comanda entregada.', 'Pedido entregado.')); recargar(); }, 'verde'), 'verde', 'ok'))),
+        item: (p) => itemDe(cab(`${num(p.cantidad)} × ${que(p)}`, num(p.importe) ? h('strong', {}, euros(p.importe)) : null), sub(famDe(fam(p), p), fecha(p.fecha)), acciones(insignia(p.estado), (p.estado === 'SOLICITADO' || p.estado === 'PENDIENTE') && btn(p.estado === 'PENDIENTE' ? T('Anul·lar la comanda', 'Anular el pedido') : T('Tancar la sol·licitud', 'Cerrar la solicitud'), async () => { if (p.estado === 'PENDIENTE' && !window.confirm(T('Anul·lar la comanda i el seu pagament pendent?', '¿Anular el pedido y su pago pendiente?'))) return; await AFA.api('junta.pedido.anular', { id: p.id }); recargar(); }, 'secundario'), p.estado === 'PAGADO' && btn(T('Entregat', 'Entregado'), () => confirmar(T('Marcar com a entregat', 'Marcar como entregado'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Ja està entregat', 'Ya está entregado'), async () => { await AFA.api('junta.pedido.entregar', { id: p.id }); avisar(T('Comanda entregada.', 'Pedido entregado.')); recargar(); }, 'verde'), 'verde', 'ok'))),
       });
       // Cuántas unidades se han pedido de cada cosa y talla, para decidir si se encarga.
       const total = new Map();
@@ -793,7 +793,7 @@
       pie: (vis) => { const ok = vis.filter((v) => v.estado === 'VALIDA'); return nota(`${ok.reduce((n, v) => n + num(v.cantidad), 0)} ${T('paperetes', 'papeletas')} · ${euros(ok.reduce((n, v) => n + num(v.importe), 0))}`); },
       item: (v) => itemDe(cab(`${v.desde}-${v.hasta} · ${v.cantidad}`, h('strong', {}, euros(v.importe))), sub(bi(so.get(texto(v.sorteoId)), 'nombre'), etq(v.metodo), v.comprador, v.contacto), sub(fecha(v.fecha), v.vendedor),
         acciones(insignia(v.estado), v.ticket && h('a', { class: 'btn btn-secundario', href: 'https://drive.google.com/file/d/' + texto(v.ticket).split(':')[1] + '/view', target: '_blank', rel: 'noopener' }, T('Vore el tiquet', 'Ver el ticket')),
-          v.estado === 'VALIDA' && btn(T('Anul·lar', 'Anular'), () => confirmar(T('Anul·lar la venda', 'Anular la venta'), `${v.desde}-${v.hasta} · ${euros(v.importe)}`, T('Anul·lar', 'Anular'), async () => { await AFA.api('junta.loteria.venta.anular', { id: v.id }); recargar(); }, 'peligro'), 'secundario'))),
+          v.estado === 'VALIDA' && (PERMISO.familias() || v.vendedor) && btn(T('Anul·lar', 'Anular'), () => confirmar(T('Anul·lar la venda', 'Anular la venta'), `${v.desde}-${v.hasta} · ${euros(v.importe)}`, T('Anul·lar', 'Anular'), async () => { await AFA.api('junta.loteria.venta.anular', { id: v.id }); recargar(); }, 'peligro'), 'secundario'))),
     });
     r.append(ui.tarjeta(T('Vendes en mà', 'Ventas en mano'), l.nodo));
   });
@@ -808,7 +808,7 @@
       zona.replaceChildren(
         nota(`${d.total.cantidad} ${T('paperetes cobrades', 'papeletas cobradas')} · ${euros(d.total.recaudado)}${premiado ? ` · ${T('premis', 'premios')} ${euros(d.total.premio)}` : ''}${d.total.sinPagar ? ` · ${d.total.sinPagar} ${T('reservades sense pagar', 'reservadas sin pagar')}` : ''}`),
         acciones(btnCsv('Titulares loteria', ['Números', 'Cantidad', 'Titular', 'Contacto', 'Canal', 'Premio'], () => d.titulares.map((t) => [t.numeros, t.cantidad, t.nombre, t.contacto, t.canal === 'APP' ? 'App' : 'En mano', t.premio])),
-          premiado && btn(T('Avisar per correu als premiats de l’app', 'Avisar por correo a los premiados de la app'), () => confirmar(T('Avisar', 'Avisar'), T('S’envia un correu a cada família amb els seus números i l’import.', 'Se envía un correo a cada familia con sus números y el importe.'), T('Enviar', 'Enviar'), async () => { const x = await AFA.api('junta.loteria.avisar', { sorteoId: sel.input.value }); avisar(`${x.correos} ${T('correus', 'correos')}`); }), 'primario')),
+          premiado && PERMISO.familias() && btn(T('Avisar per correu als premiats de l’app', 'Avisar por correo a los premiados de la app'), () => confirmar(T('Avisar', 'Avisar'), T('S’envia un correu a cada família amb els seus números i l’import.', 'Se envía un correo a cada familia con sus números y el importe.'), T('Enviar', 'Enviar'), async () => { const x = await AFA.api('junta.loteria.avisar', { sorteoId: sel.input.value }); avisar(`${x.correos} ${T('correus', 'correos')}`); }), 'primario')),
         ...d.titulares.map((t) => itemDe(cab(`${t.numeros || t.cantidad} · ${t.nombre || T('Sense nom', 'Sin nombre')}`, premiado ? h('strong', {}, euros(t.premio)) : h('span', {}, String(t.cantidad))), sub(t.canal === 'APP' ? 'App' : T('En mà', 'En mano'), t.contacto, t.recoger ? T('Vol recollir-les', 'Quiere recogerlas') : t.canal === 'APP' ? T('En custòdia de l’AFA o ja entregades', 'En custodia del AFA o ya entregadas') : ''), t.recoger ? acciones(btn(T('Marcar com a recollides', 'Marcar como recogidas'), async () => { await AFA.api('junta.loteria.entregada', { sorteoId: sel.input.value, familiaId: t.familiaId }); await pinta(); })) : null)));
     };
     sel.input.addEventListener('change', () => pinta().catch((e) => avisar(e.message, 'error')));
@@ -1033,7 +1033,9 @@
       const editarA = (a) => {
         const f = formulario(CAMPOS_ASAMBLEA, a, T('Guardar', 'Guardar'), async (v) => {
           if (v.segunda_hora && v.segunda_hora <= v.hora) falla('La segona convocatòria ha de ser posterior a la primera.', 'La segunda convocatoria debe ser posterior a la primera.');
-          await AFA.api('junta.asamblea.guardar', { fila: Object.assign(v, a ? { id: a.id } : null) });
+          const cambia = a && a.estado === 'CONVOCADA' && ['fecha', 'hora', 'segunda_hora', 'lugar', 'tipo', 'orden_del_dia_va', 'orden_del_dia_es'].some((k) => v[k] !== undefined) && ['fecha', 'hora', 'segunda_hora', 'lugar', 'tipo', 'orden_del_dia_va', 'orden_del_dia_es'].filter((k) => v[k] !== undefined).some((k) => String(v[k]) !== String(a[k]));
+          if (cambia && !window.confirm(T('Ja està convocada. Si canvies data, hora, lloc o orde del dia, has de tornar a convocar amb el termini. Guardar?', 'Ya está convocada. Si cambias fecha, hora, lugar u orden del día, hay que volver a convocar con su plazo. ¿Guardar?'))) return;
+          await AFA.api('junta.asamblea.guardar', { fila: Object.assign(v, a ? { id: a.id } : null), confirmar: Boolean(cambia) });
           dlg.close(); avisar(T('Guardat.', 'Guardado.')); recargar();
         });
         const dlg = ui.dialogo(a ? T('Editar assemblea', 'Editar asamblea') : T('Nova assemblea', 'Nueva asamblea'), [a && a.estado === 'CONVOCADA' && nota(T('Ja està convocada. Si canvies alguna cosa, torna a comunicar-ho a les famílies.', 'Ya está convocada. Si cambias algo, vuelve a comunicarlo a las familias.')), f.nodo]);
@@ -1044,7 +1046,9 @@
           if (o.length === 1) falla('Calen almenys dos opcions, o cap.', 'Hacen falta al menos dos opciones, o ninguna.');
           if (o.length && v.mayoria === 'DOS_TERCIOS') falla('Amb opcions guanya la més votada: tria majoria simple.', 'Con opciones gana la más votada: elige mayoría simple.');
           v.opciones = o.join(';');
-          await AFA.api('junta.punto.guardar', { fila: Object.assign(v, { asambleaId: a.id }, p ? { id: p.id } : null) });
+          const convocada = a.estado === 'CONVOCADA';
+          if (convocada && !window.confirm(T('L’assemblea ja està convocada. Canviar l’orde del dia pot exigir tornar a convocar. Guardar?', 'La asamblea ya está convocada. Cambiar el orden del día puede exigir volver a convocar. ¿Guardar?'))) return;
+          await AFA.api('junta.punto.guardar', { fila: Object.assign(v, { asambleaId: a.id }, p ? { id: p.id } : null), confirmar: convocada });
           dlg.close(); avisar(T('Guardat.', 'Guardado.')); recargar();
         });
         // Unas candidaturas se votan en secreto: se marca solo, y se puede quitar.
@@ -1061,6 +1065,7 @@
           await confirmar(primera ? T('Convocar assemblea', 'Convocar asamblea') : T('Tornar a difondre', 'Volver a difundir'), [
             `${y.personas} ${T('persones amb dret a vot.', 'personas con derecho a voto.')}${y.sinCuota ? ` ${y.sinCuota} ${T('famílies no han pagat este curs: no voten ni se les convoca.', 'familias no han pagado este curso: no votan ni se las convoca.')}` : ''}`,
             datos.enviarCorreo ? (y.dias ? `${T('Els correus tardaran', 'Los correos tardarán')} ${y.dias} ${y.dias === 1 ? T('dia', 'día') : T('dies', 'días')}: ${T('l’últim ix el', 'el último sale el')} ${fecha(y.ultimo)}. ${T('Google limita els correus diaris.', 'Google limita los correos diarios.')}` : T('Els correus ixen hui.', 'Los correos salen hoy.')) : T('No s’envia cap correu: hauràs de difondre el text tu.', 'No se envía ningún correo: tendrás que difundir el texto tú.'),
+            !primera && !y.llega ? T('Si has canviat data, hora, lloc o orde del dia, és una convocatòria nova i ja no arriba amb el termini.', 'Si has cambiado fecha, hora, lugar u orden del día, es una convocatoria nueva y ya no llega con el plazo.') : '',
             tarde ? `${T('ATENCIÓ: no arriba a temps. Cal convocar amb', 'ATENCIÓN: no llega a tiempo. Hay que convocar con')} ${y.antelacion} ${T('dies d’antelació. Canvia la data de l’assemblea.', 'días de antelación. Cambia la fecha de la asamblea.')}` : '',
           ].filter(Boolean).join('\n\n'), tarde ? T('Convocar igualment', 'Convocar igualmente') : primera ? T('Convocar', 'Convocar') : T('Difondre', 'Difundir'), async () => {
             const x = await AFA.api('junta.asamblea.convocar', Object.assign(tarde ? { fueraDePlazo: true } : {}, datos));

@@ -520,7 +520,7 @@
       const ok = REVISADO();
       const dl = el('dl', 'exp-datos');
       datos.forEach(([k, v]) => { if (txt(v)) dl.append(el('dt', '', k), el('dd', '', txt(v))); });
-      dialogo(t('Publicar aquesta fila', 'Publicar esta fila'),
+      dialogo(t('Publicar esta fila', 'Publicar esta fila'),
         [el('p', '', t('Això és el que es veurà:', 'Esto es lo que se verá:')), dl, notaSospechas(fila, revisar), AVISO(), quien.nodo, ok.nodo],
         t('Publicar', 'Publicar'), 'coral',
         () => guardar(tabla, { ...fila, audiencia: quien.c.value }, campos, `${t('Fet. Visibilitat', 'Hecho. Visibilidad')}: ${NOMBRE_AUD(quien.c.value)}.`));
@@ -552,7 +552,7 @@
       cs.forEach((x) => x.c.addEventListener('input', revisarVivo));
       revisarVivo();
       dialogo(titulo, [extra, cs.map((x) => x.nodo), avisoVivo,
-        publicada && el('p', 'exp-nota', t('Aquesta fila ja està publicada: el canvi es veurà de seguida.', 'Esta fila ya está publicada: el cambio se verá enseguida.')),
+        publicada && el('p', 'exp-nota', t('Esta fila ja està publicada: el canvi es veurà de seguida.', 'Esta fila ya está publicada: el cambio se verá enseguida.')),
         ok && ok.nodo], t('Guardar', 'Guardar'), 'primario', async () => {
         const o = leer();
         if (o.enlace && !enlaceSeguro(o.enlace)) throw new Error(t('L\'enllaç ha de començar per https://', 'El enlace debe empezar por https://'));
@@ -609,7 +609,7 @@
           r.sinNumero > 0 && el('p', 'exp-sub', t(`${r.sinNumero} files sense número: no s'importen.`, `${r.sinNumero} filas sin número: no se importan.`)),
           r.repetidos.length > 0 && el('p', 'exp-sub', `${t('Números repetits, només s\'importa la primera fila', 'Números repetidos, solo se importa la primera fila')}: ${r.repetidos.join(', ')}`),
           cambian.length > 0 && el('div', 'exp-nota',
-            el('p', '', t('Aquestes files ja estan publicades i canviaran a la vista de les famílies:', 'Estas filas ya están publicadas y cambiarán a la vista de las familias:')),
+            el('p', '', t('Estes files ja estan publicades i canviaran a la vista de les famílies:', 'Estas filas ya están publicadas y cambiarán a la vista de las familias:')),
             el('ul', '', cambian.map((f) => el('li', '', `${f.n} · ${visibles.map((c) => f[c]).filter(Boolean).join(' · ')}`, notaSospechas(f, visibles))))),
           ok && ok.nodo,
           el('div', 'exp-acciones', importar)].filter(Boolean));
