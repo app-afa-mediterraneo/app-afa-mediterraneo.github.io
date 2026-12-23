@@ -179,7 +179,7 @@
   }
 
   function accesos() {
-    var colores = { carnet: 'azul', pagos: 'verde', extraescolares: 'coral', comedor: 'arena', asambleas: 'azul', clima: 'coral', loteria: 'verde', afa: 'arena' }
+    var colores = { carnet: 'azul', pagos: 'verde', extraescolares: 'coral', comedor: 'arena', cole: 'azul', asambleas: 'azul', clima: 'coral', loteria: 'verde', afa: 'arena' }
     var porId = {}
     AFA.menu('familia').forEach(function (p) { porId[p.id] = p })
     return h('nav', { class: 'accesos', 'aria-label': t('Accessos directes', 'Accesos directos') }, Object.keys(colores).map(function (id) {
@@ -222,6 +222,7 @@
         if (i.avisos.length > 3) c.appendChild(campo)
         c.appendChild(zona)
         function pinta() {
+          if (!i.avisos.length && AFA.enlaceSeguro(i.config.url_blog)) return
           var q = campo.value.trim().toLowerCase()
           var vis = i.avisos.filter(function (a) { return !q || (tr(a, 'titulo') + ' ' + tr(a, 'texto')).toLowerCase().indexOf(q) >= 0 })
           zona.replaceChildren.apply(zona, vis.length ? vis.map(function (a) { return tarjetaAviso(a, false, nuevos.indexOf(a.id) >= 0) }) : [ui.vacio(q ? t('Cap avís amb eixes paraules.', 'Ningún aviso con esas palabras.') : t('Encara no hi ha avisos.', 'Todavía no hay avisos.'), 'avisos')])
@@ -628,6 +629,40 @@
   }
 
   /* ================= COMEDOR ================= */
+  /* ================= EL COLEGIO ================= */
+  // Datos de la web oficial del centro (consultada el 23/12/2026). Lo que cambia a menudo va solo como enlace.
+  var WEB_COLE = 'https://portal.edu.gva.es/46017559/'
+  AFA.pantalla('cole', {
+    zona: 'familia', titulo: { va: 'El col·legi', es: 'El colegio' }, icono: 'cole', menu: true, orden: 8.5,
+    render: function (c) {
+      function tarjeta(va, es, lineas, botones) {
+        c.appendChild(h('div', { class: 'tarjeta' }, h('h2', {}, t(va, es)),
+          lineas.map(function (l) { return h('p', {}, t(l[0], l[1])) }),
+          botones ? h('div', { class: 'acciones' }, botones) : null))
+      }
+      tarjeta('Horaris', 'Horarios', [
+        ['D’octubre a maig: classe de 9 a 14 h, menjador de 14 a 15:30 h (recollida des de les 15:10) i extraescolars gratuïtes de 15:30 a 17 h.', 'De octubre a mayo: clase de 9 a 14 h, comedor de 14 a 15:30 h (recogida desde las 15:10) y extraescolares gratuitas de 15:30 a 17 h.'],
+        ['Setembre i juny: classe de 9 a 13 h i menjador de 13 a 14:30 h (recollida des de les 14:10).', 'Septiembre y junio: clase de 9 a 13 h y comedor de 13 a 14:30 h (recogida desde las 14:10).']])
+      tarjeta('Entrades i eixides', 'Entradas y salidas', [
+        ['Infantil: porta del pati d’Infantil.', 'Infantil: puerta del patio de Infantil.'],
+        ['De 1r a 4t: porta principal (Camp de Morvedre).', 'De 1.º a 4.º: puerta principal (Camp de Morvedre).'],
+        ['5é i 6é: porta de l’Església (Gómez Ferrer).', '5.º y 6.º: puerta de la Iglesia (Gómez Ferrer).'],
+        ['Eixida per la porta principal.', 'Salida por la puerta principal.']])
+      tarjeta('Atenció a famílies', 'Atención a familias', [
+        ['Professorat: dimecres després de classe fins a les 15 h, amb cita prèvia.', 'Profesorado: miércoles después de clase hasta las 15 h, con cita previa.'],
+        ['Equip directiu, de 9 a 10 h: dilluns secretaria, dimecres direcció, divendres prefectura d’estudis i menjador.', 'Equipo directivo, de 9 a 10 h: lunes secretaría, miércoles dirección, viernes jefatura de estudios y comedor.'],
+        ['C/ Gómez Ferrer, 72 · Port de Sagunt · 962 617 370 · 46017559@edu.gva.es', 'C/ Gómez Ferrer, 72 · Puerto de Sagunto · 962 617 370 · 46017559@edu.gva.es']],
+        [h('a', { class: 'btn btn-primario', href: 'tel:962617370' }, t('Telefonar', 'Llamar')), h('a', { class: 'btn btn-primario', href: 'mailto:46017559@edu.gva.es' }, t('Escriure', 'Escribir'))])
+      tarjeta('En la web del col·legi', 'En la web del colegio', [], [
+        botonEnlace(WEB_COLE, 'Web del col·legi', 'Web del colegio'),
+        botonEnlace(WEB_COLE + 'es/menjador-es-va-es-va-es/', 'Menjador', 'Comedor'),
+        botonEnlace(WEB_COLE + 'es/extraescolares-va-es/', 'Extraescolars gratuïtes', 'Extraescolares gratuitas'),
+        botonEnlace(WEB_COLE + 'impresos/', 'Impresos', 'Impresos'),
+        botonEnlace(WEB_COLE + 'es/xarxa-llibres/', 'Xarxa Llibres', 'Red de libros')])
+      return Promise.resolve()
+    }
+  })
+
   AFA.pantalla('comedor', {
     zona: 'familia', titulo: { va: 'Menjador', es: 'Comedor' }, icono: 'comedor', menu: true, orden: 8,
     render: function (c) {

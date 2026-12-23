@@ -93,6 +93,7 @@
     inicio: 'M3 11 12 3.5 21 11M5.5 9.5V20h4.5v-6h4v6h4.5V9.5',
     avisos: 'M4 10v4h3l7 4.5v-13L7 10H4ZM17.5 9a4 4 0 0 1 0 6M8 14.5l1.5 5h2.5l-1.2-3.4',
     agenda: 'M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4M8 14h2M14 14h2M8 17h2',
+    cole: 'M3 20.5h18M5 20.5V10l7-5 7 5v10.5M10 20.5v-5h4v5M12 9.5h.01',
     comedor: 'M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17 13.5V21M17 13.5c-2 0-3-1.5-3-5S15.5 3 17 3z',
     extraescolares: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3.5 9.5c5 1 11 5.5 12.5 10.7M9 3.6c1 5 6 9 11.7 10.2',
     carnet: 'M3 5.5h18v13H3zM8.5 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM5.5 16c.5-1.7 5.5-1.7 6 0M14.5 10h4M14.5 13.5h4',
@@ -439,7 +440,7 @@
       arranque[clave] = true
       var guardado = null
       try { var copiaLocal = JSON.parse(almacen.leer(clave)); if (copiaLocal && Date.now() - copiaLocal.t < VIGENCIA_PUBLICO) guardado = copiaLocal.d } catch (e) { /* copia ilegible */ }
-      if (guardado) { ponerLoteria(guardado.sorteos); cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado) } }
+      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado) } }
     }
     var previa = clave && cache[clave]
     if (previa && Date.now() - previa.t < 60000) return previa.p.then(copia)
@@ -455,6 +456,7 @@
         if (action === 'info.publica') {
           AFA.paypalSandbox = !!(r.data && r.data.config && r.data.config.paypal_sandbox === true)
           ponerLoteria(r.data && r.data.sorteos)
+          ponerBlog(r.data)
           if (clave && token === usado) almacen.poner(clave, JSON.stringify({ t: Date.now(), d: r.data }))
         }
         return r.data
@@ -577,6 +579,14 @@
     AFA.hayLoteria = hay
     pintarMarco()
   }
+  // Sin avisos propios publicados, «Avisos» abre directamente el blog del AFA.
+  AFA.blog = null
+  function ponerBlog(d) {
+    var url = d && d.config && !(d.avisos || []).length ? AFA.enlaceSeguro(d.config.url_blog) : null
+    if (url === AFA.blog) return
+    AFA.blog = url
+    pintarMarco()
+  }
   AFA.esJunta = function () { return !!(AFA.sesion && AFA.sesion.rol === 'junta') }
 
   var BARRA = ['inicio', 'canal', 'agenda', 'carnet', 'mas']
@@ -591,7 +601,8 @@
   function itemNav(p, actual) {
     var n = p.id === 'canal' ? AFA.sinLeer : 0
     var texto = p.corto ? AFA.t(p.corto.va, p.corto.es) : titulo(p)
-    return h('a', { class: 'nav-item', href: '#/' + p.id, 'aria-current': p.id === actual ? 'page' : null },
+    var blog = p.id === 'canal' ? AFA.blog : null
+    return h('a', { class: 'nav-item', href: blog || '#/' + p.id, target: blog ? '_blank' : null, rel: blog ? 'noopener noreferrer' : null, 'aria-current': p.id === actual ? 'page' : null },
       h('span', { class: 'nav-icono' }, icono(p.icono), n ? h('span', { class: 'globo' }, n > 9 ? '9+' : n, h('span', { class: 'sr' }, AFA.t(' sense llegir', ' sin leer'))) : null),
       h('span', { class: 'nav-texto' }, texto))
   }
