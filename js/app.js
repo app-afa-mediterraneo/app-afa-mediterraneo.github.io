@@ -566,6 +566,28 @@
     return { id: Object.prototype.hasOwnProperty.call(pantallas, id) ? id : 'inicio', params: params }
   }
 
+  /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
+  var VERSION = 'v20'
+  /* ini:actualizar */
+  function debeRecargar(o) {
+    var m = /afa-app-(v\d+)/.exec(o.sw)
+    if (!m || m[1] === o.version || m[1] === o.intentada) return null
+    return o.ruta === 'acceso' || o.escribiendo ? null : m[1]
+  }
+  /* fin:actualizar */
+  function buscarVersion() {
+    if (document.visibilityState !== 'visible') return
+    fetch('sw.js', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : '' }).then(function (sw) {
+      var escribiendo = !!document.querySelector('dialog[open]') || Array.prototype.some.call(document.querySelectorAll('input, textarea'), function (e) { return e.type !== 'search' && e.value !== e.defaultValue })
+      var intentada = null
+      try { intentada = sessionStorage.getItem('afa-version') } catch (e) { /* sin almacenamiento */ }
+      var nueva = debeRecargar({ sw: sw, version: VERSION, intentada: intentada, ruta: ruta().id, escribiendo: escribiendo })
+      if (!nueva) return
+      try { sessionStorage.setItem('afa-version', nueva) } catch (e) { return }
+      location.reload()
+    }).catch(function () {})
+  }
+
   AFA.menu = function (zona) {
     return Object.keys(pantallas).map(function (k) { return pantallas[k] })
       .filter(function (p) { return p.zona === zona && p.menu && (p.id !== 'loteria' || AFA.hayLoteria) })
@@ -745,6 +767,7 @@
     addEventListener('offline', function () { avisoFlotante(AFA.t('Sense connexió', 'Sin conexión'), 'alerta') })
     document.getElementById('saltar').addEventListener('click', function (e) { e.preventDefault(); document.querySelector('#principal h1').focus() })
     tirarParaActualizar()
+    if (/^https?:$/.test(location.protocol)) document.addEventListener('visibilitychange', buscarVersion)
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {})
     // El código de la demo solo se descarga cuando no hay servicio configurado.
     if (DEMO && !window.AFADemo) return cargar('js/logica.js').then(function () { return cargar('js/demo.js') }).then(arrancar)
