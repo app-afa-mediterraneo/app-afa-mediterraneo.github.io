@@ -242,6 +242,15 @@
     return el
   }
 
+  // Cartel, foto o PDF subido por la Junta. El valor es «img:ID» o «pdf:ID» de un fichero de Drive.
+  AFA.adjunto = function (valor) {
+    var m = /^(img|pdf):([A-Za-z0-9_-]+)$/.exec(String(valor || ''))
+    if (!m) return null
+    if (m[1] === 'pdf') return h('p', {}, h('a', { class: 'btn btn-secundario', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener' }, AFA.t('Obrir el PDF', 'Abrir el PDF')))
+    var url = 'https://drive.google.com/thumbnail?id=' + m[2] + '&sz=w1600'
+    return h('a', { class: 'adjunto', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener' }, h('img', { src: url, alt: AFA.t('Cartell', 'Cartel'), loading: 'lazy', referrerpolicy: 'no-referrer' }))
+  }
+
   ui.formulario = function (campos, textoEnviar, onSubmit, variante) {
     var zona = h('div', { class: 'form-error', role: 'alert' })
     var b = h('button', { type: 'submit', class: 'btn btn-' + (variante || 'primario') }, h('span', {}, textoEnviar))
@@ -669,7 +678,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v27'
+  var VERSION = 'v28'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)

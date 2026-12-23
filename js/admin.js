@@ -63,7 +63,7 @@
     ESTATUTOS: ['Estatuts', 'Estatutos'], REGLAMENTO: ['Reglament', 'Reglamento'], FORMULARIO: ['Formularis', 'Formularios'], ACTA: ['Actes', 'Actas'],
     CUENTAS: ['Comptes', 'Cuentas'], PRIVACIDAD: ['Privacitat', 'Privacidad'], OTRO: ['Altres', 'Otros'],
     AFA: ['AFA', 'AFA'], CENTRO: ['Centre', 'Centro'], AYUNTAMIENTO: ['Ajuntament', 'Ayuntamiento'], URGENCIAS: ['Urgències', 'Urgencias'],
-    ENTREGADO: ['Entregat', 'Entregado'], PAGADO: ['Pagat', 'Pagado'], PAGADA: ['Pagada', 'Pagada'], RESERVADA: ['Reservada', 'Reservada'],
+    ENTREGADO: ['Entregat', 'Entregado'], VALIDA: ['Vàlida', 'Válida'], SOLICITADO: ['Sol·licitat', 'Solicitado'], PAGADO: ['Pagat', 'Pagado'], PAGADA: ['Pagada', 'Pagada'], RESERVADA: ['Reservada', 'Reservada'],
     INSCRITA: ['Inscrita', 'Inscrita'], ACTIVA: ['Activa', 'Activa'], ACTIVO: ['Actiu', 'Activo'], INVITADO: ['Convidat', 'Invitado'],
     ESPERA: ['Llista d’espera', 'Lista de espera'], ANULADA: ['Anul·lada', 'Anulada'],
   };
@@ -89,6 +89,7 @@
 
   // c = {n, t, et:[va,es], op, req, ay:[va,es], def, max, min, ph}
   function campo(c, valor) {
+    if (c.t === 'adjunto') return campoAdjunto(c, valor);
     let v = valor === undefined || valor === null || valor === '' ? (typeof c.def === 'function' ? c.def() : c.def) : valor;
     let opciones = typeof c.op === 'function' ? c.op() : c.op;
     if (c.t === 'sino') v = esSi(v);
@@ -99,6 +100,36 @@
       etiqueta: T(c.et[0], c.et[1]), nombre: c.n, valor: v, opciones, requerido: c.req, ayuda: c.ay && T(c.ay[0], c.ay[1]), ejemplo: c.ph, maximo: c.max, min: c.min, paso: c.t === 'number' ? 1 : null,
       teclado: c.t === 'euros' ? 'decimal' : null, tipo: c.t === 'sino' ? 'checkbox' : c.t === 'euros' ? 'text' : c.t, autocompletar: 'off',
     });
+  }
+  // El fichero se sube al guardar, no al elegirlo: si se cierra la ventana no queda nada suelto en el Drive.
+  function campoAdjunto(c, valor) {
+    const oculto = h('input', { type: 'hidden', name: c.n, value: texto(valor) });
+    const estado = h('div', {});
+    const elegir = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp,application/pdf', onchange: async () => {
+      const f = elegir.files[0]; if (!f) return;
+      try { nodo.leyendo = leerAdjunto(f); nodo.pendiente = await nodo.leyendo; estado.replaceChildren(nota(`${f.name} · ${T('es pujarà en guardar', 'se subirá al guardar')}`)); }
+      catch (e) { elegir.value = ''; nodo.pendiente = null; estado.replaceChildren(ui.aviso(e.message, 'error')); }
+    } });
+    const actual = h('div', {}, texto(valor) && !c.privado ? AFA.adjunto(valor) : null);
+    const quitar = () => { oculto.value = ''; nodo.pendiente = null; nodo.leyendo = null; elegir.value = ''; actual.replaceChildren(); estado.replaceChildren(); };
+    const nodo = h('div', { class: 'campo' }, h('label', {}, T(c.et[0], c.et[1])), actual, elegir, c.ay ? nota(T(c.ay[0], c.ay[1])) : null, texto(valor) ? btn(T('Llevar el fitxer', 'Quitar el fichero'), quitar) : null, estado, oculto);
+    nodo.input = oculto;
+    return nodo;
+  }
+  // Las fotos se reducen en el móvil antes de subirlas: un cartel pasa de varios MB a unos cientos de KB.
+  async function leerAdjunto(f) {
+    const base64 = (blob) => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(blob); });
+    if (f.type === 'application/pdf') {
+      if (f.size > 3000000) throw new Error(T('El PDF passa de 3 MB.', 'El PDF pasa de 3 MB.'));
+      return { nombre: f.name, tipo: f.type, datos: await base64(f) };
+    }
+    let img;
+    try { img = await createImageBitmap(f); } catch (e) { throw new Error(T('No es pot llegir la imatge. Prova amb JPG o PNG.', 'No se puede leer la imagen. Prueba con JPG o PNG.')); }
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const lienzo = h('canvas', { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+    const g = lienzo.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, lienzo.width, lienzo.height); g.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+    const blob = await new Promise((ok) => lienzo.toBlob(ok, 'image/jpeg', 0.82));
+    return { nombre: f.name.replace(/\.\w+$/, '') + '.jpg', tipo: 'image/jpeg', datos: await base64(blob) };
   }
   function valida(c, v) {
     const et = T(c.et[0], c.et[1]);
@@ -568,19 +599,20 @@
   }
 
   // ---------- Contenidos (editor común) ----------
-  const DOS = (n, va, es, extra) => ['va', 'es'].map((l) => Object.assign({ n: `${n}_${l}`, et: [`${va} (${l === 'va' ? 'valencià' : 'castellà'})`, `${es} (${l === 'va' ? 'valenciano' : 'castellano'})`] }, extra));
+  // Obligatorio solo el castellano; si el valenciano se deja vacío, se copia.
+  const DOS = (n, va, es, extra) => ['es', 'va'].map((l) => Object.assign({ n: `${n}_${l}`, et: [`${va} (${l === 'va' ? 'valencià, opcional' : 'castellà'})`, `${es} (${l === 'va' ? 'valenciano, opcional' : 'castellano'})`] }, extra, l === 'va' ? { req: false } : null));
   const PRECIOS = [{ n: 'precio', t: 'euros', et: ['Preu per a sòcies (€)', 'Precio para socias (€)'] }, { n: 'precio_no_socio', t: 'euros', et: ['Preu per a no sòcies (€)', 'Precio para no socias (€)'], ay: ['Si ho deixes buit, serà el mateix que per a sòcies.', 'Si lo dejas vacío, será el mismo que para socias.'] }];
   const noSocio = (f) => (texto(f.precio_no_socio) === '' ? num(f.precio) : num(f.precio_no_socio));
   const precios = (f) => (num(f.precio) || noSocio(f) ? `${T('Sòcies', 'Socias')} ${euros(f.precio)} · ${T('No sòcies', 'No socias')} ${euros(noSocio(f))}` : T('Gratuït', 'Gratuito'));
   const C = {
     avisos: {
       nuevo: ['Nou avís', 'Nuevo aviso'], tit: (f) => bi(f, 'titulo'), sub: (f) => [fecha(f.fecha), etq(f.audiencia), esSi(f.fijado) && T('Fixat dalt', 'Fijado arriba')], cuerpo: (f) => bi(f, 'texto'), orden: porFecha,
-      campos: [...DOS('titulo', 'Títol', 'Título', { req: true, max: 140 }), ...DOS('texto', 'Text', 'Texto', { t: 'textarea' }), { n: 'fecha', t: 'date', req: true, def: () => AFA.hoy(), et: ['Data', 'Fecha'] }, { n: 'audiencia', t: 'select', et: ['Qui el veu', 'Quién lo ve'], op: () => ops('PUBLICO', 'SOCIOS') }, { n: 'fijado', t: 'sino', et: ['Fixar dalt de tot', 'Fijar arriba del todo'] }],
+      campos: [...DOS('titulo', 'Títol', 'Título', { req: true, max: 140 }), ...DOS('texto', 'Text', 'Texto', { t: 'textarea' }), { n: 'adjunto', t: 'adjunto', et: ['Cartell, foto o PDF (opcional)', 'Cartel, foto o PDF (opcional)'], ay: ['Qui tinga l’enllaç el pot obrir, també si l’avís és només per a sòcies.', 'Quien tenga el enlace puede abrirlo, también si el aviso es solo para socias.'] }, { n: 'fecha', t: 'date', req: true, def: () => AFA.hoy(), et: ['Data', 'Fecha'] }, { n: 'audiencia', t: 'select', et: ['Qui el veu', 'Quién lo ve'], op: () => ops('PUBLICO', 'SOCIOS') }, { n: 'fijado', t: 'sino', et: ['Fixar dalt de tot', 'Fijar arriba del todo'] }],
       extra: (f) => btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'aviso', id: texto(f.id), avisoId: texto(f.id) }) : difundirDirecto(bi(f, 'titulo'), textoItem(f, 'aviso', true), textoItem(f, 'aviso', false), rutaItem(f, 'aviso'), texto(f.audiencia) !== 'PUBLICO')), 'secundario', 'whatsapp'),
     },
     eventos: {
       nuevo: ['Nou esdeveniment', 'Nuevo evento'], tit: (f) => bi(f, 'titulo'), sub: (f) => [fecha(f.fecha), texto(f.hora), f.lugar, esSi(f.inscripcion) && `${T('Amb inscripció', 'Con inscripción')}, ${texto(f.plazas) || T('sense límit de', 'sin límite de')} ${T('places', 'plazas')}, ${precios(f)}`], cuerpo: (f) => bi(f, 'texto'), orden: porFecha,
-      campos: [...DOS('titulo', 'Títol', 'Título', { req: true, max: 140 }), { n: 'fecha', t: 'date', req: true, et: ['Data', 'Fecha'] }, { n: 'hora', t: 'time', et: ['Hora', 'Hora'] }, { n: 'lugar', et: ['Lloc', 'Lugar'], max: 140 }, ...DOS('texto', 'Text', 'Texto', { t: 'textarea' }), { n: 'inscripcion', t: 'sino', et: ['Cal apuntar-se', 'Hay que apuntarse'] }, { n: 'plazas', t: 'number', min: 0, et: ['Places (si cal apuntar-se)', 'Plazas (si hay que apuntarse)'] }, ...PRECIOS],
+      campos: [...DOS('titulo', 'Títol', 'Título', { req: true, max: 140 }), { n: 'fecha', t: 'date', req: true, et: ['Data', 'Fecha'] }, { n: 'hora', t: 'time', et: ['Hora', 'Hora'] }, { n: 'lugar', et: ['Lloc', 'Lugar'], max: 140 }, ...DOS('texto', 'Text', 'Texto', { t: 'textarea' }), { n: 'adjunto', t: 'adjunto', et: ['Cartell, foto o PDF (opcional)', 'Cartel, foto o PDF (opcional)'] }, { n: 'inscripcion', t: 'sino', et: ['Cal apuntar-se', 'Hay que apuntarse'] }, { n: 'plazas', t: 'number', min: 0, et: ['Places (si cal apuntar-se)', 'Plazas (si hay que apuntarse)'] }, ...PRECIOS],
       extra: (f) => dia(f.fecha) >= AFA.hoy() && btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'evento', id: texto(f.id) }) : difundirDirecto(bi(f, 'titulo'), textoItem(f, 'evento', true), textoItem(f, 'evento', false), rutaItem(f, 'evento'))), 'secundario', 'whatsapp'),
     },
     comedor: {
@@ -610,12 +642,12 @@
       campos: [...DOS('nombre', 'Nom', 'Nombre', { req: true, max: 140 }), ...DOS('cargo', 'Càrrec', 'Cargo', { max: 140 }), { n: 'categoria', t: 'select', et: ['Categoria', 'Categoría'], op: () => ops('AFA', 'CENTRO', 'AYUNTAMIENTO', 'URGENCIAS', 'OTRO') }, { n: 'correo', t: 'email', et: ['Correu', 'Correo'] }, { n: 'telefono', t: 'tel', et: ['Telèfon', 'Teléfono'] }, { n: 'web', t: 'url', et: ['Web', 'Web'] }, { n: 'orden', t: 'number', min: 0, def: 1, et: ['Posició en la llista', 'Posición en la lista'] }],
     },
     productos: {
-      nuevo: ['Nou producte', 'Nuevo producto'], tit: (f) => bi(f, 'nombre'), sub: (f) => [euros(f.precio), f.tallas, esSi(f.disponible) ? T('Disponible', 'Disponible') : T('No disponible', 'No disponible')],
-      campos: [...DOS('nombre', 'Nom', 'Nombre', { req: true, max: 140 }), { n: 'precio', t: 'euros', req: true, et: ['Preu (€)', 'Precio (€)'] }, { n: 'tallas', et: ['Talles', 'Tallas'], ay: ['Separades per comes. Buit si no en té.', 'Separadas por comas. Vacío si no tiene.'] }, { n: 'disponible', t: 'sino', def: 'SI', et: ['Disponible', 'Disponible'] }],
+      nuevo: ['Nou producte', 'Nuevo producto'], tit: (f) => bi(f, 'nombre'), sub: (f) => [f.venta === 'SOLICITUD' ? T('Només sol·licituds', 'Solo solicitudes') : T('Venda amb pagament', 'Venta con pago'), texto(f.precio) !== '' && euros(f.precio), f.tallas, esSi(f.disponible) ? T('Disponible', 'Disponible') : T('No disponible', 'No disponible')],
+      campos: [...DOS('nombre', 'Nom', 'Nombre', { req: true, max: 140 }), ...DOS('descripcion', 'Descripció', 'Descripción', { t: 'textarea' }), { n: 'adjunto', t: 'adjunto', et: ['Foto del producte', 'Foto del producto'] }, { n: 'venta', t: 'select', def: 'SOLICITUD', et: ['Com es demana', 'Cómo se pide'], op: () => [['SOLICITUD', T('Només sol·licitud, sense pagar (per a sondejar)', 'Solo solicitud, sin pagar (para sondear)')], ['PAGO', T('Comanda amb pagament', 'Pedido con pago')]] }, { n: 'precio', t: 'euros', et: ['Preu (€)', 'Precio (€)'], ay: ['Obligatori si es cobra. En sol·licituds pot quedar buit.', 'Obligatorio si se cobra. En solicitudes puede quedar vacío.'] }, { n: 'tallas', et: ['Talles', 'Tallas'], ay: ['Separades per comes. Buit si no en té.', 'Separadas por comas. Vacío si no tiene.'] }, { n: 'disponible', t: 'sino', def: 'SI', et: ['Disponible', 'Disponible'] }],
     },
     sorteos: {
-      nuevo: ['Nou sorteig', 'Nuevo sorteo'], tit: (f) => `${bi(f, 'nombre')}${texto(f.numero) ? ` · ${f.numero}` : ''}`, sub: (f) => [fecha(f.fecha), euros(f.precio_papeleta), `${T('donatiu', 'donativo')} ${euros(f.donativo)}`, `${texto(f.disponibles)} ${T('disponibles', 'disponibles')}`, esSi(f.abierto) ? T('Venda oberta', 'Venta abierta') : T('Venda tancada', 'Venta cerrada')], orden: porFecha,
-      campos: [...DOS('nombre', 'Nom', 'Nombre', { req: true, max: 140 }), { n: 'numero', et: ['Número', 'Número'], max: 20 }, { n: 'fecha', t: 'date', req: true, et: ['Data del sorteig', 'Fecha del sorteo'] }, { n: 'precio_papeleta', t: 'euros', req: true, et: ['Preu de la papereta (€)', 'Precio de la papeleta (€)'] }, { n: 'donativo', t: 'euros', et: ['Part que és donatiu (€)', 'Parte que es donativo (€)'] }, { n: 'disponibles', t: 'number', min: 0, req: true, et: ['Paperetes disponibles', 'Papeletas disponibles'] }, { n: 'abierto', t: 'sino', def: 'SI', et: ['Venda oberta', 'Venta abierta'] }],
+      nuevo: ['Nou sorteig', 'Nuevo sorteo'], tit: (f) => `${bi(f, 'nombre')}${texto(f.numero) ? ` · ${f.numero}` : ''}`, sub: (f) => [fecha(f.fecha), euros(f.precio_papeleta), `${T('donatiu', 'donativo')} ${euros(f.donativo)}`, texto(f.virtual_desde) !== '' ? `${T('bloc virtual', 'bloque virtual')} ${texto(f.virtual_desde)}-${texto(f.virtual_hasta)}` : `${texto(f.disponibles)} ${T('disponibles', 'disponibles')}`, esSi(f.abierto) ? T('Venda oberta', 'Venta abierta') : T('Venda tancada', 'Venta cerrada')], orden: porFecha,
+      campos: [...DOS('nombre', 'Nom', 'Nombre', { req: true, max: 140 }), { n: 'numero', et: ['Número', 'Número'], max: 20 }, { n: 'virtual_desde', t: 'number', min: 0, et: ['Bloc virtual: des de la papereta núm.', 'Bloque virtual: desde la papeleta n.º'], ay: ['Les paperetes que es venen per l’app i queden en custòdia. La resta es venen en mà.', 'Las papeletas que se venden por la app y quedan en custodia. El resto se venden en mano.'] }, { n: 'virtual_hasta', t: 'number', min: 0, et: ['Bloc virtual: fins a la núm.', 'Bloque virtual: hasta la n.º'] }, { n: 'premio_papeleta', t: 'euros', et: ['Premi per papereta (després del sorteig)', 'Premio por papeleta (después del sorteo)'] }, { n: 'fecha', t: 'date', req: true, et: ['Data del sorteig', 'Fecha del sorteo'] }, { n: 'precio_papeleta', t: 'euros', req: true, et: ['Preu de la papereta (€)', 'Precio de la papeleta (€)'] }, { n: 'donativo', t: 'euros', et: ['Part que és donatiu (€)', 'Parte que es donativo (€)'] }, { n: 'disponibles', t: 'number', min: 0, et: ['Paperetes disponibles', 'Papeletas disponibles'] }, { n: 'abierto', t: 'sino', def: 'SI', et: ['Venda oberta', 'Venta abierta'] }],
       extra: (f) => esSi(f.abierto) && btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'sorteo', id: texto(f.id) }) : difundirDirecto(bi(f, 'nombre'), textoItem(f, 'sorteo', true), textoItem(f, 'sorteo', false), rutaItem(f, 'sorteo'))), 'secundario', 'whatsapp'),
     },
     encuestas: {
@@ -632,8 +664,13 @@
     const s = C[tabla];
     const f = formulario(s.campos, fila && s.aForm ? s.aForm(fila) : fila, T('Guardar', 'Guardar'), async (v) => {
       const datos = s.deForm ? s.deForm(v) : v;
+      for (const c of s.campos) {
+        const n = f.nodos[c.n];
+        if (c.t === 'adjunto' && n.leyendo) await n.leyendo.catch(() => {});
+        if (c.t === 'adjunto' && n.pendiente) { const r = await AFA.api('junta.adjunto.subir', Object.assign({ privado: Boolean(c.privado) }, n.pendiente)); datos[c.n] = n.input.value = r.adjunto; n.pendiente = null; }
+      }
       if ('precio_no_socio' in datos) datos.precio_no_socio = noSocio(datos); // vacío = mismo precio, nunca gratis
-      for (const k of ['precio', 'donativo']) if (datos[k] === '') datos[k] = 0;
+      for (const k of ['precio', 'donativo']) if (datos[k] === '' && tabla !== 'productos') datos[k] = 0;
       if (fila) datos.id = fila.id;
       await AFA.api('junta.guardar', { tabla, fila: datos });
       dlg.close(); avisar(T('Guardat.', 'Guardado.')); hecho();
@@ -725,13 +762,62 @@
         filas: ped.slice().sort(porFecha), filtros: [{ n: 'prod', et: ['Producte', 'Producto'], op: prods.map((x) => [texto(x.id), bi(x, 'nombre')]) }, { n: 'estado', et: ['Estat', 'Estado'], op: opsDe(ped, 'estado') }],
         busca: (p) => [famDe(fam(p), p), que(p)], pasa: (p, e) => (!e.prod || texto(p.productoId) === e.prod) && (!e.estado || p.estado === e.estado), vacio: T('Encara no hi ha comandes.', 'Todavía no hay pedidos.'),
         pie: (v) => { const m = new Map(); v.forEach((p) => m.set(que(p), (m.get(que(p)) || 0) + num(p.cantidad))); return nota(`${T('Total', 'Total')}: ${[...m].map(([k, n]) => `${n} × ${k}`).join(' · ')}`); },
-        item: (p) => itemDe(cab(`${num(p.cantidad)} × ${que(p)}`, h('strong', {}, euros(p.importe))), sub(famDe(fam(p), p), fecha(p.fecha)), acciones(insignia(p.estado), p.estado === 'PAGADO' && btn(T('Entregat', 'Entregado'), () => confirmar(T('Marcar com a entregat', 'Marcar como entregado'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Ja està entregat', 'Ya está entregado'), async () => { await AFA.api('junta.pedido.entregar', { id: p.id }); avisar(T('Comanda entregada.', 'Pedido entregado.')); recargar(); }, 'verde'), 'verde', 'ok'))),
+        item: (p) => itemDe(cab(`${num(p.cantidad)} × ${que(p)}`, num(p.importe) ? h('strong', {}, euros(p.importe)) : null), sub(famDe(fam(p), p), fecha(p.fecha)), acciones(insignia(p.estado), p.estado === 'SOLICITADO' && btn(T('Tancar la sol·licitud', 'Cerrar la solicitud'), async () => { await AFA.api('junta.pedido.anular', { id: p.id }); recargar(); }, 'secundario'), p.estado === 'PAGADO' && btn(T('Entregat', 'Entregado'), () => confirmar(T('Marcar com a entregat', 'Marcar como entregado'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Ja està entregat', 'Ya está entregado'), async () => { await AFA.api('junta.pedido.entregar', { id: p.id }); avisar(T('Comanda entregada.', 'Pedido entregado.')); recargar(); }, 'verde'), 'verde', 'ok'))),
       });
+      // Cuántas unidades se han pedido de cada cosa y talla, para decidir si se encarga.
+      const total = new Map();
+      for (const p of ped.filter((x) => x.estado === 'SOLICITADO')) total.set(que(p), (total.get(que(p)) || 0) + num(p.cantidad));
+      if (total.size) r.append(ui.tarjeta(T('Sol·licituds per producte', 'Solicitudes por producto'), ...[...total].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n))))));
       r.append(ui.tarjeta(null, l.nodo, acciones(btnCsv('Pedidos', ['Fecha', 'Familia', 'Producto', 'Talla', 'Cantidad', 'Importe', 'Estado'], () => l.visibles().map((p) => [dia(p.fecha), famDe(fam(p), p), (pr.get(texto(p.productoId)) || {}).nombre_es, texto(p.talla), num(p.cantidad), num(p.importe), p.estado])))));
     }) },
     { id: 'productos', et: ['Productes', 'Productos'], pinta: (z) => gestor(z, 'productos') });
 
-  doble('junta-loteria', 'Loteria', 'Lotería', 'loteria',
+  // Venta en mano: quien vende apunta los números, cómo se ha cobrado y, si quiere, la foto del ticket.
+  const METODOS_LOTERIA = () => [['EFECTIVO', T('Efectiu', 'Efectivo')], ['DATAFONO', T('Datàfon', 'Datáfono')], ['PAYPAL', 'PayPal'], ['TRANSFERENCIA', T('Transferència', 'Transferencia')]];
+  const ventaEnMano = (z) => montar(z, () => Promise.all([listar('sorteos'), listar('ventas_loteria')]), (r, [sor, ventas], recargar) => {
+    const so = indice(sor);
+    const campos = [{ n: 'sorteoId', t: 'select', req: true, et: ['Sorteig', 'Sorteo'], op: sor.filter((x) => esSi(x.abierto)).map((x) => [texto(x.id), bi(x, 'nombre')]) },
+      { n: 'cantidad', t: 'number', min: 1, req: true, def: 1, et: ['Quantes paperetes', 'Cuántas papeletas'] }, { n: 'desde', t: 'number', min: 0, req: true, et: ['Des de la núm.', 'Desde la n.º'] },
+      { n: 'metodo', t: 'select', req: true, et: ['Com han pagat', 'Cómo han pagado'], op: METODOS_LOTERIA() }, { n: 'comprador', et: ['Nom de qui compra', 'Nombre de quien compra'], max: 80, ay: ['Per a avisar si toca.', 'Para avisar si toca.'] },
+      { n: 'contacto', et: ['Telèfon o correu', 'Teléfono o correo'], max: 80 }, { n: 'ticket', t: 'adjunto', privado: true, et: ['Foto del tiquet (opcional)', 'Foto del ticket (opcional)'] }];
+    const f = formulario(campos, {}, T('Apuntar la venda', 'Apuntar la venta'), async (v) => {
+      const n = f.nodos.ticket;
+      if (n.leyendo) await n.leyendo.catch(() => {});
+      if (n.pendiente) { const x = await AFA.api('junta.adjunto.subir', Object.assign({ privado: true }, n.pendiente)); v.ticket = n.input.value = x.adjunto; n.pendiente = null; }
+      const x = await AFA.api('junta.loteria.venta', v);
+      avisar(`${T('Apuntat', 'Apuntado')}: ${x.desde}-${x.hasta} · ${euros(x.importe)}`); recargar();
+    });
+    r.append(ui.tarjeta(T('He venut paperetes', 'He vendido papeletas'), f.nodo));
+    const l = listado({
+      filas: ventas.slice().sort(porFecha), busca: (v) => [v.comprador, v.contacto, v.vendedor, String(v.desde)], vacio: T('Encara no hi ha vendes en mà.', 'Todavía no hay ventas en mano.'),
+      pie: (vis) => { const ok = vis.filter((v) => v.estado === 'VALIDA'); return nota(`${ok.reduce((n, v) => n + num(v.cantidad), 0)} ${T('paperetes', 'papeletas')} · ${euros(ok.reduce((n, v) => n + num(v.importe), 0))}`); },
+      item: (v) => itemDe(cab(`${v.desde}-${v.hasta} · ${v.cantidad}`, h('strong', {}, euros(v.importe))), sub(bi(so.get(texto(v.sorteoId)), 'nombre'), etq(v.metodo), v.comprador, v.contacto), sub(fecha(v.fecha), v.vendedor),
+        acciones(insignia(v.estado), v.ticket && h('a', { class: 'btn btn-secundario', href: 'https://drive.google.com/file/d/' + texto(v.ticket).split(':')[1] + '/view', target: '_blank', rel: 'noopener' }, T('Vore el tiquet', 'Ver el ticket')),
+          v.estado === 'VALIDA' && btn(T('Anul·lar', 'Anular'), () => confirmar(T('Anul·lar la venda', 'Anular la venta'), `${v.desde}-${v.hasta} · ${euros(v.importe)}`, T('Anul·lar', 'Anular'), async () => { await AFA.api('junta.loteria.venta.anular', { id: v.id }); recargar(); }, 'peligro'), 'secundario'))),
+    });
+    r.append(ui.tarjeta(T('Vendes en mà', 'Ventas en mano'), l.nodo));
+  });
+  // Trazabilidad: quién tiene cada número y, tras el sorteo, cuánto le toca.
+  const titulares = (z) => montar(z, () => listar('sorteos'), (r, sor) => {
+    const zona = h('div', {});
+    const sel = ui.campo({ etiqueta: T('Sorteig', 'Sorteo'), nombre: 'sorteo', tipo: 'select', opciones: sor.map((x) => [texto(x.id), bi(x, 'nombre')]) });
+    const pinta = async () => {
+      if (!sel.input.value) return;
+      const d = await AFA.api('junta.loteria.titulares', { sorteoId: sel.input.value });
+      const premiado = num(d.sorteo.premio_papeleta) > 0;
+      zona.replaceChildren(
+        nota(`${d.total.cantidad} ${T('paperetes cobrades', 'papeletas cobradas')} · ${euros(d.total.recaudado)}${premiado ? ` · ${T('premis', 'premios')} ${euros(d.total.premio)}` : ''}${d.total.sinPagar ? ` · ${d.total.sinPagar} ${T('reservades sense pagar', 'reservadas sin pagar')}` : ''}`),
+        acciones(btnCsv('Titulares loteria', ['Números', 'Cantidad', 'Titular', 'Contacto', 'Canal', 'Premio'], () => d.titulares.map((t) => [t.numeros, t.cantidad, t.nombre, t.contacto, t.canal === 'APP' ? 'App' : 'En mano', t.premio])),
+          premiado && btn(T('Avisar per correu als premiats de l’app', 'Avisar por correo a los premiados de la app'), () => confirmar(T('Avisar', 'Avisar'), T('S’envia un correu a cada família amb els seus números i l’import.', 'Se envía un correo a cada familia con sus números y el importe.'), T('Enviar', 'Enviar'), async () => { const x = await AFA.api('junta.loteria.avisar', { sorteoId: sel.input.value }); avisar(`${x.correos} ${T('correus', 'correos')}`); }), 'primario')),
+        ...d.titulares.map((t) => itemDe(cab(`${t.numeros || t.cantidad} · ${t.nombre || T('Sense nom', 'Sin nombre')}`, premiado ? h('strong', {}, euros(t.premio)) : h('span', {}, String(t.cantidad))), sub(t.canal === 'APP' ? 'App' : T('En mà', 'En mano'), t.contacto, t.recoger ? T('Vol recollir-les', 'Quiere recogerlas') : t.canal === 'APP' ? T('En custòdia de l’AFA o ja entregades', 'En custodia del AFA o ya entregadas') : ''), t.recoger ? acciones(btn(T('Marcar com a recollides', 'Marcar como recogidas'), async () => { await AFA.api('junta.loteria.entregada', { sorteoId: sel.input.value, familiaId: t.familiaId }); await pinta(); })) : null)));
+    };
+    sel.input.addEventListener('change', () => pinta().catch((e) => avisar(e.message, 'error')));
+    r.append(ui.tarjeta(null, sel, zona));
+    pinta().catch((e) => avisar(e.message, 'error'));
+  });
+  pantalla('junta-loteria', 'todos', { titulo: { va: 'Gestió de loteria', es: 'Gestión de lotería' }, corto: { va: 'Loteria', es: 'Lotería' }, icono: 'loteria', menu: true, orden: 4, render(cont, params) { cont.append(pestanas([
+    { id: 'vender', et: ['Vendre en mà', 'Vender en mano'], pinta: ventaEnMano },
+    { id: 'titulares', et: ['Titulars i premis', 'Titulares y premios'], pinta: titulares },
     { id: 'papeletas', et: ['Paperetes', 'Papeletas'], pinta: (z) => montar(z, () => Promise.all([listar('papeletas'), listar('sorteos'), listarO('familias')]), (r, [pap, sor, fams], recargar) => {
       const so = indice(sor), fa = indice(fams);
       const fam = (p) => fa.get(texto(p.familiaId));
@@ -747,12 +833,12 @@
       const anular = (p) => confirmar(T('Anul·lar la reserva', 'Anular la reserva'), `${cual(p)}\n\n${T('La papereta torna a estar disponible.', 'La papeleta vuelve a estar disponible.')}${texto(p.pagoId) ? ' ' + T('El seu pagament pendent s’anul·la; les altres paperetes seguixen reservades, sense pagar.', 'Su pago pendiente se anula; las otras papeletas siguen reservadas, sin pagar.') : ''}`, T('Anul·lar', 'Anular'), async () => { await AFA.api('junta.papeleta.anular', { id: p.id }); avisar(T('Reserva anul·lada.', 'Reserva anulada.')); recargar(); }, 'coral');
       const l = listado({
         filas: pap.slice().sort(porFecha), filtros: [{ n: 'sor', et: ['Sorteig', 'Sorteo'], op: sor.map((x) => [texto(x.id), bi(x, 'nombre')]) }, { n: 'estado', et: ['Estat', 'Estado'], op: opsDe(pap, 'estado') }],
-        busca: (p) => [famDe(fam(p), p), p.codigo, p.numero], pasa: (p, e) => (!e.sor || texto(p.sorteoId) === e.sor) && (!e.estado || p.estado === e.estado), vacio: T('Encara no hi ha paperetes.', 'Todavía no hay papeletas.'),
-        item: (p) => itemDe(cab([texto(p.numero), texto(p.codigo)].filter(Boolean).join(' · '), insignia(p.estado)), sub(bi(so.get(texto(p.sorteoId)), 'nombre'), famDe(fam(p), p), fecha(p.fecha)), p.estado === 'RESERVADA' && PERMISO.dinero() && acciones(btn(T('Cobrar', 'Cobrar'), () => { cobrar(p); }, 'verde', 'pagos'), btn(T('Anul·lar', 'Anular'), () => anular(p), 'secundario', 'papelera'))),
+        busca: (p) => [famDe(fam(p), p), p.codigo, p.numero, texto(p.participacion)], pasa: (p, e) => (!e.sor || texto(p.sorteoId) === e.sor) && (!e.estado || p.estado === e.estado), vacio: T('Encara no hi ha paperetes.', 'Todavía no hay papeletas.'),
+        item: (p) => itemDe(cab([texto(p.participacion) && `${T('Núm.', 'N.º')} ${texto(p.participacion)}`, texto(p.numero), texto(p.codigo)].filter(Boolean).join(' · '), insignia(p.estado)), sub(bi(so.get(texto(p.sorteoId)), 'nombre'), famDe(fam(p), p), fecha(p.fecha)), p.estado === 'RESERVADA' && PERMISO.dinero() && acciones(btn(T('Cobrar', 'Cobrar'), () => { cobrar(p); }, 'verde', 'pagos'), btn(T('Anul·lar', 'Anular'), () => anular(p), 'secundario', 'papelera'))),
       });
-      r.append(ui.tarjeta(null, l.nodo, acciones(btnCsv('Papeletas', ['Fecha', 'Sorteo', 'Número', 'Código', 'Familia', 'Estado'], () => l.visibles().map((p) => [dia(p.fecha), (so.get(texto(p.sorteoId)) || {}).nombre_es, texto(p.numero), texto(p.codigo), famDe(fam(p), p), p.estado])))));
+      r.append(ui.tarjeta(null, l.nodo, acciones(btnCsv('Papeletas', ['Fecha', 'Sorteo', 'Participación', 'Número', 'Código', 'Familia', 'Estado'], () => l.visibles().map((p) => [dia(p.fecha), (so.get(texto(p.sorteoId)) || {}).nombre_es, texto(p.participacion), texto(p.numero), texto(p.codigo), famDe(fam(p), p), p.estado])))));
     }) },
-    { id: 'sorteos', et: ['Sortejos', 'Sorteos'], pinta: (z) => gestor(z, 'sorteos') });
+    { id: 'sorteos', et: ['Sortejos', 'Sorteos'], pinta: (z) => gestor(z, 'sorteos') }], params.pestana)); } });
 
   // ---------- Difusión ----------
   function rutaItem(f, tipo) {

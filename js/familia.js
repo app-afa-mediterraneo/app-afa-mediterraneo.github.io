@@ -251,6 +251,7 @@
     return h('article', { class: 'tarjeta aviso-tarjeta' + (si(a.fijado) ? ' fijado' : ''), id: corto ? null : 'aviso-' + a.id },
       h('div', { class: 'aviso-meta' }, h('time', { datetime: a.fecha }, ui.fecha(a.fecha)), nuevo ? ui.insignia(t('Nou', 'Nuevo'), 'coral') : null, si(a.fijado) ? ui.insignia(t('Fixat', 'Fijado'), 'azul') : null, a.audiencia === 'SOCIOS' ? ui.insignia(t('Només sòcies', 'Solo socias'), 'arena') : null),
       h('h3', {}, corto ? h('a', { href: '#/canal?id=' + encodeURIComponent(a.id) }, titulo) : titulo),
+      AFA.adjunto(a.adjunto),
       h('p', { class: 'texto-largo' + (corto ? ' recortado' : '') }, corto ? texto : enlazar(texto)),
       corto ? null : h('div', { class: 'acciones' }, ui.boton('Compartir', function () {
         var ruta = '#/canal?id=' + encodeURIComponent(a.id)
@@ -314,7 +315,7 @@
   function filaEvento(e) { return h('div', { class: 'evento' }, fechaCaja(e.fecha), h('div', {}, h('h3', {}, tr(e, 'titulo')), lineaLugar(e))) }
   function tarjetaEvento(e) {
     var titulo = tr(e, 'titulo')
-    return h('article', { class: 'tarjeta' }, filaEvento(e), tr(e, 'texto') ? h('p', { class: 'texto-largo' }, enlazar(tr(e, 'texto'))) : null,
+    return h('article', { class: 'tarjeta' }, filaEvento(e), AFA.adjunto(e.adjunto), tr(e, 'texto') ? h('p', { class: 'texto-largo' }, enlazar(tr(e, 'texto'))) : null,
       h('div', { class: 'acciones' },
         si(e.inscripcion) && e.fecha >= AFA.hoy() ? ui.boton(t('Apuntar-me', 'Apuntarme'), ir('inscripciones-eventos', { id: e.id }), 'primario') : null,
         ui.calendario({ id: e.id, titulo: titulo, fecha: e.fecha, hora: e.hora, lugar: e.lugar, texto: tr(e, 'texto') }),
@@ -786,9 +787,9 @@
           cantidad.input.addEventListener('input', suma); suma()
           return h('article', { class: 'tarjeta' }, h('h2', {}, tr(s, 'nombre')), h('div', { class: 'boleto' }, h('small', {}, t('Número', 'Número')), h('strong', {}, s.numero)),
             h('p', { class: 'detalle' }, h('span', {}, ui.icono('agenda', 16), ui.fecha(s.fecha)), h('span', {}, ui.icono('loteria', 16), ui.euros(s.precio_papeleta) + (Number(s.donativo) ? t(' (donatiu de ', ' (donativo de ') + ui.euros(s.donativo) + t(' inclòs)', ' incluido)') : '')), h('span', {}, s.disponibles + t(' disponibles', ' disponibles'))),
-            Number(s.disponibles) > 0 ? ui.formulario([cantidad, total], 'Reservar', function (v) {
+            Number(s.disponibles) > 0 ? ui.formulario([cantidad, { etiqueta: t('On es queden', 'Dónde se quedan'), nombre: 'entrega', tipo: 'select', opciones: [['CUSTODIA', t('Les guarda l’AFA', 'Las guarda el AFA')], ['RECOGER', t('Passe a recollir-les', 'Pasaré a recogerlas')]] }, total], 'Reservar', function (v) {
               if (!AFA.sesion) { AFA.volverA = '#/loteria'; AFA.ir('acceso'); return }
-              return AFA.api('loteria.reservar', { sorteoId: s.id, cantidad: v.cantidad }).then(function (x) {
+              return AFA.api('loteria.reservar', { sorteoId: s.id, cantidad: v.cantidad, entrega: v.entrega }).then(function (x) {
                 ui.aviso(t('Paperetes reservades. Paga-les abans del ', 'Papeletas reservadas. Págalas como tarde el ') + ui.fecha(x.pagarAntesDe), 'ok')
                 AFA.ir('pago', { tipo: 'LOTERIA', refId: x.refId || s.id, importe: x.importe, concepto: tr(s, 'nombre') })
               })
@@ -803,10 +804,10 @@
           i.sorteos.forEach(function (s) { var x = porPagar(m, s); if (x) c.appendChild(x) })
           c.appendChild(ui.lista(mias, function (p) {
             var s = busca(i.sorteos, p.sorteoId)
-            return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, (s ? tr(s, 'nombre') + ' · ' + s.numero : p.numero || '')), h('small', {}, t('Papereta ', 'Papeleta ') + (p.numero || p.codigo))), estado(p.estado)),
+            return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, (s ? tr(s, 'nombre') + ' · ' + s.numero : p.numero || '')), h('small', {}, [p.participacion !== undefined && p.participacion !== '' ? t('Participació núm. ', 'Participación n.º ') + p.participacion : t('Papereta ', 'Papeleta ') + (p.numero || p.codigo), p.entrega === 'RECOGER' ? t('per a recollir', 'para recoger') : p.entrega === 'CUSTODIA' ? t('en custòdia de l’AFA', 'en custodia del AFA') : p.entrega === 'ENTREGADA' ? t('recollida', 'recogida') : ''].filter(Boolean).join(' · ')), s && Number(s.premio_papeleta) > 0 && p.estado === 'PAGADA' ? h('strong', {}, t('Premiada: ', 'Premiada: ') + ui.euros(s.premio_papeleta)) : null), estado(p.estado)),
               p.codigo ? h('div', { class: 'acciones' }, ui.boton(t('Veure QR', 'Ver QR'), function () { ui.dialogo(t('Papereta ', 'Papeleta ') + (p.numero || ''), h('div', { class: 'centrado' }, ui.qr(p.codigo, 240), h('p', {}, p.codigo), estado(p.estado))) }, 'fantasma', 'escanear'), p.estado === 'RESERVADA' ? ui.boton(t('Anul·lar', 'Anular'), anular(p.id, 1, p.pagoId ? pagoAbierto(m, p.pagoId) : null), 'fantasma', 'papelera') : null) : null)
           }))
-          c.appendChild(h('p', { class: 'nota' }, t('Una papereta val quan consta com a pagada.', 'Una papeleta vale cuando consta como pagada.')))
+          c.appendChild(h('p', { class: 'nota' }, t('Una papereta val quan consta com a pagada. Les que queden en custòdia les guarda l’AFA al teu nom.', 'Una papeleta vale cuando consta como pagada. Las que quedan en custodia las guarda el AFA a tu nombre.')))
         }
       })
     }
@@ -837,29 +838,59 @@
   }
 
   /* ================= TIENDA ================= */
+  var cesta = [] // solicitudes aún sin enviar; se conserva al cambiar de pantalla
   AFA.pantalla('tienda', {
     zona: 'familia', titulo: { va: 'Botiga', es: 'Tienda' }, icono: 'tienda', menu: true, orden: 11,
     render: function (c) {
       return Promise.all([info(), mia()]).then(function (r) {
         var i = r[0]
         var m = r[1]
+        if (AFA.esJunta()) c.appendChild(h('div', { class: 'acciones' }, ui.boton(t('Afegir o canviar productes', 'Añadir o cambiar productos'), ir('junta-tienda', { pestana: 'productos' }), 'primario', 'anadir'), ui.boton(t('Vore el que han demanat', 'Ver lo que han pedido'), ir('junta-tienda', { pestana: 'pedidos' }), 'secundario')))
+        var zonaCesta = h('div', {})
+        var entra = function () { if (AFA.sesion) return true; AFA.volverA = '#/tienda'; AFA.ir('acceso'); return false }
+        var pintaCesta = function () {
+          if (!cesta.length) { zonaCesta.replaceChildren(); return }
+          zonaCesta.replaceChildren(h('section', { class: 'tarjeta' }, h('h3', {}, t('La meua cistella', 'Mi cesta')),
+            cesta.map(function (x, n) { return h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + x.nombre), x.talla ? h('small', {}, x.talla) : null), ui.boton(t('Llevar', 'Quitar'), function () { cesta.splice(n, 1); pintaCesta() }, 'secundario')) }),
+            h('p', { class: 'nota' }, t('No pagues res. Si s’arriba a fer la comanda, t’avisarem.', 'No pagas nada. Si se llega a hacer el pedido, te avisaremos.')),
+            h('div', { class: 'acciones' }, ui.boton(t('Enviar sol·licitud', 'Enviar solicitud'), function () {
+              if (!entra()) return
+              return AFA.api('tienda.solicitar', { items: cesta.map(function (x) { return { productoId: x.productoId, talla: x.talla, cantidad: x.cantidad } }) }).then(function () {
+                cesta = []; ui.aviso(t('Sol·licitud enviada', 'Solicitud enviada'), 'ok'); AFA.ir('tienda')
+              })
+            }, 'primario'))))
+        }
+        var pedir = function (p, tallas) {
+          var sondeo = p.venta === 'SOLICITUD'
+          if (!sondeo && !entra()) return
+          ui.dialogo(tr(p, 'nombre'), ui.formulario([tallas.length ? { etiqueta: t('Talla', 'Talla'), nombre: 'talla', tipo: 'select', requerido: true, opciones: [['', t('Tria', 'Elige')]].concat(tallas.map(function (x) { return [x, x] })) } : null, { etiqueta: t('Quantitat', 'Cantidad'), nombre: 'cantidad', tipo: 'number', valor: 1, min: 1, max: 20, paso: 1, requerido: true }], sondeo ? t('Afegir a la cistella', 'Añadir a la cesta') : t('Demanar', 'Pedir'), function (v) {
+            if (sondeo) {
+              if (tallas.length && !v.talla) throw new Error(t('Tria la talla', 'Elige la talla'))
+              cesta = cesta.filter(function (x) { return x.productoId !== p.id || x.talla !== (v.talla || '') })
+              cesta.push({ productoId: p.id, nombre: tr(p, 'nombre'), talla: v.talla || '', cantidad: Math.max(1, Math.min(20, Number(v.cantidad) || 1)) })
+              cerrarDialogos(); pintaCesta(); ui.aviso(t('Afegit a la cistella', 'Añadido a la cesta'), 'ok'); return
+            }
+            return AFA.api('tienda.pedir', Object.assign({ productoId: p.id }, v)).then(function (x) { cerrarDialogos(); ui.aviso(t('Comanda feta', 'Pedido hecho'), 'ok'); AFA.ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: tr(p, 'nombre') }) })
+          }))
+        }
+        c.appendChild(zonaCesta)
+        pintaCesta()
         c.appendChild(ui.lista(i.productos, function (p) {
           var hay = si(p.disponible)
           var tallas = String(p.tallas || '').split(/[,;/]/).map(function (x) { return x.trim() }).filter(Boolean)
-          return h('article', { class: 'tarjeta' }, h('div', { class: 'cuota-cab' }, h('h3', {}, tr(p, 'nombre')), h('strong', { class: 'importe' }, ui.euros(p.precio))), tallas.length ? h('p', { class: 'nota' }, t('Talles: ', 'Tallas: ') + tallas.join(', ')) : null,
-            hay ? h('div', { class: 'acciones' }, ui.boton(t('Demanar', 'Pedir'), function () {
-              if (!AFA.sesion) { AFA.volverA = '#/tienda'; AFA.ir('acceso'); return }
-              ui.dialogo(tr(p, 'nombre'), ui.formulario([tallas.length ? { etiqueta: t('Talla', 'Talla'), nombre: 'talla', tipo: 'select', requerido: true, opciones: [['', t('Tria', 'Elige')]].concat(tallas.map(function (x) { return [x, x] })) } : null, { etiqueta: t('Quantitat', 'Cantidad'), nombre: 'cantidad', tipo: 'number', valor: 1, min: 1, max: 20, paso: 1, requerido: true, teclado: 'numeric' }], t('Fer la comanda', 'Hacer el pedido'), function (v) {
-                return AFA.api('tienda.pedir', Object.assign({ productoId: p.id }, v)).then(function (x) { cerrarDialogos(); ui.aviso(t('Comanda feta', 'Pedido hecho'), 'ok'); AFA.ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: tr(p, 'nombre') }) })
-              }))
-            }, 'primario', 'tienda')) : ui.insignia(t('Esgotat', 'Agotado'), 'gris'))
+          var precio = String(p.precio === undefined ? '' : p.precio) === '' || !Number(p.precio) ? t('Preu per confirmar', 'Precio por confirmar') : ui.euros(p.precio)
+          return h('article', { class: 'tarjeta' }, AFA.adjunto(p.adjunto), h('div', { class: 'cuota-cab' }, h('h3', {}, tr(p, 'nombre')), h('strong', { class: 'importe' }, precio)), tr(p, 'descripcion') ? h('p', { class: 'texto-largo' }, tr(p, 'descripcion')) : null, tallas.length ? h('p', { class: 'nota' }, t('Talles: ', 'Tallas: ') + tallas.join(', ')) : null,
+            hay ? h('div', { class: 'acciones' }, ui.boton(p.venta === 'SOLICITUD' ? t('M’interessa', 'Me interesa') : t('Demanar', 'Pedir'), function () { pedir(p, tallas) }, 'primario', 'tienda')) : ui.insignia(t('Esgotat', 'Agotado'), 'gris'))
         }, t('La botiga encara no té productes.', 'La tienda todavía no tiene productos.')))
         if (m && m.pedidos.length) {
-          c.appendChild(subtitulo(t('Les meues comandes', 'Mis pedidos')))
-          c.appendChild(ui.lista(m.pedidos, function (x) {
+          var vivos = m.pedidos.filter(function (x) { return x.estado !== 'ANULADO' })
+          if (vivos.length) c.appendChild(subtitulo(t('Les meues comandes i sol·licituds', 'Mis pedidos y solicitudes')))
+          if (vivos.length) c.appendChild(ui.lista(vivos, function (x) {
             var p = busca(i.productos, x.productoId)
-            return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + (p ? tr(p, 'nombre') : '')), h('small', {}, [x.talla, ui.fecha(x.fecha), ui.euros(x.importe)].filter(Boolean).join(' · '))), estado(x.estado)),
-              x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' }, ui.boton('Pagar', ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: p ? tr(p, 'nombre') : '' }), 'secundario')) : null)
+            var estado = x.estado === 'SOLICITADO' ? t('Sol·licitat', 'Solicitado') : x.estado === 'PENDIENTE' ? t('Pendent de pagament', 'Pendiente de pago') : x.estado === 'PAGADO' ? t('Pagat', 'Pagado') : t('Entregat', 'Entregado')
+            return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + (p ? tr(p, 'nombre') : '')), h('small', {}, [x.talla, ui.fecha(x.fecha), Number(x.importe) ? ui.euros(x.importe) : ''].filter(Boolean).join(' · '))), ui.insignia(estado, x.estado === 'PENDIENTE' ? 'coral' : 'azul')),
+              x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' }, ui.boton('Pagar', ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: p ? tr(p, 'nombre') : '' }), 'secundario')) : null,
+              x.estado === 'SOLICITADO' ? h('div', { class: 'acciones' }, ui.boton(t('Retirar', 'Retirar'), function () { return AFA.api('tienda.retirar', { id: x.id }).then(function () { AFA.ir('tienda') }) }, 'secundario')) : null)
           }))
         }
       })
@@ -1219,7 +1250,7 @@
       }, 'secundario', 'anadir') : null)
   }
   function suprimir() {
-    ui.dialogo(t('Eliminar el meu compte', 'Eliminar mi cuenta'), [h('p', {}, t('S’esborren les teues dades i les dels teus fills. Els rebuts es conserven sense identificar-te, per obligació comptable. No es pot desfer.', 'Se borran tus datos y los de tus hijos. Los recibos se conservan sin identificarte, por obligación contable. No se puede deshacer.')),
+    ui.dialogo(t('Eliminar el meu compte', 'Eliminar mi cuenta'), [h('p', {}, t('Si tens loteria pagada pendent de sorteig o de premi, parla abans amb l’AFA: sense el compte no sabrem a qui avisar.', 'Si tienes lotería pagada pendiente de sorteo o de premio, habla antes con el AFA: sin la cuenta no sabremos a quién avisar.')), h('p', {}, t('S’esborren les teues dades i les dels teus fills. Els rebuts es conserven sense identificar-te, per obligació comptable. No es pot desfer.', 'Se borran tus datos y los de tus hijos. Los recibos se conservan sin identificarte, por obligación contable. No se puede deshacer.')),
       ui.formulario([{ etiqueta: t('Escriu SUPRIMIR per a confirmar', 'Escribe SUPRIMIR para confirmar'), nombre: 'confirmar', requerido: true, patron: 'SUPRIMIR' }], t('Eliminar definitivament', 'Eliminar definitivamente'), function (v) {
         return AFA.api('datos.suprimir', { confirmar: v.confirmar }).then(function () { cerrarDialogos(); return AFA.salir() }).then(function () { ui.aviso(t('Compte eliminat', 'Cuenta eliminada'), 'ok') })
       }, 'coral')])

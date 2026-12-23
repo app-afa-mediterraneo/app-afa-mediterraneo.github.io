@@ -89,10 +89,11 @@
     ct(2, 'CENTRO', 'Secretaria del centre (mostra)', 'Secretaría del centro (muestra)', '', '', 'secretaria.centro@ejemplo.test', '900000001');
     ct(3, 'AYUNTAMIENTO', 'Regidoria d’Educació (mostra)', 'Concejalía de Educación (muestra)', '', '', 'educacion@ejemplo.test', '900000002');
     ct(4, 'URGENCIAS', 'Emergències', 'Emergencias', '', '', '', '112');
+    pon('productos', { nombre_va: 'Dessuadora de l’AFA', nombre_es: 'Sudadera del AFA', precio: '', tallas: '6,8,10,12', disponible: 'SI', venta: 'SOLICITUD', descripcion_va: 'Amb el logo serigrafiat.', descripcion_es: 'Con el logo serigrafiado.', adjunto: '' });
     pon('productos', { id: 'pr1', nombre_va: 'Samarreta de l’AFA', nombre_es: 'Camiseta del AFA', precio: 8, tallas: '4, 6, 8, 10, 12, S, M, L', disponible: 'SI' });
     pon('productos', { id: 'pr2', nombre_va: 'Cantimplora', nombre_es: 'Cantimplora', precio: 6.5, tallas: '', disponible: 'SI' });
     pon('pedidos', { fecha: dia(-3), familiaId: 'f4', productoId: 'pr1', talla: '8', cantidad: 1, importe: 8, estado: 'PAGADO' });
-    pon('sorteos', { nombre_va: 'Loteria de mostra', nombre_es: 'Lotería de muestra', numero: '00000', fecha: dia(30), precio_papeleta: 3, donativo: 0.6, disponibles: 100, abierto: 'SI' });
+    pon('sorteos', { nombre_va: 'Loteria de mostra', nombre_es: 'Lotería de muestra', numero: '00000', fecha: dia(30), precio_papeleta: 3, donativo: 0.6, disponibles: '', virtual_desde: 1, virtual_hasta: 500, abierto: 'SI' });
     pon('encuestas', { pregunta_va: 'Quin dia preferixes per a la festa?', pregunta_es: '¿Qué día prefieres para la fiesta?', opciones: 'Divendres/Viernes;Dissabte/Sábado', abierta: 'SI' });
     pon('turnos', { id: 'tu1', titulo_va: 'Muntar la festa', titulo_es: 'Montar la fiesta', fecha: dia(20), hora: '16:00', lugar: 'Pati / Patio', plazas: 4, abierta: 'SI' });
     pon('turnos', { titulo_va: 'Recollir la festa', titulo_es: 'Recoger la fiesta', fecha: dia(20), hora: '20:00', lugar: 'Pati / Patio', plazas: 4, abierta: 'SI' });
@@ -137,6 +138,7 @@
         comprobar: (o) => { const x = o.split('|'); return { estado: 'COMPLETED', moneda: 'EUR', importe: Number(x[2]), pagoId: x[1] }; },
       },
       panelCampana: () => ({ actualizado: new Date().toISOString().slice(0, 10), html: '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}</style></head><body><h2>Panel de muestra</h2><p>Panel público agregado · Sin datos personales</p><svg viewBox="0 0 42 42" width="140"><circle cx="21" cy="21" r="16" fill="none" stroke="#17647F" stroke-width="7"/></svg><p>Hito de control (muestra)</p></body></html>' }),
+      guardarAdjunto: () => 'demo-' + Date.now(), borrarAdjunto: () => {},
       visto: (k) => { vistos[k] = Date.now(); }, vistos: () => Object.values(vistos),
       carpetas: {
         documentos: () => [{ id: 'demo-fichero', nombre: '2027-01-15 Acta de la Junta (muestra).pdf', categoria: 'ACTA', enlace: 'https://drive.google.com/' }],

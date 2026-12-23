@@ -7,16 +7,16 @@
   const TABLAS = {
     config: ['id', 'clave', 'valor', 'nota'],
     junta: ['id', 'email', 'nombre', 'cargo'],
-    avisos: ['id', 'fecha', 'titulo_va', 'titulo_es', 'texto_va', 'texto_es', 'audiencia', 'fijado'],
-    eventos: ['id', 'fecha', 'hora', 'lugar', 'titulo_va', 'titulo_es', 'texto_va', 'texto_es', 'inscripcion', 'plazas', 'precio', 'precio_no_socio'],
+    avisos: ['id', 'fecha', 'titulo_va', 'titulo_es', 'texto_va', 'texto_es', 'audiencia', 'fijado', 'adjunto'],
+    eventos: ['id', 'fecha', 'hora', 'lugar', 'titulo_va', 'titulo_es', 'texto_va', 'texto_es', 'inscripcion', 'plazas', 'precio', 'precio_no_socio', 'adjunto'],
     comedor: ['id', 'fecha', 'menu_va', 'menu_es'],
     actividades: ['id', 'nombre_va', 'nombre_es', 'horario', 'precio', 'plazas', 'abierta', 'precio_no_socio'],
     comercios: ['id', 'nombre', 'descuento_va', 'descuento_es', 'direccion'],
     // carpeta = categoría de la carpeta de Drive donde estaba el fichero la última vez.
     documentos: ['id', 'titulo_va', 'titulo_es', 'enlace', 'categoria', 'audiencia', 'vigente', 'publicado', 'fichero', 'carpeta'],
     contactos: ['id', 'orden', 'categoria', 'nombre_va', 'nombre_es', 'cargo_va', 'cargo_es', 'correo', 'telefono', 'web'],
-    productos: ['id', 'nombre_va', 'nombre_es', 'precio', 'tallas', 'disponible'],
-    sorteos: ['id', 'nombre_va', 'nombre_es', 'numero', 'fecha', 'precio_papeleta', 'donativo', 'disponibles', 'abierto'],
+    productos: ['id', 'nombre_va', 'nombre_es', 'precio', 'tallas', 'disponible', 'descripcion_va', 'descripcion_es', 'venta', 'adjunto'],
+    sorteos: ['id', 'nombre_va', 'nombre_es', 'numero', 'fecha', 'precio_papeleta', 'donativo', 'disponibles', 'abierto', 'virtual_desde', 'virtual_hasta', 'premio_papeleta'],
     encuestas: ['id', 'pregunta_va', 'pregunta_es', 'opciones', 'abierta'],
     turnos: ['id', 'titulo_va', 'titulo_es', 'fecha', 'hora', 'lugar', 'plazas', 'abierta'],
     movimientos: ['id', 'fecha', 'tipo', 'concepto', 'importe', 'partida', 'publicado'],
@@ -32,7 +32,9 @@
     inscripciones: ['id', 'fecha', 'familiaId', 'actividadId', 'alumnoId', 'estado'],
     apuntados: ['id', 'turnoId', 'familiaId', 'estado'],
     asistentes: ['id', 'eventoId', 'familiaId', 'personas', 'estado'],
-    papeletas: ['id', 'fecha', 'familiaId', 'sorteoId', 'numero', 'codigo', 'estado', 'pagoId'],
+    papeletas: ['id', 'fecha', 'familiaId', 'sorteoId', 'numero', 'codigo', 'estado', 'pagoId', 'participacion', 'entrega'],
+    // Papeletas físicas que vende en mano alguien de la Junta: del número «desde» al «hasta».
+    ventas_loteria: ['id', 'fecha', 'sorteoId', 'vendedor', 'cantidad', 'desde', 'hasta', 'importe', 'metodo', 'comprador', 'contacto', 'ticket', 'estado'],
     consultas: ['id', 'fecha', 'email', 'asunto', 'texto', 'estado', 'respuesta'],
     asambleas: ['id', 'tipo', 'titulo_va', 'titulo_es', 'fecha', 'hora', 'segunda_hora', 'lugar', 'orden_del_dia_va', 'orden_del_dia_es', 'documentos', 'estado', 'convocada', 'presentes', 'representados'],
     puntos: ['id', 'asambleaId', 'orden', 'titulo_va', 'titulo_es', 'mayoria', 'secreto', 'estado', 'opciones'],
@@ -58,14 +60,14 @@
 
   const CONTENIDO = ['avisos', 'eventos', 'comedor', 'actividades', 'comercios', 'documentos', 'contactos', 'productos', 'sorteos', 'encuestas', 'turnos', 'movimientos', 'escritos', 'reclamaciones'];
   const BORRABLES = CONTENIDO.filter((t) => t !== 'escritos');
-  const LISTABLES = CONTENIDO.concat(['familias', 'tutores', 'alumnos', 'pagos', 'pedidos', 'inscripciones', 'apuntados', 'asistentes', 'papeletas', 'consultas', 'asambleas', 'puntos', 'delegaciones', 'asistencias', 'cola_correos', 'auditoria', 'errores']);
-  const NUMERICAS = ['precio', 'precio_no_socio', 'plazas', 'precio_papeleta', 'donativo', 'disponibles', 'importe', 'cantidad', 'nivel', 'orden', 'peso', 'personas', 'version', 'cuota', 'presentes', 'representados'];
+  const LISTABLES = CONTENIDO.concat(['familias', 'tutores', 'alumnos', 'pagos', 'pedidos', 'inscripciones', 'apuntados', 'asistentes', 'papeletas', 'ventas_loteria', 'consultas', 'asambleas', 'puntos', 'delegaciones', 'asistencias', 'cola_correos', 'auditoria', 'errores']);
+  const NUMERICAS = ['precio', 'precio_no_socio', 'plazas', 'precio_papeleta', 'donativo', 'disponibles', 'importe', 'cantidad', 'nivel', 'orden', 'peso', 'personas', 'version', 'cuota', 'presentes', 'representados', 'virtual_desde', 'virtual_hasta', 'premio_papeleta', 'participacion', 'desde', 'hasta'];
   const SINO = ['fijado', 'abierta', 'abierto', 'disponible', 'secreto', 'comunicaciones', 'inscripcion', 'vigente', 'publicado'];
   // Valores cerrados de las tablas que rellena la app (los de contenido están en ESQUEMAS).
   const ESTADOS = {
     familias: ['PENDIENTE_PAGO', 'SOCIA', 'NO_SOCIA', 'BAJA'], tutores: ['ACTIVO', 'INVITADO', 'SOLICITADO'], pagos: ['PENDIENTE', 'CONFIRMADO', 'RECHAZADO', 'ANULADO'],
-    pedidos: ['PENDIENTE', 'PAGADO', 'ENTREGADO', 'ANULADO'], inscripciones: ['ACTIVA', 'ESPERA', 'BAJA'], apuntados: ['APUNTADO', 'ESPERA', 'BAJA'],
-    asistentes: ['APUNTADO', 'ESPERA', 'BAJA'], papeletas: ['RESERVADA', 'PAGADA', 'ANULADA'], consultas: ['ABIERTA', 'RESPONDIDA'],
+    pedidos: ['SOLICITADO', 'PENDIENTE', 'PAGADO', 'ENTREGADO', 'ANULADO'], inscripciones: ['ACTIVA', 'ESPERA', 'BAJA'], apuntados: ['APUNTADO', 'ESPERA', 'BAJA'],
+    asistentes: ['APUNTADO', 'ESPERA', 'BAJA'], papeletas: ['RESERVADA', 'PAGADA', 'ANULADA'], ventas_loteria: ['VALIDA', 'ANULADA'], consultas: ['ABIERTA', 'RESPONDIDA'],
     asambleas: ['BORRADOR', 'CONVOCADA', 'CELEBRADA'], puntos: ['PENDIENTE', 'ABIERTA', 'CERRADA'], banco: ['PENDIENTE', 'CONFIRMADO', 'DESCARTADO'],
   };
 
@@ -81,10 +83,10 @@
     'junta.banco.cruzar': TESORERIA, 'junta.banco.confirmar': TESORERIA, 'junta.banco.descartar': TESORERIA, 'junta.config.guardar': TESORERIA,
     'junta.asamblea.guardar': SECRETARIA, 'junta.asamblea.convocar': SECRETARIA, 'junta.asamblea.acta': SECRETARIA, 'junta.asamblea.sala': SECRETARIA, 'junta.familia.baja': SECRETARIA,
     'junta.punto.guardar': SECRETARIA, 'junta.punto.estado': SECRETARIA, 'junta.socios.importar': SECRETARIA, 'junta.union.listar': SECRETARIA, 'junta.union.responder': SECRETARIA, 'junta.escritos.importar': SECRETARIA,
-    'junta.recordatorio.cuota': TESORERIA, 'junta.sincronizar': GESTION, 'junta.difundir': GESTION, 'junta.consulta.responder': GESTION,
+    'junta.recordatorio.cuota': TESORERIA, 'junta.loteria.avisar': GESTION, 'junta.sincronizar': GESTION, 'junta.difundir': GESTION, 'junta.consulta.responder': GESTION,
     'junta.cargo.listar': PRESIDENCIA, 'junta.cargo.guardar': PRESIDENCIA, 'junta.cargo.quitar': PRESIDENCIA,
   };
-  const CARGO_ESCRIBIR = { movimientos: TESORERIA, documentos: SECRETARIA, escritos: SECRETARIA, reclamaciones: SECRETARIA };
+  const CARGO_ESCRIBIR = { sorteos: GESTION, movimientos: TESORERIA, documentos: SECRETARIA, escritos: SECRETARIA, reclamaciones: SECRETARIA };
   const CARGO_LEER = { familias: GESTION, alumnos: GESTION, tutores: GESTION, pagos: TESORERIA, movimientos: TESORERIA, auditoria: SECRETARIA, consultas: GESTION, cola_correos: GESTION, delegaciones: SECRETARIA, asistencias: SECRETARIA };
 
   const MIN = 60 * 1000;
@@ -97,7 +99,7 @@
     enviosDiaDesconocidos: 40, reservaConocidos: 25, reservaJunta: 10, accesosDiaDesconocidos: 200,
     sesionFamilia: 365 * DIA, sesionJunta: 8 * 60 * MIN,
     correosPorTanda: 40, correosPorDia: 70, reservaCorreo: 40, correosDeGmail: 100, enviandoCaduca: 60 * MIN,
-    personasPorFamilia: 2, alumnos: 6, papeletasPorPedido: 50, papeletasSinPagar: 50, pedidosPendientes: 20, consultasDia: 5, donativosPendientes: 5,
+    personasPorFamilia: 2, alumnos: 6, papeletasPorPedido: 50, papeletasSinPagar: 50, pedidosPendientes: 20, solicitudes: 40, consultasDia: 5, donativosPendientes: 5,
     filasImportadas: 2000,
   };
   const MAX_DELEGACIONES = 2;
@@ -174,6 +176,7 @@
     MOVIMIENTO_INVALIDO: ['Moviment no vàlid. Torna a creuar el fitxer', 'Movimiento no válido. Vuelve a cruzar el fichero'],
     CERRADO: ['Està tancat', 'Está cerrado'],
     SIN_STOCK: ['No queden prou paperetes', 'No quedan suficientes papeletas'],
+    NUMEROS_OCUPADOS: ['Algun d’eixos números ja està venut o és del bloc virtual', 'Alguno de esos números ya está vendido o es del bloque virtual'],
     NO_DISPONIBLE: ['Producte no disponible', 'Producto no disponible'],
     YA_INSCRITO: ['Ja està inscrit', 'Ya está inscrito'],
     LIMITE: ['Has arribat al límit permés', 'Has llegado al límite permitido'],
@@ -342,15 +345,15 @@
   // Campos editables por la Junta: [tipo, obligatorio, valor por defecto].
   const VISIBILIDAD = 'OCULTO|SOCIOS|PUBLICO|JUNTA';
   const ESQUEMAS = {
-    avisos: { fecha: ['fecha', false, 'HOY'], titulo_va: ['linea'], titulo_es: ['linea'], texto_va: ['largo'], texto_es: ['largo'], audiencia: ['PUBLICO|SOCIOS', false, 'PUBLICO'], fijado: ['sino', false, 'NO'] },
-    eventos: { fecha: ['fecha', true], hora: ['hora'], lugar: ['linea'], titulo_va: ['linea'], titulo_es: ['linea'], texto_va: ['largo'], texto_es: ['largo'], inscripcion: ['sino', false, 'NO'], plazas: ['entero'], precio: ['euros', false, 0], precio_no_socio: ['euros'] },
+    avisos: { fecha: ['fecha', false, 'HOY'], titulo_va: ['linea'], titulo_es: ['linea'], texto_va: ['largo'], texto_es: ['largo'], audiencia: ['PUBLICO|SOCIOS', false, 'PUBLICO'], fijado: ['sino', false, 'NO'], adjunto: ['adjunto'] },
+    eventos: { fecha: ['fecha', true], hora: ['hora'], lugar: ['linea'], titulo_va: ['linea'], titulo_es: ['linea'], texto_va: ['largo'], texto_es: ['largo'], inscripcion: ['sino', false, 'NO'], plazas: ['entero'], precio: ['euros', false, 0], precio_no_socio: ['euros'], adjunto: ['adjunto'] },
     comedor: { fecha: ['fecha', true], menu_va: ['largo'], menu_es: ['largo'] },
     actividades: { nombre_va: ['linea'], nombre_es: ['linea'], horario: ['linea'], precio: ['euros', false, 0], plazas: ['entero'], abierta: ['sino', false, 'SI'], precio_no_socio: ['euros'] },
     comercios: { nombre: ['linea', true], descuento_va: ['linea'], descuento_es: ['linea'], direccion: ['linea'] },
     documentos: { titulo_va: ['linea'], titulo_es: ['linea'], enlace: ['enlace'], categoria: [Object.keys(CATEGORIAS).join('|'), false, 'OTRO'], audiencia: ['PUBLICO|SOCIOS|JUNTA'], vigente: ['sino', false, 'SI'], publicado: ['sino', false, 'SI'] },
     contactos: { orden: ['entero'], categoria: ['AFA|CENTRO|AYUNTAMIENTO|URGENCIAS|OTRO', false, 'OTRO'], nombre_va: ['linea'], nombre_es: ['linea'], cargo_va: ['linea'], cargo_es: ['linea'], correo: ['correo'], telefono: ['telefono'], web: ['enlace'] },
-    productos: { nombre_va: ['linea'], nombre_es: ['linea'], precio: ['euros', true], tallas: ['linea'], disponible: ['sino', false, 'SI'] },
-    sorteos: { nombre_va: ['linea'], nombre_es: ['linea'], numero: ['linea', true], fecha: ['fecha', true], precio_papeleta: ['euros', true], donativo: ['euros', false, 0], disponibles: ['entero', true], abierto: ['sino', false, 'SI'] },
+    productos: { nombre_va: ['linea'], nombre_es: ['linea'], precio: ['euros'], tallas: ['linea'], disponible: ['sino', false, 'SI'], descripcion_va: ['largo'], descripcion_es: ['largo'], venta: ['SOLICITUD|PAGO', false, 'PAGO'], adjunto: ['adjunto'] },
+    sorteos: { nombre_va: ['linea'], nombre_es: ['linea'], numero: ['linea', true], fecha: ['fecha', true], precio_papeleta: ['euros', true], donativo: ['euros', false, 0], disponibles: ['entero'], virtual_desde: ['entero'], virtual_hasta: ['entero'], premio_papeleta: ['euros'], abierto: ['sino', false, 'SI'] },
     encuestas: { pregunta_va: ['linea'], pregunta_es: ['linea'], opciones: ['opciones', true], abierta: ['sino', false, 'SI'] },
     turnos: { titulo_va: ['linea'], titulo_es: ['linea'], fecha: ['fecha'], hora: ['hora'], lugar: ['linea'], plazas: ['entero'], abierta: ['sino', false, 'SI'] },
     movimientos: { fecha: ['fecha', false, 'HOY'], tipo: ['INGRESO|GASTO', true], concepto: ['linea', true], importe: ['euros', true], partida: ['linea'], publicado: ['sino', false, 'NO'] },
@@ -361,6 +364,8 @@
   };
   // Al menos un idioma es obligatorio; el otro se rellena con el mismo texto.
   const BILINGUE = ['titulo', 'nombre', 'pregunta', 'menu', 'descuento'];
+  // Textos que pueden quedar vacíos: si solo se escriben en un idioma, el otro los copia.
+  const BILINGUE_OPCIONAL = ['texto', 'descripcion', 'cargo', 'orden_del_dia', 'situacion', 'siguiente_paso', 'resumen'];
 
   function validarCampo(tipo, valor, campo) {
     switch (tipo) {
@@ -368,6 +373,7 @@
       case 'hora': { const m = /^([01]?\d|2[0-3])[:.]([0-5]\d)(?::\d\d)?\s*h?$/i.exec(String(valor).trim()); if (!m) throw fallo('CAMPO_INVALIDO', campo); return ('0' + m[1]).slice(-2) + ':' + m[2]; }
       case 'linea': return linea(valor, campo, 300);
       case 'largo': return texto(valor, campo, 5000);
+      case 'adjunto': { const s = String(valor); if (!/^(img|pdf):[A-Za-z0-9_-]{5,100}$/.test(s)) throw fallo('CAMPO_INVALIDO', campo); return s; }
       case 'documentos': { const s = texto(valor, campo, 1000); if (/(javascript|data|vbscript|http):/i.test(s)) throw fallo('ENLACE_INVALIDO'); return s; }
       case 'euros': return euros(valor, campo, 0, 1000000);
       case 'entero': return entero(valor, campo, 0, 100000);
@@ -404,10 +410,12 @@
       if (out[k] === '' && def[1]) throw fallo('CAMPO_INVALIDO', k);
     });
     const final = Object.assign({}, previa || {}, out);
-    BILINGUE.forEach((b) => {
+    BILINGUE.concat(BILINGUE_OPCIONAL).forEach((b) => {
       const va = b + '_va'; const es = b + '_es';
       if (!tiene(esquema, va)) return;
-      if (!final[va] && !final[es]) { if (b === 'descuento') return; throw fallo('CAMPO_INVALIDO', va); }
+      // Si el valenciano era la copia del castellano y solo cambia este, la copia lo sigue.
+      if (previa && previa[va] === previa[es] && final[va] === previa[va] && final[es] !== previa[es]) { final[va] = final[es]; out[va] = final[es]; }
+      if (!final[va] && !final[es]) { if (b === 'descuento' || BILINGUE_OPCIONAL.indexOf(b) >= 0) return; throw fallo('CAMPO_INVALIDO', es); }
       if (!final[va]) out[va] = final[es];
       if (!final[es]) out[es] = final[va];
     });
@@ -803,16 +811,20 @@
       const cola = {}; leer('cola_correos').forEach((e) => { cola[e.id] = e; });
       lote.slice(n).forEach((e) => { if (cola[e.id] && cola[e.id].enviando) actualizar('cola_correos', cola[e.id], { enviando: '' }); });
     }
-    function repartir(correos, clave, asunto, cuerpo) {
-      const pend = sinEnviar(correos, clave); const cupo = cupoPara(clave); const ahora = env.ahora().toISOString();
-      const filas = pend.map((c, i) => ({ id: nuevoId(), fecha: ahora, clave: clave, email: c, asunto: asunto, texto: cuerpo, enviando: i < cupo ? ahora : '' }));
+    function repartir(correos, clave, asunto, cuerpo) { return repartirCada([{ correos: correos, clave: clave, texto: cuerpo }], asunto); }
+    // Varios textos distintos en una sola pasada, para no escribir en la hoja una vez por familia.
+    function repartirCada(envios, asunto) {
+      if (!envios.length) return { enviados: 0, pendientes: 0 };
+      const cupo = cupoPara(envios[0].clave); const ahora = env.ahora().toISOString(); const claves = envios.map((e) => e.clave);
+      const filas = [].concat(...envios.map((e) => sinEnviar(e.correos, e.clave).map((c) => ({ id: nuevoId(), fecha: ahora, clave: e.clave, email: c, asunto: asunto, texto: e.texto }))));
+      filas.forEach((f, i) => { f.enviando = i < cupo ? ahora : ''; });
       insertarVarios('cola_correos', filas);
       const lote = filas.slice(0, cupo);
       if (lote.length) {
         let n = 0;
         salida.push({ enviar: () => { n = despachar(lote); return true; }, cerrar: (r) => { anotarEnvios(lote, n); if (r.ok && r.data && tiene(r.data, 'enviados') && n < lote.length) { r.data.enviados -= lote.length - n; r.data.pendientes += lote.length - n; } } });
       }
-      return { enviados: lote.length, pendientes: leer('cola_correos').filter((e) => e.clave === clave && !enCurso(e)).length };
+      return { enviados: lote.length, pendientes: leer('cola_correos').filter((e) => claves.indexOf(e.clave) >= 0 && !enCurso(e)).length };
     }
     // Un correo suelto a la dirección del AFA. Si falla, se anota y la acción sigue.
     // Va al correo del AFA, a la cuenta dueña de la app y a Presidencia: así quien cambie el correo desde la app no se queda sin testigos.
@@ -1015,7 +1027,7 @@
       const pagos = {}; leer('pagos').forEach((p) => { if (p.estado === 'PENDIENTE') pagos[p.id] = p; });
       const enBanco = {}; bancoPendiente().forEach((b) => { if (b.referencia) enBanco[b.referencia] = true; });
       const grupos = {};
-      leer('papeletas').filter((x) => x.estado === 'RESERVADA' && (!sorteoId || x.sorteoId === sorteoId)).forEach((x) => {
+      leer('papeletas').filter((x) => x.estado === 'RESERVADA' && x.entrega !== 'ENTREGADA' && (!sorteoId || x.sorteoId === sorteoId)).forEach((x) => {
         const p = pagos[x.pagoId];
         if (p ? vence(p.fecha) && !enBanco[p.referencia] : vence(x.fecha)) (grupos[p ? p.id : ''] = grupos[p ? p.id : ''] || []).push(x);
       });
@@ -1172,6 +1184,21 @@
     }
 
     // ---------- Contenido ----------
+    // Con bloque virtual, a la venta hay exactamente esos números.
+    const conBloque = (x) => !vacio(x.virtual_desde) && !vacio(x.virtual_hasta);
+    const cupo = (x) => (conBloque(x) ? Number(x.virtual_hasta) - Number(x.virtual_desde) + 1 : Number(x.disponibles) || 0);
+    // Los primeros n números seguidos libres; si no hay un tramo así, los libres más bajos.
+    function numerosLibres(x, filas, n) {
+      if (!conBloque(x)) return [];
+      const usados = {}; filas.forEach((p) => { if (p.sorteoId === x.id && (p.estado === 'RESERVADA' || p.estado === 'PAGADA') && !vacio(p.participacion)) usados[Number(p.participacion)] = true; });
+      const libres = []; let tramo = [];
+      for (let i = Number(x.virtual_desde); i <= Number(x.virtual_hasta); i++) {
+        if (usados[i]) { tramo = []; continue; }
+        libres.push(i); tramo.push(i);
+        if (tramo.length === n) return tramo;
+      }
+      return libres.slice(0, n);
+    }
     const ocupan = (filas, id) => filas.filter((x) => x.sorteoId === id && (x.estado === 'RESERVADA' || x.estado === 'PAGADA')).length;
     const conPlazas = (tabla, lista) => leer(tabla).map((x) => Object.assign(x, plazas(lista, x)));
     const conSocios = (s) => Boolean(s && (s.rol === 'junta' || esSocia(s.familia)));
@@ -1609,7 +1636,7 @@
         contactos: ver('contactos', () => leer('contactos').sort((a, b) => (a.orden === '' ? 1e6 : a.orden) - (b.orden === '' ? 1e6 : b.orden))),
         productos: ver('productos', () => leer('productos')),
         turnos: ver('turnos', () => conPlazas('turnos', 'apuntados').sort(asc)),
-        sorteos: ver('sorteos', () => { const p = leer('papeletas'); return leer('sorteos').map((x) => Object.assign(x, { disponibles: Math.max(0, x.disponibles - ocupan(p, x.id)) })); }),
+        sorteos: ver('sorteos', () => { const p = leer('papeletas'); return leer('sorteos').map((x) => Object.assign(x, { disponibles: Math.max(0, cupo(x) - ocupan(p, x.id)) })); }),
         campana: seccion('campana', () => {
           const p = leer('pagos').filter((x) => x.tipo === 'CAMPANA' && x.estado === 'CONFIRMADO');
           return { recaudado: centimos(p.reduce((n, x) => n + x.importe, 0)), aportaciones: p.length, objetivo: num(c.objetivo_campana) || 0, texto_va: c.texto_campana_va, texto_es: c.texto_campana_es };
@@ -1893,7 +1920,7 @@
     // ---------- Tienda, lotería, consultas ----------
     A['tienda.pedir'] = ['fam', (d, s) => {
       const f = miFamilia(s); const p = porId('productos', d.productoId);
-      if (p.disponible !== 'SI') throw fallo('NO_DISPONIBLE');
+      if (p.disponible !== 'SI' || p.venta === 'SOLICITUD' || !(Number(p.precio) > 0)) throw fallo('NO_DISPONIBLE');
       const tallas = p.tallas.split(/[,;/]/).map((x) => x.trim()).filter(Boolean);
       const talla = linea(d.talla, 'talla', 40, true);
       if (tallas.length ? tallas.indexOf(talla) < 0 : talla) throw fallo('CAMPO_INVALIDO', 'talla');
@@ -1901,16 +1928,49 @@
       if (leer('pedidos').filter((x) => x.familiaId === f.id && x.estado === 'PENDIENTE').length >= L.pedidosPendientes) throw fallo('LIMITE');
       return insertar('pedidos', { fecha: hoy(), familiaId: f.id, productoId: p.id, talla: talla, cantidad: n, importe: centimos(p.precio * n), estado: 'PENDIENTE' });
     }];
+    // Cesta sin pago: la familia dice qué le interesa y la Junta decide después si se encarga. Repetir corrige la cantidad.
+    A['tienda.solicitar'] = ['fam', (d, s) => {
+      const f = miFamilia(s);
+      if (!Array.isArray(d.items) || !d.items.length || d.items.length > 20) throw fallo('CAMPO_INVALIDO', 'items');
+      const lineas = d.items.map((x) => {
+        const p = porId('productos', (x || {}).productoId);
+        if (p.disponible !== 'SI' || p.venta !== 'SOLICITUD') throw fallo('NO_DISPONIBLE');
+        const tallas = p.tallas.split(/[,;/]/).map((y) => y.trim()).filter(Boolean);
+        const talla = linea(x.talla, 'talla', 40, true);
+        if (tallas.length ? tallas.indexOf(talla) < 0 : talla) throw fallo('CAMPO_INVALIDO', 'talla');
+        const n = entero(x.cantidad, 'cantidad', 1, 20);
+        return { p: p, talla: talla, n: n };
+      });
+      const mias = () => leer('pedidos').filter((x) => x.familiaId === f.id && x.estado === 'SOLICITADO');
+      const nuevas = lineas.filter((l) => !mias().some((x) => x.productoId === l.p.id && x.talla === l.talla)).length;
+      if (mias().length + nuevas > L.solicitudes) throw fallo('LIMITE');
+      lineas.forEach((l) => {
+        const previa = mias().filter((x) => x.productoId === l.p.id && x.talla === l.talla)[0];
+        const datos = { fecha: hoy(), cantidad: l.n, importe: centimos((Number(l.p.precio) || 0) * l.n) };
+        if (previa) actualizar('pedidos', previa, datos);
+        else insertar('pedidos', Object.assign({ familiaId: f.id, productoId: l.p.id, talla: l.talla, estado: 'SOLICITADO' }, datos));
+      });
+      return { solicitadas: lineas.length };
+    }];
+    A['tienda.retirar'] = ['fam', (d, s) => {
+      const f = miFamilia(s); const x = porId('pedidos', d.id);
+      if (x.familiaId !== f.id || x.estado !== 'SOLICITADO') throw fallo('NO_ENCONTRADO');
+      // Era solo una intención: se quita, para que pedir y retirar no llene la hoja.
+      borrar('pedidos', x.id);
+      return { retirada: true };
+    }];
     A['loteria.reservar'] = ['fam', (d, s) => {
       const f = miFamilia(s); const x = porId('sorteos', d.sorteoId);
       if (x.abierto !== 'SI' || x.fecha <= hoy()) throw fallo('CERRADO');
       const n = entero(d.cantidad, 'cantidad', 1, L.papeletasPorPedido);
       let todas = leer('papeletas');
-      if (ocupan(todas, x.id) + n > x.disponibles && caducarReservas(x.id).caducadas) todas = leer('papeletas');
+      if (ocupan(todas, x.id) + n > cupo(x) && caducarReservas(x.id).caducadas) todas = leer('papeletas');
       if (todas.filter((p) => p.familiaId === f.id && p.estado === 'RESERVADA').length + n > L.papeletasSinPagar) throw fallo('LIMITE');
-      if (ocupan(todas, x.id) + n > x.disponibles) throw fallo('SIN_STOCK');
+      if (ocupan(todas, x.id) + n > cupo(x)) throw fallo('SIN_STOCK');
+      const numeros = numerosLibres(x, todas, n);
+      const entrega = d.entrega === 'RECOGER' ? 'RECOGER' : 'CUSTODIA';
       const nuevas = [];
-      for (let i = 0; i < n; i++) nuevas.push({ id: nuevoId(), fecha: hoy(), familiaId: f.id, sorteoId: x.id, numero: x.numero, codigo: 'LOT-' + env.aleatorio().slice(0, 12).toUpperCase(), estado: 'RESERVADA', pagoId: '' });
+      for (let i = 0; i < n; i++) nuevas.push({ id: nuevoId(), fecha: hoy(), familiaId: f.id, sorteoId: x.id, numero: x.numero, codigo: 'LOT-' + env.aleatorio().slice(0, 12).toUpperCase(), estado: 'RESERVADA', pagoId: '', participacion: i < numeros.length ? numeros[i] : '', entrega: entrega });
       insertarVarios('papeletas', nuevas);
       // El importe es el que se cobrará: incluye las que ya tenía reservadas sin pagar de este sorteo.
       const c = calcularPago('LOTERIA', f, x.id);
@@ -2078,7 +2138,7 @@
       sinCobro(suyo('pagos', 'PENDIENTE'));
       Object.keys(LISTAS).forEach((t) => leer(t).filter((x) => x.familiaId === f.id && x.estado !== 'BAJA').forEach((x) => darDeBaja(t, x, true)));
       suyo('papeletas', 'RESERVADA').forEach((x) => actualizar('papeletas', x, { estado: 'ANULADA', pagoId: '' }));
-      suyo('pedidos', 'PENDIENTE').forEach((x) => actualizar('pedidos', x, { estado: 'ANULADO' }));
+      suyo('pedidos', 'PENDIENTE').concat(suyo('pedidos', 'SOLICITADO')).forEach((x) => actualizar('pedidos', x, { estado: 'ANULADO' }));
       sinCobro(suyo('pagos', 'PENDIENTE')).forEach((x) => actualizar('pagos', x, { estado: 'RECHAZADO' }));
     }
     A['datos.suprimir'] = ['fam', (d, s) => {
@@ -2172,14 +2232,58 @@
       }
       return filas;
     }];
+    // Carteles, fotos y PDF que suben la Junta. Se comprueba el contenido, no solo el nombre.
+    const ADJUNTOS = { 'image/jpeg': ['img', '/9j/'], 'image/png': ['img', 'iVBOR'], 'image/webp': ['img', 'UklGR'], 'application/pdf': ['pdf', 'JVBER'] };
+    A['junta.adjunto.subir'] = ['junta', (d, s) => {
+      const tipo = String(d.tipo); const datos = String(d.datos || '');
+      if (!tiene(ADJUNTOS, tipo) || datos.indexOf(ADJUNTOS[tipo][1]) !== 0 || datos.length > 4200000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(datos)) throw fallo('CAMPO_INVALIDO', 'adjunto');
+      if (!env.guardarAdjunto) throw fallo('NO_DISPONIBLE');
+      const id = env.guardarAdjunto(linea(d.nombre || 'adjunto', 'nombre', 120), tipo, datos, d.privado === true);
+      auditar(s.email, 'adjunto.subir', id);
+      return { adjunto: ADJUNTOS[tipo][0] + ':' + id };
+    }];
+    // Un adjunto que ya no usa nada se retira del Drive, para que su enlace deje de funcionar.
+    const soltarAdjunto = (valor) => {
+      if (!valor || !env.borrarAdjunto) return;
+      const id = String(valor).split(':')[1];
+      if (['avisos', 'eventos', 'productos'].some((t) => leer(t).some((x) => String(x.adjunto).split(':')[1] === id))) return;
+      env.borrarAdjunto(id);
+    };
+    // 2-3. Cambiar el bloque virtual nunca puede dejar un número en dos manos.
+    const activas = (x) => leer('papeletas').filter((p) => p.sorteoId === x.id && (p.estado === 'RESERVADA' || p.estado === 'PAGADA'));
+    function exigirBloque(x, previa) {
+      const d = x.virtual_desde; const h = x.virtual_hasta;
+      if (vacio(d) !== vacio(h)) throw fallo('CAMPO_INVALIDO', vacio(d) ? 'virtual_desde' : 'virtual_hasta');
+      if (vacio(d) && vacio(x.disponibles)) throw fallo('CAMPO_INVALIDO', 'disponibles');
+      if (!vacio(d) && (Number(h) < Number(d) || Number(h) - Number(d) >= 10000)) throw fallo('CAMPO_INVALIDO', 'virtual_hasta');
+      if (!previa) return;
+      const numeradas = activas(previa).filter((p) => !vacio(p.participacion));
+      if (vacio(d)) { if (numeradas.length) throw fallo('NUMEROS_OCUPADOS'); return; }
+      if (numeradas.some((p) => Number(p.participacion) < Number(d) || Number(p.participacion) > Number(h))) throw fallo('NUMEROS_OCUPADOS');
+      if (leer('ventas_loteria').some((v) => v.sorteoId === previa.id && v.estado === 'VALIDA' && Number(d) <= Number(v.hasta) && Number(h) >= Number(v.desde))) throw fallo('NUMEROS_OCUPADOS');
+      if (activas(previa).length > Number(h) - Number(d) + 1) throw fallo('SIN_STOCK');
+    }
+    // 9. Lo reservado antes de definir el bloque recibe su número.
+    function numerarPendientes(x) {
+      if (!conBloque(x)) return;
+      const sin = activas(x).filter((p) => vacio(p.participacion));
+      const libres = numerosLibres(x, leer('papeletas'), sin.length);
+      sin.forEach((p, i) => { if (i < libres.length) actualizar('papeletas', p, { participacion: libres[i] }); });
+    }
     A['junta.guardar'] = ['junta', (d, s) => {
       const t = String(d.tabla);
       if (CONTENIDO.indexOf(t) < 0) throw fallo('SIN_PERMISO');
       exigirCargo(s, tiene(CARGO_ESCRIBIR, t) ? CARGO_ESCRIBIR[t] : null);
       const previa = d.fila && d.fila.id ? porId(t, d.fila.id) : null;
       const v = validarFila(t, d.fila, previa, hoy());
+      const completa = Object.assign({}, previa || {}, v);
+      if (t === 'productos' && (completa.venta || 'PAGO') === 'PAGO' && !(Number(completa.precio) > 0)) throw fallo('CAMPO_INVALIDO', 'precio');
+      if (t === 'sorteos') exigirBloque(completa, previa);
       if (t === 'reclamaciones') v.actualizado = hoy();
+      const anterior = previa ? previa.adjunto : '';
       const f = previa ? actualizar(t, previa, v) : insertar(t, v);
+      if (t === 'sorteos') numerarPendientes(f);
+      if (anterior && anterior !== f.adjunto) soltarAdjunto(anterior);
       if (t === 'documentos') compartir(f);
       Object.keys(LISTAS).forEach((l) => { if (previa && LISTAS[l][0] === t) promover(l, f.id); });
       auditar(s.email, 'junta.guardar ' + t, f.id);
@@ -2187,7 +2291,8 @@
     }];
     A['junta.guardarVarios'] = ['junta', (d, s) => {
       const t = String(d.tabla);
-      if (CONTENIDO.indexOf(t) < 0) throw fallo('SIN_PERMISO');
+      // Sorteos y productos tienen reglas propias: solo se guardan de uno en uno.
+      if (CONTENIDO.indexOf(t) < 0 || t === 'sorteos' || t === 'productos') throw fallo('SIN_PERMISO');
       exigirCargo(s, tiene(CARGO_ESCRIBIR, t) ? CARGO_ESCRIBIR[t] : null);
       if (!Array.isArray(d.filas) || !d.filas.length || d.filas.length > 62) throw fallo('CAMPO_INVALIDO', 'filas');
       // Primera pasada atómica: si una fila falla no se guarda ninguna.
@@ -2231,8 +2336,11 @@
       exigirCargo(s, tiene(CARGO_ESCRIBIR, t) ? CARGO_ESCRIBIR[t] : null);
       const f = porId(t, d.id);
       if (t === 'documentos' && f.fichero) throw fallo('BORRAR_EN_DRIVE');
+      if (t === 'sorteos' && leer('ventas_loteria').some((v) => v.sorteoId === f.id && v.estado === 'VALIDA')) throw fallo('TIENE_DATOS');
       if (tiene(HIJOS, t) && leer(HIJOS[t][0]).some((x) => x[HIJOS[t][1]] === f.id && ['BAJA', 'ANULADO', 'ANULADA'].indexOf(x.estado) < 0)) throw fallo('TIENE_DATOS');
+      const anterior = f.adjunto;
       borrar(t, f.id);
+      soltarAdjunto(anterior);
       auditar(s.email, 'junta.borrar ' + t, f.id);
       return { borrado: true };
     }];
@@ -2434,6 +2542,12 @@
     }];
 
     // ---------- Gestión ----------
+    A['junta.pedido.anular'] = ['junta', (d, s) => {
+      const p = porId('pedidos', d.id);
+      if (p.estado !== 'SOLICITADO') throw fallo('ESTADO_INVALIDO');
+      auditar(s.email, 'pedido.anular', p.id);
+      return actualizar('pedidos', p, { estado: 'ANULADO' });
+    }];
     A['junta.pedido.entregar'] = ['junta', (d, s) => {
       const p = porId('pedidos', d.id);
       if (p.estado === 'PENDIENTE') throw fallo('SIN_COBRAR');
@@ -2445,6 +2559,83 @@
       const i = porId('inscripciones', d.id);
       auditar(s.email, 'inscripcion.baja', i.id);
       return darDeBaja('inscripciones', i);
+    }];
+    // ---------- Lotería: venta en mano, titulares y premios ----------
+    const tramos = (nums) => {
+      const o = nums.filter((x) => !vacio(x)).map(Number).sort((a, b) => a - b); const out = [];
+      o.forEach((x) => { const u = out[out.length - 1]; if (u && x === u[1] + 1) u[1] = x; else out.push([x, x]); });
+      return out.map((t) => (t[0] === t[1] ? String(t[0]) : t[0] + '-' + t[1])).join(', ');
+    };
+    A['junta.loteria.venta'] = ['junta', (d, s) => {
+      const x = porId('sorteos', d.sorteoId);
+      if (x.fecha <= hoy()) throw fallo('CERRADO'); // con el sorteo hecho no se apuntan ventas
+      const n = entero(d.cantidad, 'cantidad', 1, 500); const desde = entero(d.desde, 'desde', 0, 100000); const hasta = desde + n - 1;
+      const pisa = (a, b) => desde <= Number(b) && hasta >= Number(a);
+      if (conBloque(x) && pisa(x.virtual_desde, x.virtual_hasta)) throw fallo('NUMEROS_OCUPADOS');
+      if (leer('ventas_loteria').some((v) => v.sorteoId === x.id && v.estado === 'VALIDA' && pisa(v.desde, v.hasta))) throw fallo('NUMEROS_OCUPADOS');
+      const metodo = uno(d.metodo, 'metodo', ['EFECTIVO', 'DATAFONO', 'PAYPAL', 'TRANSFERENCIA']);
+      const ticket = d.ticket ? validarCampo('adjunto', d.ticket, 'ticket') : '';
+      const v = insertar('ventas_loteria', { fecha: hoy(), sorteoId: x.id, vendedor: s.email, cantidad: n, desde: desde, hasta: hasta, importe: centimos(n * x.precio_papeleta), metodo: metodo,
+        comprador: linea(d.comprador, 'comprador', 80, true), contacto: linea(d.contacto, 'contacto', 80, true), ticket: ticket, estado: 'VALIDA' });
+      auditar(s.email, 'loteria.venta', v.id);
+      return v;
+    }];
+    A['junta.loteria.venta.anular'] = ['junta', (d, s) => {
+      const v = porId('ventas_loteria', d.id);
+      if (v.estado !== 'VALIDA') throw fallo('ESTADO_INVALIDO');
+      auditar(s.email, 'loteria.venta.anular', v.id);
+      return actualizar('ventas_loteria', v, { estado: 'ANULADA' });
+    }];
+    // Quién lleva qué números y cuánto le toca. Solo cuentan las papeletas cobradas.
+    function titularesDe(x) {
+      const premio = Number(x.premio_papeleta) || 0; const fams = {}; leer('familias').forEach((f) => { fams[f.id] = f; });
+      const suyas = leer('papeletas').filter((p) => p.sorteoId === x.id); const porFamilia = {};
+      suyas.filter((p) => p.estado === 'PAGADA').forEach((p) => { (porFamilia[p.familiaId] = porFamilia[p.familiaId] || []).push(p); });
+      const virtuales = Object.keys(porFamilia).map((id) => {
+        const l = porFamilia[id]; const f = fams[id] || {};
+        return { familiaId: id, nombre: f.nombre || '', contacto: [f.email, f.telefono].filter(Boolean).join(' · '), numeros: tramos(l.map((p) => p.participacion)), cantidad: l.length, premio: centimos(l.length * premio), canal: 'APP',
+          recoger: l.filter((p) => p.entrega === 'RECOGER').length };
+      });
+      const mano = leer('ventas_loteria').filter((v) => v.sorteoId === x.id && v.estado === 'VALIDA').map((v) => ({ familiaId: '', nombre: v.comprador, contacto: v.contacto,
+        numeros: v.desde === v.hasta ? String(v.desde) : v.desde + '-' + v.hasta, cantidad: Number(v.cantidad), premio: centimos(v.cantidad * premio), canal: 'MANO', recoger: 0 }));
+      const titulares = virtuales.concat(mano).sort((a, b) => parseInt(a.numeros, 10) - parseInt(b.numeros, 10));
+      const cantidad = titulares.reduce((n, t) => n + t.cantidad, 0);
+      // Lo cobrado de verdad, aunque después haya cambiado el precio.
+      const pagos = {}; suyas.forEach((p) => { if (p.estado === 'PAGADA' && p.pagoId) pagos[p.pagoId] = true; });
+      const cobrado = leer('pagos').filter((p) => pagos[p.id] && p.estado === 'CONFIRMADO').reduce((n, p) => n + p.importe, 0)
+        + leer('ventas_loteria').filter((v) => v.sorteoId === x.id && v.estado === 'VALIDA').reduce((n, v) => n + Number(v.importe), 0);
+      return { sorteo: x, titulares: titulares, total: { cantidad: cantidad, recaudado: centimos(cobrado), premio: centimos(cantidad * premio), sinPagar: suyas.filter((p) => p.estado === 'RESERVADA').length } };
+    }
+    A['junta.loteria.entregada'] = ['junta', (d, s) => {
+      const x = porId('sorteos', d.sorteoId); const f = porId('familias', d.familiaId);
+      const l = leer('papeletas').filter((p) => p.sorteoId === x.id && p.familiaId === f.id && p.estado === 'PAGADA' && p.entrega === 'RECOGER');
+      if (!l.length) throw fallo('NO_ENCONTRADO');
+      l.forEach((p) => actualizar('papeletas', p, { entrega: 'ENTREGADA' }));
+      auditar(s.email, 'loteria.entregada', f.id);
+      return { entregadas: l.length };
+    }];
+    A['junta.loteria.titulares'] = ['junta', (d, s) => {
+      const r = titularesDe(porId('sorteos', d.sorteoId));
+      // Correo y teléfono, como en la lista de familias: solo para quien puede verla.
+      if (!tieneCargo(s, GESTION)) r.titulares.forEach((t) => { t.contacto = ''; });
+      return r;
+    }];
+    A['junta.loteria.avisar'] = ['junta', (d, s) => {
+      const x = porId('sorteos', d.sorteoId);
+      if (!Number(x.premio_papeleta)) throw fallo('CAMPO_INVALIDO', 'premio_papeleta');
+      if (x.fecha > hoy()) throw fallo('CERRADO'); // antes del sorteo no hay premio que anunciar
+      const fams = {}; leer('familias').forEach((f) => { fams[f.id] = f; });
+      const avisos = titularesDe(x).titulares.filter((t) => t.familiaId && fams[t.familiaId]).map((t) => ({
+        correos: correosDe(fams[t.familiaId]), clave: 'premio:' + x.id + ':' + t.familiaId + ':' + t.premio,
+        texto: 'La vostra loteria «' + x.nombre_va + '» ha sigut premiada. Paperetes ' + (t.numeros || t.cantidad) + ': us toquen ' + importeTexto(t.premio) + '.\n\n'
+          + 'Vuestra lotería «' + x.nombre_es + '» ha sido premiada. Papeletas ' + (t.numeros || t.cantidad) + ': os tocan ' + importeTexto(t.premio) + '.' + pie('#/loteria'),
+      }));
+      // Un aviso con un importe ya corregido que siga en cola no debe salir.
+      borrarVarios('cola_correos', leer('cola_correos').filter((e) => String(e.clave).indexOf('premio:' + x.id + ':') === 0 && !enCurso(e)).map((e) => e.id));
+      const r = repartirCada(avisos, 'AFA: loteria premiada / lotería premiada');
+      const correos = r.enviados + r.pendientes;
+      auditar(s.email, 'loteria.avisar', x.id);
+      return { correos: correos };
     }];
     A['junta.papeleta.anular'] = ['junta', (d, s) => {
       const x = porId('papeletas', d.id);
@@ -2613,10 +2804,14 @@
         }
         cuerpoVa = cuerpoEs = texto(d.texto, 'texto', 5000);
       }
+      // Lo escrito solo en castellano está copiado en valenciano: se manda una vez, no repetido.
+      const origen = d.avisoId ? ['avisos', d.avisoId, ['titulo', 'texto']] : d.eventoId ? ['eventos', d.eventoId, ['titulo', 'texto']] : d.sorteoId ? ['sorteos', d.sorteoId, ['nombre']] : d.encuestaId ? ['encuestas', d.encuestaId, ['pregunta']] : null;
+      const repetido = origen ? origen[2].every((k) => { const x = porId(origen[0], origen[1]); return x[k + '_va'] === x[k + '_es']; }) : false;
+      if (repetido) cuerpoVa = cuerpoEs;
       const p = pie(ruta);
       const tVa = cuerpoVa + p;
       const tEs = cuerpoEs + p;
-      const t = (d.avisoId || d.eventoId || d.sorteoId || d.encuestaId ? cuerpoVa + '\n\n—\n\n' + cuerpoEs : cuerpoVa) + p;
+      const t = (origen && !repetido ? cuerpoVa + '\n\n—\n\n' + cuerpoEs : cuerpoVa) + p;
       let r = { enviados: 0, pendientes: 0 };
       if (d.enviarCorreo === true) {
         const asunto = linea(d.asunto, 'asunto', 150);
@@ -2717,7 +2912,7 @@
 
   // Acciones que no escriben: Codigo.gs las atiende sin esperar turno.
   const LECTURAS = ['info.publica', 'campana.panel', 'auth.yo', 'pago.datos', 'pago.previo', 'familia.mia', 'turno.listar', 'consulta.mias', 'encuesta.listar', 'escritos.listar', 'cuentas.resumen', 'asamblea.listar', 'datos.exportar',
-    'junta.resumen', 'junta.listar', 'junta.banco.cruzar', 'junta.turno.apuntados', 'junta.evento.asistentes', 'junta.carnet.verificar', 'junta.asamblea.acta', 'junta.pendientes', 'junta.union.listar', 'junta.cargo.listar'];
+    'junta.resumen', 'junta.loteria.titulares', 'junta.listar', 'junta.banco.cruzar', 'junta.turno.apuntados', 'junta.evento.asistentes', 'junta.carnet.verificar', 'junta.asamblea.acta', 'junta.pendientes', 'junta.union.listar', 'junta.cargo.listar'];
 
   globalThis.AFALogica = { crearApi: crearApi, TABLAS: TABLAS, CONTENIDO: CONTENIDO, ESQUEMAS: ESQUEMAS, ESTADOS: ESTADOS, SINO: SINO, NUMERICAS: NUMERICAS, CONFIG_INICIAL: CONFIG_INICIAL, MENSAJES: MENSAJES, LECTURAS: LECTURAS, LIMITES: LIMITES, CARGOS_JUNTA: CARGOS_JUNTA };
 })();

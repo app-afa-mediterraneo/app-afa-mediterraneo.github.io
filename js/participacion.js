@@ -375,8 +375,8 @@
   /* ---------- Junta: turnos ---------- */
   function formTurno(x, titulo) {
     editar(titulo, [
-      { etiqueta: 'Títol (valencià)', nombre: 'titulo_va', valor: x.titulo_va, requerido: true },
       { etiqueta: 'Título (castellano)', nombre: 'titulo_es', valor: x.titulo_es, requerido: true },
+      { etiqueta: t('Títol (valencià, opcional)', 'Título (valenciano, opcional)'), nombre: 'titulo_va', valor: x.titulo_va },
       { etiqueta: t('Data', 'Fecha'), nombre: 'fecha', tipo: 'date', valor: String(x.fecha || '').slice(0, 10), ayuda: t('Buida si es pot fer des de casa.', 'Vacía si se puede hacer desde casa.') },
       { etiqueta: 'Hora', nombre: 'hora', tipo: 'time', valor: x.hora },
       { etiqueta: t('Lloc', 'Lugar'), nombre: 'lugar', valor: x.lugar },
