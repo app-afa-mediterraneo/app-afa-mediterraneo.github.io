@@ -32,7 +32,7 @@
   const cuando = (x) => [x.fecha ? ui.fecha(x.fecha, 'larga') : t('Sense data fixa', 'Sin fecha fija'), x.hora, x.lugar].filter(Boolean).join(' · ')
 
   const cargo = () => String((AFA.sesion && AFA.sesion.cargo) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase()
-  const puede = (...cargos) => cargos.includes(cargo())
+  const puede = (...cargos) => Boolean(AFA.sesion && AFA.sesion.todo) || cargos.includes(cargo())
   // Solo oculta la pantalla: el permiso real lo comprueba el servidor.
   function sinPermiso(caja, cargos, texto) {
     if (puede(...cargos)) return false

@@ -31,12 +31,13 @@
 
   // ---------- Permisos por cargo (Ampliación 6) ----------
   const cargo = () => norm(AFA.sesion && AFA.sesion.cargo);
+  const todo = () => Boolean(AFA.sesion && AFA.sesion.todo);
   const PERMISO = {
     todos: () => true,
-    presidencia: () => /presid/.test(cargo()),
-    dinero: () => /presid|tesor/.test(cargo()),
-    secretaria: () => /presid|secret/.test(cargo()),
-    familias: () => /presid|secret|tesor/.test(cargo()),
+    presidencia: () => todo() || /presid/.test(cargo()),
+    dinero: () => todo() || /presid|tesor/.test(cargo()),
+    secretaria: () => todo() || /presid|secret/.test(cargo()),
+    familias: () => todo() || /presid|secret|tesor/.test(cargo()),
   };
   /** Registra una pantalla de la Junta que solo sale en el menú de quien puede usarla. */
   function pantalla(id, permiso, def) {

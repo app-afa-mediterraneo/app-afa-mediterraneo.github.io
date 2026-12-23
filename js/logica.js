@@ -117,6 +117,7 @@
 
   const CONFIG_INICIAL = {
     cuota: ['20', 'Cuota por familia y curso, en euros'],
+    junta_todos: ['NO', 'SI: cualquier cargo de la Junta puede hacer todo. NO: cada cargo, lo suyo'],
     curso: ['2026-27', 'Curso vigente'],
     titular: ['AMPA del Colegio Público Mediterráneo', 'Titular de la cuenta del AFA'],
     iban: ['', 'IBAN del AFA. Solo se escribe aquí. Solo lo ven las personas con sesión iniciada'],
@@ -761,7 +762,9 @@
       return s.familia;
     }
     function socia(s) { if (!esSocia(s.familia)) throw fallo('SOLO_SOCIAS'); return miFamilia(s); }
-    function exigirCargo(s, cargos) { if (cargos && cargos.indexOf(cargoClave(s.cargo)) < 0) throw fallo('CARGO_REQUERIDO'); }
+    const todos = () => mayus(config().junta_todos) === 'SI';
+    const tieneCargo = (s, cargos) => todos() || cargos.indexOf(cargoClave(s.cargo)) >= 0;
+    function exigirCargo(s, cargos) { if (cargos && !tieneCargo(s, cargos)) throw fallo('CARGO_REQUERIDO'); }
 
     // ---------- Correo: envío por tandas y cola ----------
     // Con env.diferir (Apps Script) los correos salen después de soltar el candado: mientras se envían 40, la app sigue atendiendo.
@@ -1071,7 +1074,7 @@
     function pagoAccesible(s, id) {
       const p = porId('pagos', id);
       const suyo = s.familia && s.familia.estado !== 'BAJA' && p.familiaId === s.familia.id;
-      if (!suyo && !(s.rol === 'junta' && TESORERIA.indexOf(cargoClave(s.cargo)) >= 0)) throw fallo('NO_ENCONTRADO');
+      if (!suyo && !(s.rol === 'junta' && tieneCargo(s, TESORERIA))) throw fallo('NO_ENCONTRADO');
       return p;
     }
 
@@ -1483,7 +1486,7 @@
     // acción → [quién, función(datos, sesión)]. Quién: pub, opc (sesión opcional), fam, junta.
     const A = {};
     const CARGOS = { PRESIDENCIA: 'Presidencia', TESORERIA: 'Tesorería', SECRETARIA: 'Secretaría' };
-    const sesionVista = (s) => ({ email: s.email, rol: s.rol, cargo: CARGOS[cargoClave(s.cargo)] && s.rol === 'junta' ? CARGOS[cargoClave(s.cargo)] : s.cargo, cargoNombre: s.cargo, familia: s.familia && s.familia.estado !== 'BAJA' ? familiaVista(s.familia) : null, invitaciones: invitacionesDe(s) });
+    const sesionVista = (s) => ({ email: s.email, rol: s.rol, cargo: CARGOS[cargoClave(s.cargo)] && s.rol === 'junta' ? CARGOS[cargoClave(s.cargo)] : s.cargo, cargoNombre: s.cargo, todo: s.rol === 'junta' && todos(), familia: s.familia && s.familia.estado !== 'BAJA' ? familiaVista(s.familia) : null, invitaciones: invitacionesDe(s) });
     // Invitaciones que esperan respuesta. Hasta aceptar no se ve nada de la familia, solo quién invita.
     function invitacionesDe(s) {
       if (s.familia && s.familia.estado !== 'BAJA') return [];
@@ -2061,8 +2064,8 @@
         inscripciones: n('inscripciones', (i) => i.estado === 'ACTIVA'), ingresosBanco: bancoPendiente().length, correosEnCola: leer('cola_correos').length,
       };
       // Las cifras de dinero, solo para quien lleva los pagos.
-      if (TESORERIA.indexOf(cargoClave(s.cargo)) < 0) ['pagosPendientes', 'recaudado', 'ingresosBanco'].forEach((k) => { delete r[k]; });
-      if (GESTION.indexOf(cargoClave(s.cargo)) < 0) ['consultasAbiertas', 'correosEnCola'].forEach((k) => { delete r[k]; });
+      if (!tieneCargo(s, TESORERIA)) ['pagosPendientes', 'recaudado', 'ingresosBanco'].forEach((k) => { delete r[k]; });
+      if (!tieneCargo(s, GESTION)) ['consultasAbiertas', 'correosEnCola'].forEach((k) => { delete r[k]; });
       return r;
     }];
     A['junta.listar'] = ['junta', (d, s) => {
@@ -2074,7 +2077,7 @@
       if (t === 'eventos') return conPlazas(t, 'asistentes');
       let filas = leer(t);
       // Un escrito OCULTO puede llevar datos personales sin revisar: solo lo ve quien lo gestiona.
-      if ((t === 'escritos' || t === 'reclamaciones') && GESTION.indexOf(cargoClave(s.cargo)) < 0) filas = filas.filter((x) => x.audiencia !== 'OCULTO');
+      if ((t === 'escritos' || t === 'reclamaciones') && !tieneCargo(s, GESTION)) filas = filas.filter((x) => x.audiencia !== 'OCULTO');
       // Quien no ha renovado sale como pendiente, aunque la hoja conserve el curso que pagó.
       if (t === 'familias') filas = filas.map((f) => Object.assign(familiaVista(f), { estado: debeCuota(f) ? 'PENDIENTE_PAGO' : f.estado }));
       if (t === 'encuestas') { const v = leer('encuestas_votos'); return filas.map((e) => Object.assign(e, { resultados: resultadosEncuesta(e, v) })); }
@@ -2241,7 +2244,7 @@
     A['junta.config.guardar'] = ['junta', (d, s) => {
       const clave = String(d.clave);
       // El IBAN solo se escribe en la hoja: desde la app no se puede desviar el cobro.
-      if (!tiene(CONFIG_INICIAL, clave) || clave === 'iban') throw fallo('CAMPO_INVALIDO', 'clave');
+      if (!tiene(CONFIG_INICIAL, clave) || clave === 'iban' || clave === 'junta_todos') throw fallo('CAMPO_INVALIDO', 'clave');
       const valor = validarConfig(clave, d.valor);
       const antes = config()[clave];
       const filas = leer('config').filter((f) => sinTildes(f.clave || f.id).replace(/\s+/g, '_') === clave);
@@ -2316,7 +2319,7 @@
     }];
     // El teléfono y el correo, solo para quien ve las fichas de las familias.
     const personasEn = (s, t, campo, id) => {
-      const fams = nombreDe(); const todo = CARGO_LEER.familias.indexOf(cargoClave(s.cargo)) >= 0;
+      const fams = nombreDe(); const todo = tieneCargo(s, CARGO_LEER.familias);
       return leer(t).filter((x) => x[campo] === id && x.estado !== 'BAJA').map((x) => {
         const f = fams[x.familiaId] || {};
         return Object.assign(x, { nombre: f.nombre || '', ref: f.ref || '' }, todo ? { email: f.email || '', telefono: f.telefono || '' } : {});
@@ -2466,7 +2469,7 @@
 
     A['junta.pendientes'] = ['junta', (d, s) => {
       const out = []; const n = (t, cond) => leer(t).filter(cond).length;
-      const pon = (cargos, va, es, cuantos, pantalla) => { if ((!cargos || cargos.indexOf(cargoClave(s.cargo)) >= 0) && cuantos > 0) out.push({ titulo_va: va, titulo_es: es, n: cuantos, pantalla: pantalla }); };
+      const pon = (cargos, va, es, cuantos, pantalla) => { if ((!cargos || tieneCargo(s, cargos)) && cuantos > 0) out.push({ titulo_va: va, titulo_es: es, n: cuantos, pantalla: pantalla }); };
       pon(TESORERIA, 'Falta posar l’IBAN de l’AFA', 'Falta poner el IBAN del AFA', config().iban ? 0 : 1, 'junta-config');
       pon(TESORERIA, 'Pagaments per comprovar', 'Pagos por comprobar', n('pagos', (p) => p.estado === 'PENDIENTE'), 'junta-tesoreria');
       pon(TESORERIA, 'Ingressos del banc per creuar', 'Ingresos del banco por cruzar', bancoPendiente().length, 'junta-tesoreria');
