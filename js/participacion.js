@@ -254,7 +254,7 @@
         const titulo = AFA.tr(e, 'titulo')
         const personas = yo ? num(yo.personas) || 1 : 1
         const importe = yo ? (vacio(yo.importe) ? miPrecio(e) * personas : num(yo.importe)) : 0
-        const pago = yo && pagos.find((p) => p.tipo === 'EVENTO' && (p.refId === yo.id || p.refId === e.id) && p.estado !== 'RECHAZADO')
+        const pago = yo && pagos.find((p) => p.tipo === 'EVENTO' && (p.refId === yo.id || p.refId === e.id) && ['RECHAZADO', 'ANULADO'].indexOf(p.estado) < 0)
         const pagar = async (metodo) => {
           const p = await AFA.api('pago.notificar', { tipo: 'EVENTO', refId: yo.id, importe, metodo })
           await dialogoPago(p, config)

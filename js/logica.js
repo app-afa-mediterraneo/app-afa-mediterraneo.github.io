@@ -615,7 +615,7 @@
     function actualizar(t, f, cambios) { env.db.actualizar(t, f.id, cambios); delete cache[t]; return Object.assign({}, f, cambios); }
     function borrar(t, id) { env.db.borrar(t, id); delete cache[t]; }
     function borrarVarios(t, ids) { if (env.db.borrarVarios) env.db.borrarVarios(t, ids); else ids.forEach((id) => env.db.borrar(t, id)); delete cache[t]; }
-    const borrarSi = (t, cond) => leer(t).filter(cond).forEach((x) => borrar(t, x.id));
+    const borrarSi = (t, cond) => { const ids = leer(t).filter(cond).map((x) => x.id); if (ids.length) borrarVarios(t, ids); };
     function porId(t, id) {
       const x = identificador(id);
       const f = leer(t).filter((r) => r.id === x)[0];
@@ -1502,7 +1502,7 @@
     const codigoLimpio = (x) => String(x == null ? '' : x).toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20);
     A['auth.pedirCodigo'] = ['pub', (d) => {
       const email = correo(d.email); const t = ms();
-      leer('accesos').filter((a) => !(Date.parse(a.creado) > t - DIA)).forEach((a) => borrar('accesos', a.id));
+      borrarSi('accesos', (a) => !(Date.parse(a.creado) > t - DIA));
       const ultimos = leer('accesos');
       const mios = ultimos.filter((a) => a.email === email);
       // Nadie se queda fuera porque otra persona pida códigos con su correo: solo se niega otro si en su buzón hay uno que aún vale.
@@ -2290,6 +2290,8 @@
       if (f.estado === 'BAJA') throw fallo('ESTADO_INVALIDO');
       sinCobrarEnPaypal(leer('pagos').filter((p) => p.familiaId === f.id && p.estado === 'PENDIENTE'));
       soltarTodo(f);
+      // Sin esto, la segunda persona recuperaría el acceso si la familia volviera a darse de alta.
+      borrarVarios('tutores', tutoresDe(f).map((x) => x.id));
       auditar(s.email, 'familia.baja', f.ref);
       return familiaVista(actualizar('familias', f, { estado: 'BAJA', comunicaciones: 'NO' }));
     }];

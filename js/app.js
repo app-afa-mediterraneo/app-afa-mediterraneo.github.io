@@ -390,9 +390,9 @@
   var arranque = {} // lo público se guarda en el móvil para pintar al abrir la app sin esperar
   var VIGENCIA_PUBLICO = 24 * 3600000
   // Lo guardado puede llevar contenido de la sesión (avisos a socias, documentos de la Junta): se borra al salir o al cambiar de usuario.
-  function olvidarGuardado() { almacen.poner('info.publicaes', null); almacen.poner('info.publicava', null); arranque = {} }
+  function olvidarGuardado() { almacen.poner('sesion', null); almacen.poner('info.publicaes', null); almacen.poner('info.publicava', null); arranque = {} }
   var CACHEABLES = { 'info.publica': 1, 'familia.mia': 1 }
-  var SOLO_LECTURA = /^(info\.publica|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar))/
+  var SOLO_LECTURA = /^(info\.publica|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
 
   function fallo(codigo, mensaje) { var e = new Error(mensaje); e.codigo = codigo; return e }
 
@@ -497,11 +497,16 @@
     AFA.sesion = respuesta.sesion
     cache = {}
     olvidarGuardado()
+    almacen.poner('sesion', JSON.stringify(respuesta.sesion))
     pintarMarco()
   }
   AFA.refrescarSesion = function () {
     if (!token) return Promise.resolve(null)
-    return AFA.api('auth.yo').then(function (s) { AFA.sesion = s; pintarMarco(); return s })
+    var usado = token
+    return AFA.api('auth.yo').then(function (s) {
+      if (token !== usado) return s // se ha salido mientras llegaba
+      AFA.sesion = s; almacen.poner('sesion', JSON.stringify(s)); pintarMarco(); return s
+    })
   }
   AFA.esSocia = function () {
     var f = AFA.sesion && AFA.sesion.familia
@@ -730,12 +735,29 @@
     document.getElementById('saltar').addEventListener('click', function (e) { e.preventDefault(); document.querySelector('#principal h1').focus() })
     tirarParaActualizar()
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {})
-    // La sesión se comprueba antes de pintar para no enseñar un estado equivocado.
+    // El código de la demo solo se descarga cuando no hay servicio configurado.
+    if (DEMO && !window.AFADemo) return cargar('js/logica.js').then(function () { return cargar('js/demo.js') }).then(arrancar)
+    arrancar()
+  }
+  function cargar(src) {
+    return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s) })
+  }
+  function arrancar() {
+    // Con una sesión ya comprobada en este móvil se pinta al momento y se confirma por detrás (el servidor tarda segundos).
+    var guardada = null
+    if (token && !DEMO) try { guardada = JSON.parse(almacen.leer('sesion')) } catch (e) { /* copia ilegible */ }
+    if (guardada) AFA.sesion = guardada
     pintarMarco()
-    document.getElementById('principal').appendChild(esqueleto())
+    if (guardada) pintar(); else document.getElementById('principal').appendChild(esqueleto())
+    var antes = JSON.stringify(guardada)
     AFA.refrescarSesion().catch(function (e) {
-      if (e.codigo === 'SIN_CONEXION') avisoFlotante(e.message, 'error'); else cerrarSesion()
-    }).then(function () { pintar(); vueltaDePaypal() })
+      // Una sesión caducada o revocada ya la cierra AFA.api; un fallo pasajero del servidor no obliga a pedir otro código.
+      avisoFlotante(e.message, 'error')
+    }).then(function () {
+      // Solo se repinta si algo ha cambiado y no se está rellenando un formulario.
+      if (!guardada || (JSON.stringify(AFA.sesion) !== antes && !document.querySelector('#principal form'))) pintar()
+      vueltaDePaypal()
+    })
   }
   document.addEventListener('DOMContentLoaded', function () { AFA.iniciar() })
 })()
