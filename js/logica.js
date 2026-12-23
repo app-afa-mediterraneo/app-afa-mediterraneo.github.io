@@ -158,7 +158,7 @@
     CAMPO_INVALIDO: ['Dada no vàlida', 'Dato no válido'],
     DATO_BANCARIO: ['No s’admeten dades bancàries', 'No se admiten datos bancarios'],
     CODIGO_INVALIDO: ['Codi incorrecte o caducat', 'Código incorrecto o caducado'],
-    DEMASIADOS_ENVIOS: ['Ja t’hem enviat un codi fa poc. Usa l’últim que has rebut: encara val', 'Ya te hemos enviado un código hace poco. Usa el último que has recibido: todavía vale'],
+    DEMASIADOS_ENVIOS: ['Has demanat diversos codis seguits. Usa l’últim que t’haja arribat (mira en correu brossa). Si no n’ha arribat cap, espera unes hores o escriu a l’AFA', 'Has pedido varios códigos seguidos. Usa el último que te haya llegado (mira en spam). Si no te ha llegado ninguno, espera unas horas o escribe al AFA'],
     CORREO_NO_ENVIADO: ['No s’ha pogut enviar el correu. Prova-ho més tard', 'No se ha podido enviar el correo. Inténtalo más tarde'],
     NO_ENCONTRADO: ['No s’ha trobat', 'No se ha encontrado'],
     YA_PAGADA: ['Ja consta pagat. Si hi ha un error, contacta amb la Junta', 'Ya consta pagado. Si hay un error, contacta con la Junta'],
@@ -1529,7 +1529,7 @@
       if (nuevos >= L.accesosDiaDesconocidos) return { enviado: true };
       const codigo = codigoNuevo(); const dura = muchos ? L.caducidadLarga : L.ventanaEnvios; const horas = Math.round(dura / (60 * MIN));
       const id = nuevoId();
-      const fila = insertar('accesos', { id: id, creado: env.ahora().toISOString(), email: email, tipo: tipo, huella: cabe ? env.firmar('CODIGO|' + id + '|' + email + '|' + codigoLimpio(codigo)) : '', caduca: String(t + dura) });
+      const fila = insertar('accesos', { id: id, creado: env.ahora().toISOString(), email: email, tipo: tipo, huella: env.firmar('CODIGO|' + id + '|' + email + '|' + codigoLimpio(codigo)), caduca: String(t + dura) });
       if (!cabe) return { enviado: true };
       const va = 'El teu codi per a entrar en l’app de l’AFA és ' + codigo + '. Caduca en ' + (horas === 1 ? '1 hora' : horas + ' hores') + ' i val una sola vegada. Si no l’has demanat, ignora este correu.';
       const es = 'Tu código para entrar en la app del AFA es ' + codigo + '. Caduca en ' + (horas === 1 ? '1 hora' : horas + ' horas') + ' y vale una sola vez. Si no lo has pedido, ignora este correo.';
