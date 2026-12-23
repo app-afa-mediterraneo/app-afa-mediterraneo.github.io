@@ -1323,7 +1323,7 @@
         const prev = porN[f.n];
         // Lo ya publicado no cambia de texto solo: el asunto nuevo podría llevar datos que nadie ha revisado.
         if (prev && prev.audiencia !== 'OCULTO') {
-          ['asunto', 'destinatario', 'frente', 'estado'].forEach((k) => { if (f[k] !== prev[k]) { if (r.revisar.indexOf(f.n) < 0) r.revisar.push(f.n); delete f[k]; } });
+          ['asunto', 'destinatario', 'frente', 'estado', 'registro', 'expediente'].forEach((k) => { if (f[k] !== prev[k]) { if (r.revisar.indexOf(f.n) < 0) r.revisar.push(f.n); delete f[k]; } });
         }
         let v;
         try { v = validarFila('escritos', f, prev || null, hoy()); } catch (e) { r.errores.push({ linea: i + 2, motivo: e.detalle || e.codigo }); return; }
@@ -2255,9 +2255,9 @@
       if (filas.length) filas.forEach((f) => actualizar('config', f, { valor: valor })); else insertar('config', { id: clave, clave: clave, valor: valor, nota: CONFIG_INICIAL[clave][1] });
       cfg = null;
       auditar(s.email, 'config.guardar', clave);
-      if (antes !== valor && (clave === 'correo' || clave === 'url_app' || /^paypal_/.test(clave))) {
+      if (antes !== valor && (clave === 'correo' || /^(url_|paypal_|whatsapp_)|^comedor_codigo$/.test(clave))) {
         // Cambiar dónde se cobra o a quién se avisa es la vía típica de estafa.
-        avisarAfa('AFA: ha cambiado un dato de cobro o de aviso de la app', 'Se ha cambiado «' + clave + '» en Configuración. Lo ha hecho: ' + s.email + '.\nSi nadie de la Junta lo ha pedido, revisadlo ya.', 'No se ha podido avisar del cambio de ' + clave, clave === 'correo' ? antes : '');
+        avisarAfa('AFA: ha cambiado un dato de cobro, de aviso o un enlace de la app', 'Se ha cambiado «' + clave + '» en Configuración. Lo ha hecho: ' + s.email + '.\nSi nadie de la Junta lo ha pedido, revisadlo ya.', 'No se ha podido avisar del cambio de ' + clave, clave === 'correo' ? antes : '');
       }
       return { clave: clave, valor: valor };
     }];
