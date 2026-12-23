@@ -54,7 +54,7 @@
     PENDIENTE: ['Pendent', 'Pendiente'], CONFIRMADO: ['Confirmat', 'Confirmado'], RECHAZADO: ['Rebutjat', 'Rechazado'], ANULADO: ['Anul·lat', 'Anulado'],
     ABIERTA: ['Oberta', 'Abierta'], CERRADA: ['Tancada', 'Cerrada'], RESPONDIDA: ['Resposta', 'Respondida'],
     BORRADOR: ['Esborrany', 'Borrador'], CONVOCADA: ['Convocada', 'Convocada'], CELEBRADA: ['Celebrada', 'Celebrada'],
-    CUOTA: ['Quota', 'Cuota'], LOTERIA: ['Loteria', 'Lotería'], TIENDA: ['Botiga', 'Tienda'], ACTIVIDAD: ['Activitat', 'Actividad'], CAMPANA: ['Campanya', 'Campaña'], EVENTO: ['Esdeveniment', 'Evento'],
+    CUOTA: ['Alta de soci (quota)', 'Alta de socio (cuota)'], LOTERIA: ['Loteria', 'Lotería'], TIENDA: ['Botiga', 'Tienda'], ACTIVIDAD: ['Activitat', 'Actividad'], CAMPANA: ['Campanya', 'Campaña'], EVENTO: ['Esdeveniment', 'Evento'],
     TRANSFERENCIA: ['Transferència', 'Transferencia'], PAYPAL: ['PayPal', 'PayPal'], DATAFONO: ['Datàfon', 'Datáfono'], EFECTIVO: ['Efectiu', 'Efectivo'],
     INFANTIL: ['Infantil', 'Infantil'], PRIMARIA: ['Primària', 'Primaria'],
     ORDINARIA: ['Ordinària', 'Ordinaria'], EXTRAORDINARIA: ['Extraordinària', 'Extraordinaria'],
@@ -372,8 +372,8 @@
     const f = formulario([
       { n: 'q', t: 'search', et: ['Buscar família', 'Buscar familia'] },
       { n: 'familiaId', t: 'select', req: true, et: ['Família', 'Familia'], op: [['', T('Tria una família', 'Elige una familia')], ...opc('')] },
-      { n: 'tipo', t: 'select', et: ['Què paga', 'Qué paga'], op: ops('CUOTA', 'LOTERIA', 'TIENDA', 'ACTIVIDAD', 'EVENTO', 'CAMPANA') },
-      { n: 'importe', t: 'euros', req: true, et: ['Import (€)', 'Importe (€)'], def: d.cfg.cuota },
+      { n: 'tipo', t: 'select', req: true, et: ['Què paga', 'Qué paga'], op: [['', T('Tria què paga', 'Elige qué paga')], ...ops('CUOTA', 'LOTERIA', 'TIENDA', 'ACTIVIDAD', 'EVENTO', 'CAMPANA')] },
+      { n: 'importe', t: 'euros', req: true, et: ['Import (€)', 'Importe (€)'] },
       { n: 'metodo', t: 'select', et: ['Com ha pagat', 'Cómo ha pagado'], op: ops('DATAFONO', 'EFECTIVO', 'TRANSFERENCIA', 'PAYPAL') },
     ], { familiaId }, T('Registrar cobrament', 'Registrar cobro'), async (v) => {
       if (v.importe <= 0) falla('L’import ha de ser major que zero.', 'El importe debe ser mayor que cero.');

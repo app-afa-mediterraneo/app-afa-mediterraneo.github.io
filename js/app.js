@@ -368,7 +368,7 @@
   AFA.urlApp = ''
   AFA.canalWhatsapp = null
   AFA.enlaceApp = function (ruta, base) {
-    var u = AFA.enlaceSeguro(base) || AFA.urlApp || (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : '')
+    var u = (AFA.enlaceSeguro(base) || AFA.urlApp || (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : '')).replace(/index\.html$/i, '')
     if (!u) return ''
     if (!ruta) return u
     var r = String(ruta).trim()
@@ -430,6 +430,12 @@
   // Lo guardado puede llevar contenido de la sesión (avisos a socias, documentos de la Junta): se borra al salir o al cambiar de usuario.
   function olvidarGuardado() { almacen.poner('sesion', null); almacen.poner('info.publicaes', null); almacen.poner('info.publicava', null); almacen.poner('familia.mia', null); arranque = {} }
   var CACHEABLES = { 'info.publica': 1, 'familia.mia': 1 }
+  /* ini:carnet */
+  // En el móvil solo se guarda lo que enseña el carnet: ni alumnado, ni teléfono, ni pagos.
+  function copiaCarnet(d) {
+    return d && d.carnet ? { familia: d.familia ? { ref: d.familia.ref, estado: d.familia.estado } : null, carnet: d.carnet } : null
+  }
+  /* fin:carnet */
   var SOLO_LECTURA = /^(info\.publica|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
 
   function fallo(codigo, mensaje) { var e = new Error(mensaje); e.codigo = codigo; return e }
@@ -500,7 +506,8 @@
           if (clave && token === usado) almacen.poner(clave, JSON.stringify({ t: Date.now(), d: r.data }))
         }
         if (action === 'familia.mia' && clave && token === usado) {
-          almacen.poner('familia.mia', JSON.stringify({ t: Date.now(), d: r.data }))
+          var copiaMia = copiaCarnet(r.data)
+          almacen.poner('familia.mia', copiaMia ? JSON.stringify({ t: Date.now(), d: copiaMia }) : null)
         }
         return r.data
       }
@@ -525,7 +532,7 @@
       p.catch(function () { if (cache[clave] === entrada) delete cache[clave] })
       if (action === 'familia.mia') {
         return p.then(copia, function (e) {
-          if (e.codigo === 'SIN_CONEXION' && token === usado) {
+          if (e.codigo === 'SIN_CONEXION' && token === usado && location.hash.indexOf('#/carnet') === 0) {
             var miaGuardada = null
             try { var g = JSON.parse(almacen.leer('familia.mia')); if (g && Date.now() - g.t < VIGENCIA_PUBLICO) miaGuardada = g.d } catch (x) { /* copia ilegible */ }
             if (miaGuardada) {
@@ -629,7 +636,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v23'
+  var VERSION = 'v24'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)

@@ -630,8 +630,9 @@
     }
     const auditar = (actor, accion, objeto) => insertar('auditoria', { fecha: env.ahora().toISOString(), actor: actor, accion: accion, objeto: objeto });
     // Si una sección falla, el resto se muestra igual.
+    let seccionCaida = false;
     function seccion(nombre, fn, defecto) {
-      try { return fn(); } catch (e) { anotar('Sección ' + nombre, e && e.message); return defecto; }
+      try { return fn(); } catch (e) { seccionCaida = true; anotar('Sección ' + nombre, e && e.message); return defecto; }
     }
 
     let cfg = null;
@@ -843,7 +844,7 @@
           if (debeCuota(f)) correosDe(f).forEach((c) => { debe[c] = true; });
         });
         // Quien haya retirado el permiso o pagado la cuota mientras tanto ya no lo recibe.
-        const sobra = (e) => (/^(aviso|texto):/.test(e.clave) && !quiere[e.email]) || (/^cuota:/.test(e.clave) && !debe[e.email]);
+        const sobra = (e) => (/^(aviso|texto|evento|sorteo|encuesta):/.test(e.clave) && !quiere[e.email]) || (/^cuota:/.test(e.clave) && !debe[e.email]);
         borrarVarios('cola_correos', leer('cola_correos').filter(sobra).map((e) => e.id));
         const cola = leer('cola_correos').filter((e) => !enCurso(e));
         lote = cola.filter(urge).concat(cola.filter((e) => !urge(e))).slice(0, cupoCorreo(L.correosPorDia));
@@ -853,7 +854,7 @@
       return r;
     }
     function urlApp(ruta) {
-      const base = config().url_app;
+      const base = String(config().url_app || '').replace(/index\.html$/i, '');
       if (!base) return '';
       if (!ruta) return base;
       const r = /^#\/[a-z0-9._-]+(?:\?[a-z0-9._%&=-]+)?$/i.exec(String(ruta).trim());
@@ -1571,7 +1572,8 @@
       pub.paypal_automatico = Boolean(env.paypal);
       pub.paypal_sandbox = Boolean(env.paypal && env.paypal.sandbox); // entorno de pruebas de PayPal
       const ver = (nombre, fn) => seccion(nombre, fn, []);
-      return {
+      seccionCaida = false;
+      const respuesta = {
         config: pub,
         avisosPrivados: ver('avisos', () => leer('avisos').some((a) => !visible(s, a.audiencia))) === true,
         avisos: ver('avisos', () => leer('avisos').filter((a) => visible(s, a.audiencia)).sort((a, b) => (a.fijado !== b.fijado ? (a.fijado === 'SI' ? -1 : 1) : asc(b, a)))),
@@ -1589,6 +1591,9 @@
           return { recaudado: centimos(p.reduce((n, x) => n + x.importe, 0)), aportaciones: p.length, objetivo: num(c.objetivo_campana) || 0, texto_va: c.texto_campana_va, texto_es: c.texto_campana_es };
         }, { recaudado: 0, aportaciones: 0, objetivo: 0, texto_va: '', texto_es: '' }),
       };
+      // Con una sección caída la respuesta sirve, pero no se guarda para los demás.
+      if (seccionCaida) respuesta.incompleto = true;
+      return respuesta;
     }];
 
     // ---------- Pagos de la familia ----------
@@ -2138,8 +2143,15 @@
       exigirCargo(s, tiene(CARGO_ESCRIBIR, t) ? CARGO_ESCRIBIR[t] : null);
       if (!Array.isArray(d.filas) || !d.filas.length || d.filas.length > 62) throw fallo('CAMPO_INVALIDO', 'filas');
       // Primera pasada atómica: si una fila falla no se guarda ninguna.
+      // El menú es uno por día: reenviar el mes (se perdió la respuesta) lo sustituye, no lo duplica.
+      const menus = t === 'comedor' ? leer(t) : []; const vistas = {};
       const plan = d.filas.map((item) => {
-        const previa = item && item.id ? porId(t, item.id) : null;
+        let previa = item && item.id ? porId(t, item.id) : null;
+        if (t === 'comedor' && item) {
+          if (vistas[item.fecha]) throw fallo('CAMPO_INVALIDO', 'filas');
+          vistas[item.fecha] = true;
+          if (!previa) previa = menus.filter((x) => x.fecha === item.fecha)[0] || null;
+        }
         const v = validarFila(t, item, previa, hoy());
         if (t === 'reclamaciones') v.actualizado = hoy();
         return { previa: previa, v: v };
@@ -2517,7 +2529,7 @@
         cuerpoVa = ['*' + ev.titulo_va + '*', fTxt, ev.lugar, ev.texto_va, ev.inscripcion === 'SI' ? 'Cal apuntar-se en l’app.' : ''].filter(Boolean).join('\n');
         cuerpoEs = ['*' + ev.titulo_es + '*', fTxt, ev.lugar, ev.texto_es, ev.inscripcion === 'SI' ? 'Hay que apuntarse en la app.' : ''].filter(Boolean).join('\n');
         ruta = ev.inscripcion === 'SI' ? '#/inscripciones-eventos?id=' + encodeURIComponent(ev.id) : '#/agenda?mes=' + String(ev.fecha).slice(0, 7);
-        claveId = 'evento:' + ev.id;
+        claveId = 'evento:' + ev.id + ':' + env.firmar(cuerpoVa + cuerpoEs).slice(0, 8);
         objeto = ev.id;
       } else if (d.sorteoId) {
         const so = porId('sorteos', d.sorteoId);
@@ -2525,7 +2537,7 @@
         cuerpoVa = ['*' + so.nombre_va + '*', 'Número: ' + so.numero + ' · Sorteig: ' + fSor, 'Papereta: ' + importeTexto(so.precio_papeleta) + (so.donativo ? ' (donatiu ' + importeTexto(so.donativo) + ')' : ''), 'Reserva en l’app.'].join('\n');
         cuerpoEs = ['*' + so.nombre_es + '*', 'Número: ' + so.numero + ' · Sorteo: ' + fSor, 'Papeleta: ' + importeTexto(so.precio_papeleta) + (so.donativo ? ' (donativo ' + importeTexto(so.donativo) + ')' : ''), 'Reserva en la app.'].join('\n');
         ruta = '#/loteria';
-        claveId = 'sorteo:' + so.id;
+        claveId = 'sorteo:' + so.id + ':' + env.firmar(cuerpoVa + cuerpoEs).slice(0, 8);
         objeto = so.id;
       } else if (d.encuestaId) {
         const en = porId('encuestas', d.encuestaId);
@@ -2533,7 +2545,7 @@
         cuerpoEs = '*' + en.pregunta_es + '*\nDa tu opinión en la app.';
         ruta = '#/encuestas';
         soloDef = true;
-        claveId = 'encuesta:' + en.id;
+        claveId = 'encuesta:' + en.id + ':' + env.firmar(cuerpoVa + cuerpoEs).slice(0, 8);
         objeto = en.id;
       } else {
         if (d.ruta != null && String(d.ruta).trim() !== '') {
