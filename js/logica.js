@@ -136,8 +136,12 @@
     whatsapp_canal: ['', 'Enlace https del canal o grupo de WhatsApp (opcional)'],
     whatsapp_contacto: ['', 'Teléfono público del AFA para WhatsApp (opcional). No poner teléfonos de familias'],
     url_app: ['', 'Dirección pública de la app. Se añade a los mensajes de difusión'],
+    url_blog: ['', 'Blog del AFA. Sale un botón en el Canal'],
+    url_comedor: ['', 'Página donde se publica el menú del comedor'],
+    comedor_codigo: ['', 'Código de centro en la app de la empresa del comedor'],
+    url_extraescolares: ['', 'Página donde se apuntan a las extraescolares. Con ella, la app no inscribe'],
   };
-  const CONFIG_PUBLICA = ['cuota', 'curso', 'paypal_boton_campana', 'paypal_cuenta', 'correo', 'texto_campana_va', 'texto_campana_es', 'whatsapp_canal', 'whatsapp_contacto', 'url_app', 'dias_reserva_loteria', 'gracia_renovacion', 'voto_valido', 'gracia_voto', 'dias_convocatoria'];
+  const CONFIG_PUBLICA = ['cuota', 'curso', 'paypal_boton_campana', 'paypal_cuenta', 'correo', 'texto_campana_va', 'texto_campana_es', 'whatsapp_canal', 'whatsapp_contacto', 'url_app', 'url_blog', 'url_comedor', 'comedor_codigo', 'url_extraescolares', 'dias_reserva_loteria', 'gracia_renovacion', 'voto_valido', 'gracia_voto', 'dias_convocatoria'];
 
   const MENSAJES = {
     ACCION_DESCONOCIDA: ['Acció desconeguda', 'Acción desconocida'],
@@ -677,7 +681,7 @@
         if (!/^\d{9,15}$/.test(t)) throw fallo('CAMPO_INVALIDO', clave);
         return t.length === 9 ? '34' + t : t;
       }
-      if (clave === 'url_app') return enlace(s);
+      if (/^url_/.test(clave)) return enlace(s);
       return texto(s, clave, /^texto_/.test(clave) ? 3000 : 120);
     }
 
@@ -1319,7 +1323,7 @@
         const prev = porN[f.n];
         // Lo ya publicado no cambia de texto solo: el asunto nuevo podría llevar datos que nadie ha revisado.
         if (prev && prev.audiencia !== 'OCULTO') {
-          ['asunto', 'destinatario'].forEach((k) => { if (f[k] !== prev[k]) { if (r.revisar.indexOf(f.n) < 0) r.revisar.push(f.n); delete f[k]; } });
+          ['asunto', 'destinatario', 'frente', 'estado'].forEach((k) => { if (f[k] !== prev[k]) { if (r.revisar.indexOf(f.n) < 0) r.revisar.push(f.n); delete f[k]; } });
         }
         let v;
         try { v = validarFila('escritos', f, prev || null, hoy()); } catch (e) { r.errores.push({ linea: i + 2, motivo: e.detalle || e.codigo }); return; }

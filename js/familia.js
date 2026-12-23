@@ -204,12 +204,18 @@
     return h('div', { class: 'tarjeta banda-whatsapp' }, h('div', {}, h('h2', {}, t('Segueix el canal de WhatsApp', 'Sigue el canal de WhatsApp')), h('p', {}, t('Els avisos importants, també al teu WhatsApp.', 'Los avisos importantes, también en tu WhatsApp.'))), ui.enlace(t('Obrir WhatsApp', 'Abrir WhatsApp'), canal, 'whatsapp', 'whatsapp'))
   }
 
+  function botonEnlace(url, va, es) {
+    var u = AFA.enlaceSeguro(url)
+    return u ? h('a', { class: 'btn btn-primario', href: u, target: '_blank', rel: 'noopener noreferrer' }, t(va, es)) : null
+  }
+
   /* ================= CANAL AFA ================= */
   AFA.pantalla('canal', {
     zona: 'familia', titulo: { va: 'Canal AFA', es: 'Canal AFA' }, corto: { va: 'Avisos', es: 'Avisos' }, icono: 'avisos', menu: true, orden: 2,
     render: function (c, params) {
       return info().then(function (i) {
         var nuevos = sinLeer(i.avisos).map(function (a) { return a.id })
+        if (AFA.enlaceSeguro(i.config.url_blog)) c.appendChild(h('div', { class: 'tarjeta' }, h('h2', {}, t('Blog de l’AFA', 'Blog del AFA')), h('p', {}, t('Totes les notícies i els avisos.', 'Todas las noticias y los avisos.')), h('div', { class: 'acciones' }, botonEnlace(i.config.url_blog, 'Obrir el blog', 'Abrir el blog'))))
         pieza(c, function () { return bandaWhatsapp(i.config) })
         var zona = h('div', { class: 'rejilla' })
         var campo = h('input', { type: 'search', class: 'buscador', placeholder: t('Buscar en els avisos', 'Buscar en los avisos'), 'aria-label': t('Buscar en els avisos', 'Buscar en los avisos'), oninput: pinta })
@@ -595,10 +601,12 @@
           }))
           c.appendChild(subtitulo(t('Totes les activitats', 'Todas las actividades')))
         }
+        var fuera = AFA.enlaceSeguro(i.config.url_extraescolares)
+        if (fuera) c.appendChild(h('div', { class: 'tarjeta' }, h('p', {}, t('La inscripció i el pagament es fan directament amb Blanc i Negre Animació, no en esta app.', 'La inscripción y el pago se hacen directamente con Blanc i Negre Animació, no en esta app.')), h('div', { class: 'acciones' }, botonEnlace(fuera, 'Apuntar-se', 'Apuntarse'))))
         c.appendChild(ui.lista(i.actividades, function (a) {
-          var abierta = si(a.abierta)
+          var abierta = !fuera && si(a.abierta)
           var libres = a.libres != null ? a.libres : a.plazas_libres
-          return h('article', { class: 'tarjeta' }, h('div', { class: 'aviso-meta' }, abierta ? ui.insignia(libres === 0 ? t('Llista d’espera', 'Lista de espera') : t('Inscripció oberta', 'Inscripción abierta'), libres === 0 ? 'arena' : 'verde') : ui.insignia(t('Inscripció tancada', 'Inscripción cerrada'), 'gris')),
+          return h('article', { class: 'tarjeta' }, fuera ? null : h('div', { class: 'aviso-meta' }, abierta ? ui.insignia(libres === 0 ? t('Llista d’espera', 'Lista de espera') : t('Inscripció oberta', 'Inscripción abierta'), libres === 0 ? 'arena' : 'verde') : ui.insignia(t('Inscripció tancada', 'Inscripción cerrada'), 'gris')),
             h('h3', {}, tr(a, 'nombre')), h('p', { class: 'detalle' }, a.horario ? h('span', {}, ui.icono('reloj', 16), a.horario) : null, h('span', {}, ui.icono('pagos', 16), precioSocio(a)), a.plazas ? h('span', {}, ui.icono('familia', 16), libres != null ? libres + t(' places lliures de ', ' plazas libres de ') + a.plazas : a.plazas + t(' places', ' plazas')) : null),
             abierta && m && m.alumnos.length && !sinInscribir(a, m).length ? h('p', { class: 'nota' }, m.alumnos.length > 1 ? t('Tots els teus fills ja estan inscrits.', 'Todos tus hijos ya están inscritos.') : t('El teu fill o filla ja està inscrit.', 'Tu hijo o hija ya está inscrito.'))
               : abierta ? h('div', { class: 'acciones' }, ui.boton(libres === 0 ? t('Apuntar en llista d’espera', 'Apuntar en lista de espera') : t('Inscriure', 'Inscribir'), function () { inscribir(a, m) }, 'primario')) : null)
@@ -629,6 +637,17 @@
         d.setHours(12, 0, 0, 0)
         var salto = d.getDay() === 6 ? 2 : d.getDay() === 0 ? 1 : 0 // en fin de semana, la siguiente
         var lunes = new Date(d); lunes.setDate(d.getDate() + salto - ((d.getDay() + 6 + salto) % 7))
+        var cfg = i.config
+        if (AFA.enlaceSeguro(cfg.url_comedor)) {
+          var cod = cfg.comedor_codigo
+          c.appendChild(h('div', { class: 'tarjeta' }, h('h2', {}, t('Menú del menjador', 'Menú del comedor')),
+            h('p', {}, t('L’empresa del menjador és Colevisa.', 'La empresa del comedor es Colevisa.') + (cod ? ' ' + t('Codi de centre per a la seua app: ', 'Código de centro para su app: ') + cod + '.' : '')),
+            h('div', { class: 'acciones' }, botonEnlace(cfg.url_comedor, 'Veure el menú', 'Ver el menú'),
+              botonEnlace('https://play.google.com/store/apps/details?id=com.colevisa.colevisa', 'App per a Android', 'App para Android'),
+              botonEnlace('https://apps.apple.com/es/app/colevisa/id1436814165', 'App per a iPhone', 'App para iPhone'))))
+        }
+        var alergias = h('p', { class: 'nota' }, t('Les al·lèrgies i dietes es comuniquen directament al centre i a l’empresa del menjador, mai per esta app.', 'Las alergias y dietas se comunican directamente al centro y a la empresa del comedor, nunca por esta app.'))
+        if (AFA.enlaceSeguro(cfg.url_comedor) && !i.comedor.length) { c.appendChild(alergias); return }
         var zona = h('div', {})
         c.appendChild(zona)
         function mover(n) { lunes.setDate(lunes.getDate() + n * 7); pinta() }
@@ -643,7 +662,7 @@
             })) : ui.vacio(t('Encara no s’ha publicat el menú d’esta setmana.', 'Todavía no se ha publicado el menú de esta semana.'), 'comedor'))
         }
         pinta()
-        c.appendChild(h('p', { class: 'nota' }, t('Les al·lèrgies i dietes es comuniquen directament al centre i a l’empresa del menjador, mai per esta app.', 'Las alergias y dietas se comunican directamente al centro y a la empresa del comedor, nunca por esta app.')))
+        c.appendChild(alergias)
       })
     }
   })

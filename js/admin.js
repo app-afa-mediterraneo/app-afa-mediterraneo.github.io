@@ -917,6 +917,8 @@
     { n: 'dias_convocatoria', t: 'number', min: 0, req: true, et: ['Dies d’antelació per a convocar una assemblea', 'Días de antelación para convocar una asamblea'], ay: ['Els que diuen els Estatuts vigents.', 'Los que dicen los Estatutos vigentes.'] },
     { n: 'dias_reserva_loteria', t: 'number', min: 1, req: true, et: ['Dies per a pagar una reserva de loteria', 'Días para pagar una reserva de lotería'], ay: ['Després, les paperetes tornen a la venda.', 'Después, las papeletas vuelven a la venta.'] },
     { n: 'whatsapp_canal', t: 'url', et: ['Enllaç del canal de WhatsApp', 'Enlace del canal de WhatsApp'] }, { n: 'whatsapp_contacto', t: 'tel', et: ['Telèfon de WhatsApp de l’AFA (opcional)', 'Teléfono de WhatsApp del AFA (opcional)'], ay: ['El voran totes les famílies.', 'Lo verán todas las familias.'] },
+    { n: 'url_blog', t: 'url', et: ['Enllaç del blog', 'Enlace del blog'] }, { n: 'url_extraescolares', t: 'url', et: ['Pàgina d’inscripció a extraescolars', 'Página de inscripción a extraescolares'] },
+    { n: 'url_comedor', t: 'url', et: ['Pàgina del menú del menjador', 'Página del menú del comedor'] }, { n: 'comedor_codigo', max: 12, et: ['Codi de centre del menjador', 'Código de centro del comedor'] },
     { n: 'paypal_cuenta', t: 'url', et: ['Enllaç de PayPal per a pagaments', 'Enlace de PayPal para pagos'] }, { n: 'paypal_boton_campana', t: 'url', et: ['Enllaç de PayPal de la campanya', 'Enlace de PayPal de la campaña'] },
     { n: 'texto_campana_va', t: 'textarea', et: ['Text de la campanya (valencià)', 'Texto de la campaña (valenciano)'] }, { n: 'texto_campana_es', t: 'textarea', et: ['Text de la campanya (castellà)', 'Texto de la campaña (castellano)'] },
   ];
