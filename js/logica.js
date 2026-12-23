@@ -1375,7 +1375,7 @@
           const porCorreo = email && familiaDe(email);
           const otra = !porCorreo && porHijo && leer('familias').filter((f) => f.id === porHijo.familiaId)[0];
           // El alumno lo pudo declarar cualquiera al darse de alta: por sí solo no convierte a una familia en pagadora.
-          if (otra && otra.consentimiento && !esSocia(otra)) throw fallo('CAMPO_INVALIDO', 'El alumno ya consta en una familia con otro correo: ' + otra.ref);
+          if (otra && otra.consentimiento && !cuotaPagada(otra, curso)) throw fallo('CAMPO_INVALIDO', 'El alumno ya consta en una familia con otro correo: ' + otra.ref);
           const ya = porCorreo || otra;
           if (ya && pagada && ya.estado === 'BAJA') throw fallo('CAMPO_INVALIDO', 'está de baja en la app: ' + ya.ref);
           if (ya) {
@@ -1742,7 +1742,7 @@
       if (mias.some(peticionViva)) return hecho;
       mias.forEach((t) => borrar('tutores', t.id)); // corrige una petición que no casaba
       const clave = clavePeticion(a);
-      const vivas = {}; leer('familias').forEach((f) => { if (f.estado !== 'BAJA' && f.email !== s.email) vivas[f.id] = f; });
+      const vivas = {}; leer('familias').forEach((f) => { if (f.email !== s.email && esSocia(f)) vivas[f.id] = f; });
       const ids = leer('alumnos').filter((x) => vivas[x.familiaId] && clavePeticion(x) === clave).map((x) => x.familiaId).filter((x, i, l) => l.indexOf(x) === i);
       const fila = { email: s.email, telefono: tel, estado: 'SOLICITADO', consentimiento: VERSION_POLITICA + ' ' + env.ahora().toISOString(), comunicaciones: 'NO' };
       // Si no casa con una sola familia queda para la Junta, sin nada que quien pide pueda ver: no sabe si el alumno está.
