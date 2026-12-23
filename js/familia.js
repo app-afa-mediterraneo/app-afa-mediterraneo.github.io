@@ -731,8 +731,32 @@
   /* ================= CAMPAÑA ================= */
   AFA.pantalla('clima', {
     zona: 'familia', titulo: { va: 'Campanya de climatització', es: 'Campaña de climatización' }, corto: { va: 'Climatització', es: 'Climatización' }, icono: 'clima', menu: true, orden: 9,
-    render: function (c) { return info().then(function (i) { c.appendChild(tarjetaCampana(i, false)) }) }
+    render: function (c) {
+      return info().then(function (i) {
+        var tarjetas = tarjetaCampana(i, false)
+        c.appendChild(tarjetas)
+        // El panel se pide aparte para que el donativo salga enseguida.
+        var hueco = h('div', {}); c.appendChild(hueco)
+        AFA.api('campana.panel').then(function (p) {
+          if (!p || !p.html) return
+          // El panel ya trae la cifra conciliada: la barra de la app, que solo cuenta lo pagado aquí, sobra.
+          var barra = tarjetas.querySelector('.progreso'); if (barra) barra.remove()
+          hueco.appendChild(marcoPanel(p.html))
+        }).catch(function () {})
+      })
+    }
   })
+  // Sin permiso para ejecutar nada; del mismo origen solo para poder medir su altura.
+  function marcoPanel(html) {
+    var f = h('iframe', { class: 'panel-campana', title: t('Seguiment de la campanya', 'Seguimiento de la campaña'), sandbox: 'allow-same-origin', scrolling: 'no' })
+    function ajustar() { var d = f.contentDocument; if (d && d.body) f.style.height = d.body.scrollHeight + 'px' }
+    f.addEventListener('load', function () {
+      ajustar()
+      if (window.ResizeObserver && f.contentDocument) new ResizeObserver(ajustar).observe(f.contentDocument.body)
+    })
+    f.srcdoc = html
+    return f
+  }
   function tarjetaCampana(i, corta) {
     var k = i.campana || {}
     var texto = tr(i.config, 'texto_campana') || tr(k, 'texto') || t('Ajuda’ns a aconseguir aules amb una temperatura digna.', 'Ayúdanos a conseguir aulas con una temperatura digna.')
@@ -743,8 +767,8 @@
     var progreso = va || meta ? h('div', { class: 'progreso' }, h('p', {}, h('b', {}, ui.euros(va)), meta ? t(' de ', ' de ') + ui.euros(meta) : t(' recaptats', ' recaudados')), meta ? h('div', { class: 'barra-res', role: 'img', 'aria-label': pc + ' %' }, h('i', { style: { width: pc + '%' } })) : null) : null
     if (corta) return h('section', { class: 'tarjeta campana' }, h('h2', {}, t('Climatització al cole', 'Climatización en el cole')), h('p', { class: 'recortado' }, texto), progreso, h('a', { class: 'btn btn-coral', href: '#/clima' }, ui.icono('clima', 20), h('span', {}, t('Col·laborar', 'Colaborar'))))
     return h('div', { class: 'rejilla' },
-      h('section', { class: 'tarjeta campana' }, h('p', { class: 'texto-largo' }, enlazar(texto)), progreso, h('div', { class: 'acciones' }, ui.boton('Compartir', function () { ui.compartir(t('Campanya de climatització', 'Campaña de climatización'), textoCompartir(['*' + t('Climatització al CEIP Mediterráneo', 'Climatización en el CEIP Mediterráneo') + '*', texto], '#/clima', i.config)) }, 'secundario', 'compartir'))),
-      h('section', { class: 'tarjeta centrado' }, h('h2', {}, t('Fes el teu donatiu', 'Haz tu donativo')), h('p', {}, t('Tu tries l’import. No cal ser família sòcia.', 'Tú eliges el importe. No hace falta ser familia socia.')), h('div', { class: 'pago-qr' }, ui.qr(url, 210)), ui.enlace(t('Donar amb PayPal o targeta', 'Donar con PayPal o tarjeta'), url, 'paypal', 'externo'), h('p', { class: 'nota' }, t('Este botó és només per a la campanya. La quota es paga en «Quota».', 'Este botón es solo para la campaña. La cuota se paga en «Cuota».'))))
+      h('section', { class: 'tarjeta centrado' }, h('h2', {}, t('Fes el teu donatiu', 'Haz tu donativo')), h('p', {}, t('Tu tries l’import. No cal ser família sòcia.', 'Tú eliges el importe. No hace falta ser familia socia.')), h('div', { class: 'pago-qr' }, ui.qr(url, 210)), ui.enlace(t('Donar amb PayPal o targeta', 'Donar con PayPal o tarjeta'), url, 'paypal', 'externo'), h('p', { class: 'nota' }, t('Este botó és només per a la campanya. La quota es paga en «Quota».', 'Este botón es solo para la campaña. La cuota se paga en «Cuota».'))),
+      h('section', { class: 'tarjeta campana' }, h('p', { class: 'texto-largo' }, enlazar(texto)), progreso, h('div', { class: 'acciones' }, ui.boton('Compartir', function () { ui.compartir(t('Campanya de climatització', 'Campaña de climatización'), textoCompartir(['*' + t('Climatització al CEIP Mediterráneo', 'Climatización en el CEIP Mediterráneo') + '*', texto], '#/clima', i.config)) }, 'secundario', 'compartir'))))
   }
 
   /* ================= LOTERÍA ================= */
@@ -1227,7 +1251,7 @@
         [t('Qui és responsable', 'Quién es responsable'), ['AMPA del Colegio Público Mediterráneo (NIF G46277703). ' + CORREO]],
         [t('Per a què usem les dades', 'Para qué usamos los datos'), [t('Gestionar l’alta, la baixa i la condició de persona associada.', 'Gestionar el alta, la baja y la condición de persona asociada.'), t('Cobrar la quota i les activitats, i emetre els rebuts.', 'Cobrar la cuota y las actividades, y emitir los recibos.'), t('Convocar assemblees i gestionar el vot.', 'Convocar asambleas y gestionar el voto.'), t('Enviar avisos per correu, només si ho has acceptat.', 'Enviar avisos por correo, solo si lo has aceptado.')]],
         [t('Amb quina base', 'Con qué base'), [t('La relació associativa que demanes (art. 6.1.b RGPD).', 'La relación asociativa que solicitas (art. 6.1.b RGPD).'), t('L’obligació legal de portar la relació de persones associades i la comptabilitat (art. 14.1 de la Llei Orgànica 1/2002; art. 6.1.c RGPD).', 'La obligación legal de llevar la relación de personas asociadas y la contabilidad (art. 14.1 de la Ley Orgánica 1/2002; art. 6.1.c RGPD).'), t('El teu consentiment per als avisos per correu. El pots retirar en «El meu compte».', 'Tu consentimiento para los avisos por correo. Lo puedes retirar en «Mi cuenta».')]],
-        [t('Quines dades guardem', 'Qué datos guardamos'), [t('De la persona adulta: nom, correu i telèfon (opcional).', 'De la persona adulta: nombre, correo y teléfono (opcional).'), t('De l’alumnat: nom, cognoms, etapa, nivell i grup.', 'Del alumnado: nombre, apellidos, etapa, nivel y grupo.'), t('Dels pagaments: import, data, referència i número de rebut.', 'De los pagos: importe, fecha, referencia y número de recibo.'), t('Si et convida una altra persona de la família, ella ens dona el teu nom i el teu correu. Si rebutges, s’esborren.', 'Si te invita otra persona de la familia, ella nos da tu nombre y tu correo. Si rechazas, se borran.')]],
+        [t('Quines dades guardem', 'Qué datos guardamos'), [t('De la persona adulta: nom, correu i telèfon (opcional).', 'De la persona adulta: nombre, correo y teléfono (opcional).'), t('L’última vegada que has entrat, per a comptar quanta gent usa l’app. El recompte no diu qui.', 'La última vez que has entrado, para contar cuánta gente usa la app. El recuento no dice quién.'), t('De l’alumnat: nom, cognoms, etapa, nivell i grup.', 'Del alumnado: nombre, apellidos, etapa, nivel y grupo.'), t('Dels pagaments: import, data, referència i número de rebut.', 'De los pagos: importe, fecha, referencia y número de recibo.'), t('Si et convida una altra persona de la família, ella ens dona el teu nom i el teu correu. Si rebutges, s’esborren.', 'Si te invita otra persona de la familia, ella nos da tu nombre y tu correo. Si rechazas, se borran.')]],
         [t('Què no guardem', 'Qué no guardamos'), [t('Dades de salut ni de necessitats educatives especials.', 'Datos de salud ni de necesidades educativas especiales.'), t('Comptes bancaris ni targetes de les famílies.', 'Cuentas bancarias ni tarjetas de las familias.')]],
         [t('El vot', 'El voto'), [t('En les votacions obertes consta què ha votat cada persona.', 'En las votaciones abiertas consta qué ha votado cada persona.'), t('En les secretes consta que has votat, però el vot es guarda a banda, sense nom i barrejat.', 'En las secretas consta que has votado, pero el voto se guarda aparte, sin nombre y barajado.'), t('No és un secret absolut: qui administra el full de càlcul podria intentar deduir-ho amb l’historial de versions. Si cal garantia plena, s’ha de votar amb urna.', 'No es un secreto absoluto: quien administra la hoja de cálculo podría intentar deducirlo con el historial de versiones. Si hace falta garantía plena, hay que votar con urna.')]],
         [t('Qui les veu', 'Quién los ve'), [t('Les persones de la Junta Directiva de l’AFA, que poden vore les dades de les famílies per a gestionar l’associació.', 'Las personas de la Junta Directiva del AFA, que pueden ver los datos de las familias para gestionar la asociación.'), t('Google, que allotja el full de càlcul i envia els correus. PayPal, si pagues amb PayPal.', 'Google, que aloja la hoja de cálculo y envía los correos. PayPal, si pagas con PayPal.'), t('WhatsApp només s’obri si toques un botó de WhatsApp. L’app no li envia dades teues.', 'WhatsApp solo se abre si tocas un botón de WhatsApp. La app no le envía datos tuyos.')]],

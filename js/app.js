@@ -462,7 +462,7 @@
     return d && d.carnet ? { familia: d.familia ? { ref: d.familia.ref, estado: d.familia.estado } : null, carnet: d.carnet } : null
   }
   /* fin:carnet */
-  var SOLO_LECTURA = /^(info\.publica|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
+  var SOLO_LECTURA = /^(info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
 
   function fallo(codigo, mensaje) { var e = new Error(mensaje); e.codigo = codigo; return e }
 
@@ -669,7 +669,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v26'
+  var VERSION = 'v27'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)

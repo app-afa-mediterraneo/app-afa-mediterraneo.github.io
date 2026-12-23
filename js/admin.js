@@ -221,6 +221,11 @@
         kpi(n(d.pedidosPendientes), 'Comandes pendents', 'Pedidos pendientes', 'junta-tienda', at(d.pedidosPendientes)),
         kpi(n(d.inscripciones), 'Inscripcions a activitats', 'Inscripciones a actividades', 'junta-actividades', '', { pestana: 'inscritos' }),
         PERMISO.dinero() && kpi(euros(d.recaudado), 'Recaptat i confirmat', 'Recaudado y confirmado', 'junta-tesoreria', 'bien', { pestana: 'todos' })));
+      const uso = d.uso;
+      if (uso) r.append(ui.tarjeta(T('Ús de l’app', 'Uso de la app'), h('div', { class: 'adm-kpis' },
+        ...[[uso.ahora, T('Ara (15 min)', 'Ahora (15 min)')], [uso.hoy, T('Últimes 24 h', 'Últimas 24 h')], [uso.semana, T('7 dies', '7 días')], [uso.mes, T('30 dies', '30 días')], [uso.total, T('Des que es compta', 'Desde que se cuenta')]]
+          .map(([v, et]) => h('div', { class: 'adm-kpi' }, h('strong', {}, String(v)), h('span', {}, et)))),
+        nota(T('Persones que han entrat amb el seu correu. Només es veuen els totals, i no compta qui mira sense entrar.', 'Personas que han entrado con su correo. Solo se ven los totales, y no cuenta quien mira sin entrar.'))));
       const pagadas = num(d.cuotasPagadas); const total = pagadas + num(d.pendientesPago);
       if (total) r.append(ui.tarjeta(T('Quotes del curs', 'Cuotas del curso'), h('p', {}, `${pagadas} ${T('de', 'de')} ${total} ${T('famílies han pagat', 'familias han pagado')} (${Math.round(100 * pagadas / total)} %)`),
         h('progress', { class: 'adm-progreso', max: total, value: pagadas, 'aria-label': T('Quotes pagades', 'Cuotas pagadas') })));
@@ -571,7 +576,7 @@
     avisos: {
       nuevo: ['Nou avís', 'Nuevo aviso'], tit: (f) => bi(f, 'titulo'), sub: (f) => [fecha(f.fecha), etq(f.audiencia), esSi(f.fijado) && T('Fixat dalt', 'Fijado arriba')], cuerpo: (f) => bi(f, 'texto'), orden: porFecha,
       campos: [...DOS('titulo', 'Títol', 'Título', { req: true, max: 140 }), ...DOS('texto', 'Text', 'Texto', { t: 'textarea' }), { n: 'fecha', t: 'date', req: true, def: () => AFA.hoy(), et: ['Data', 'Fecha'] }, { n: 'audiencia', t: 'select', et: ['Qui el veu', 'Quién lo ve'], op: () => ops('PUBLICO', 'SOCIOS') }, { n: 'fijado', t: 'sino', et: ['Fixar dalt de tot', 'Fijar arriba del todo'] }],
-      extra: (f) => btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'aviso', id: texto(f.id), avisoId: texto(f.id) }) : difundirDirecto(bi(f, 'titulo'), textoItem(f, 'aviso', true), textoItem(f, 'aviso', false), rutaItem(f, 'aviso'))), 'secundario', 'whatsapp'),
+      extra: (f) => btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'aviso', id: texto(f.id), avisoId: texto(f.id) }) : difundirDirecto(bi(f, 'titulo'), textoItem(f, 'aviso', true), textoItem(f, 'aviso', false), rutaItem(f, 'aviso'), texto(f.audiencia) !== 'PUBLICO')), 'secundario', 'whatsapp'),
     },
     eventos: {
       nuevo: ['Nou esdeveniment', 'Nuevo evento'], tit: (f) => bi(f, 'titulo'), sub: (f) => [fecha(f.fecha), texto(f.hora), f.lugar, esSi(f.inscripcion) && `${T('Amb inscripció', 'Con inscripción')}, ${texto(f.plazas) || T('sense límit de', 'sin límite de')} ${T('places', 'plazas')}, ${precios(f)}`], cuerpo: (f) => bi(f, 'texto'), orden: porFecha,
@@ -619,7 +624,7 @@
       campos: [...DOS('pregunta', 'Pregunta', 'Pregunta', { req: true, max: 240 }), { n: 'opciones', t: 'textarea', req: true, et: ['Opcions, una per línia', 'Opciones, una por línea'], ay: ['No les canvies si ja hi ha vots.', 'No las cambies si ya hay votos.'] }, { n: 'abierta', t: 'sino', def: 'SI', et: ['Oberta', 'Abierta'] }],
       aForm: (f) => Object.assign({}, f, { opciones: texto(f.opciones).split(';').map((o) => o.trim()).join('\n') }),
       deForm: (v) => { const o = [...new Set(v.opciones.split(/[\n;]/).map((x) => x.trim()).filter(Boolean))]; if (o.length < 2) falla('Calen almenys dos opcions.', 'Hacen falta al menos dos opciones.'); return Object.assign(v, { opciones: o.join(';') }); },
-      extra: (f) => esSi(f.abierta) && btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'encuesta', id: texto(f.id) }) : difundirDirecto(bi(f, 'pregunta'), textoItem(f, 'encuesta', true), textoItem(f, 'encuesta', false), rutaItem(f, 'encuesta'))), 'secundario', 'whatsapp'),
+      extra: (f) => esSi(f.abierta) && btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'encuesta', id: texto(f.id) }) : difundirDirecto(bi(f, 'pregunta'), textoItem(f, 'encuesta', true), textoItem(f, 'encuesta', false), rutaItem(f, 'encuesta'), true)), 'secundario', 'whatsapp'),
     },
   };
 

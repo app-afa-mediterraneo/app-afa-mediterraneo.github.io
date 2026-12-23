@@ -1924,6 +1924,16 @@
       if (!sinPagar.length) throw fallo('ESTADO_INVALIDO');
       return anularPapeletas(sinPagar, s.email);
     }];
+    // El panel de la campaña es un HTML que genera la tesorería. Se enseña sin programas ni fuentes incrustadas,
+    // y solo si lleva su propia marca de «sin datos personales»: otro fichero con ese nombre no se publica.
+    const huellaVisto = (email) => env.firmar('VISTO|' + email).slice(0, 20);
+    A['campana.panel'] = ['pub', () => {
+      const x = env.panelCampana ? env.panelCampana() : null;
+      if (!x || !/sin datos personales/i.test(x.html)) return { html: '', actualizado: '' };
+      const html = String(x.html).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/@font-face\s*\{[^}]*\}/gi, '')
+        .replace('</head>', '<style>.pay-card,.toast,.no-print,button{display:none!important}body{overflow:hidden}.wrap{padding-left:0!important;padding-right:0!important}.grid-2{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))!important}table{table-layout:auto;word-break:break-word}</style></head>');
+      return { html: html, actualizado: x.actualizado };
+    }];
     A['consulta.enviar'] = ['fam', (d, s) => {
       if (leer('consultas').filter((c) => c.email === s.email && c.fecha === hoy()).length >= L.consultasDia) throw fallo('LIMITE');
       const primera = !leer('consultas').some((c) => c.fecha === hoy());
@@ -2081,6 +2091,7 @@
         borrarSi('tutores', (x) => x.email === email);
         cerrarSesiones(email);
         olvidarRastro(email, anonimo);
+        if (env.olvidarVisto) env.olvidarVisto(huellaVisto(email));
       };
       const otro = f && s.principal ? tutoresDe(f).filter((t) => t.estado === 'ACTIVO')[0] : null;
       if (f && !s.principal) olvidar(s.email);
@@ -2122,6 +2133,10 @@
       // Las cifras de dinero, solo para quien lleva los pagos.
       if (!tieneCargo(s, TESORERIA)) ['pagosPendientes', 'recaudado', 'ingresosBanco'].forEach((k) => { delete r[k]; });
       if (!tieneCargo(s, GESTION)) ['consultasAbiertas', 'correosEnCola'].forEach((k) => { delete r[k]; });
+      if (env.vistos) {
+        const vistos = env.vistos(); const desde = (min) => vistos.filter((x) => x > ms() - min * 60000).length;
+        r.uso = { ahora: desde(15), hoy: desde(24 * 60), semana: desde(7 * 24 * 60), mes: desde(30 * 24 * 60), total: vistos.length };
+      }
       return r;
     }];
     A['junta.listar'] = ['junta', (d, s) => {
@@ -2677,6 +2692,8 @@
           if (s.rol !== 'junta') throw fallo('SIN_PERMISO');
           exigirCargo(s, tiene(CARGO_ACCION, p.action) ? CARGO_ACCION[p.action] : null);
         }
+        // Para que la Junta sepa cuánta gente usa la app: una huella por persona, sin correo ni nombre.
+        if (s && env.visto) env.visto(huellaVisto(s.email));
         r = { ok: true, data: def[1](d, s) };
       } catch (e) {
         r = respuestaDe(e, i);
@@ -2699,7 +2716,7 @@
   }
 
   // Acciones que no escriben: Codigo.gs las atiende sin esperar turno.
-  const LECTURAS = ['info.publica', 'auth.yo', 'pago.datos', 'pago.previo', 'familia.mia', 'turno.listar', 'consulta.mias', 'encuesta.listar', 'escritos.listar', 'cuentas.resumen', 'asamblea.listar', 'datos.exportar',
+  const LECTURAS = ['info.publica', 'campana.panel', 'auth.yo', 'pago.datos', 'pago.previo', 'familia.mia', 'turno.listar', 'consulta.mias', 'encuesta.listar', 'escritos.listar', 'cuentas.resumen', 'asamblea.listar', 'datos.exportar',
     'junta.resumen', 'junta.listar', 'junta.banco.cruzar', 'junta.turno.apuntados', 'junta.evento.asistentes', 'junta.carnet.verificar', 'junta.asamblea.acta', 'junta.pendientes', 'junta.union.listar', 'junta.cargo.listar'];
 
   globalThis.AFALogica = { crearApi: crearApi, TABLAS: TABLAS, CONTENIDO: CONTENIDO, ESQUEMAS: ESQUEMAS, ESTADOS: ESTADOS, SINO: SINO, NUMERICAS: NUMERICAS, CONFIG_INICIAL: CONFIG_INICIAL, MENSAJES: MENSAJES, LECTURAS: LECTURAS, LIMITES: LIMITES, CARGOS_JUNTA: CARGOS_JUNTA };

@@ -119,6 +119,7 @@
     const estado = cargar();
     Object.keys(L.TABLAS).forEach((t) => { if (!Array.isArray(estado.tablas[t])) estado.tablas[t] = []; });
     const T = estado.tablas;
+    const vistos = {};
     const api = L.crearApi({
       demo: true, limites: muchos, ahora: () => new Date(), aleatorio: aleatorio, firmar: firmar,
       enviarCorreo: () => {}, // en la demo no sale ningún correo
@@ -135,6 +136,8 @@
         crear: (p) => ({ ordenId: 'DEMO|' + p.pagoId + '|' + p.importe, url: '' }),
         comprobar: (o) => { const x = o.split('|'); return { estado: 'COMPLETED', moneda: 'EUR', importe: Number(x[2]), pagoId: x[1] }; },
       },
+      panelCampana: () => ({ actualizado: new Date().toISOString().slice(0, 10), html: '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}</style></head><body><h2>Panel de muestra</h2><p>Panel público agregado · Sin datos personales</p><svg viewBox="0 0 42 42" width="140"><circle cx="21" cy="21" r="16" fill="none" stroke="#17647F" stroke-width="7"/></svg><p>Hito de control (muestra)</p></body></html>' }),
+      visto: (k) => { vistos[k] = Date.now(); }, vistos: () => Object.values(vistos),
       carpetas: {
         documentos: () => [{ id: 'demo-fichero', nombre: '2027-01-15 Acta de la Junta (muestra).pdf', categoria: 'ACTA', enlace: 'https://drive.google.com/' }],
         escritos: () => null,

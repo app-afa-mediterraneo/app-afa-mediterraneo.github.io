@@ -205,3 +205,6 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; } }
 @media print { body > :not(dialog) { display: none !important; } .dialogo { position: static; max-height: none; } .dialogo-cab .btn-icono, .no-imprimir { display: none; } }
+
+/* Panel de la campaña incrustado */
+.panel-campana { display: block; width: 100%; min-height: 200px; border: 0; margin-top: 16px; background: #FFFDF7; border-radius: 16px; }
