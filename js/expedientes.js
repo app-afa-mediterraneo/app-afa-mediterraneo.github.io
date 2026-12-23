@@ -270,7 +270,7 @@
       a.rel = 'noopener noreferrer';
     }
     const li = el('li', '',
-      el('div', 'exp-cab', el('strong', '', fecha(f.fecha)), insignia(nombreEstado(f.estado), est.color), txt(f.frente) && el('span', 'exp-sub', f.frente)),
+      el('div', 'exp-cab', el('strong', '', fecha(f.fecha)), txt(f.estado) && insignia(nombreEstado(f.estado), est.color), txt(f.frente) && el('span', 'exp-sub', f.frente)),
       el('p', 'exp-asunto', txt(f.asunto)),
       txt(f.destinatario) && el('p', 'exp-sub', `${t('A', 'A')}: ${txt(f.destinatario)}`),
       bi(f, 'resumen') && el('p', 'exp-texto', bi(f, 'resumen')),
