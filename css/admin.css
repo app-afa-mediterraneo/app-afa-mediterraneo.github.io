@@ -1,0 +1,37 @@
+/* Panel de la Junta. Solo añade lo que no cubre afa.css. */
+.adm-barra { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin: 0 0 1rem; }
+.adm-barra .campo { flex: 1 1 9rem; margin: 0; min-width: 0; }
+.adm-barra .campo:first-child { flex: 2 1 14rem; }
+.adm-barra input, .adm-barra select { width: 100%; box-sizing: border-box; }
+.adm-acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem; align-items: center; }
+.adm-pestanas { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; padding: .2rem .2rem .4rem; }
+.adm-pestana { flex: none; min-height: 44px; padding: .5rem 1rem; border: 1px solid #E9DCC6; border-radius: 999px; background: #fff; color: #0F485C; font: inherit; font-weight: 700; cursor: pointer; }
+.adm-pestana[aria-pressed="true"] { background: #17647F; border-color: #17647F; color: #fff; }
+.adm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.adm-kpi { display: flex; flex-direction: column; gap: .2rem; text-align: left; text-decoration: none; padding: .9rem 1rem; background: #fff; border: 1px solid #E9DCC6; border-left: 5px solid #17647F; border-radius: 14px; font: inherit; color: #2E2E2E; }
+.adm-kpi.atencion { border-left-color: #B94F3E; }
+.adm-kpi.bien { border-left-color: #3F7E64; }
+.adm-kpi strong { font: 700 1.6rem/1.15 Montserrat, system-ui, sans-serif; color: #0F485C; }
+.adm-kpi .icono { color: #17647F; }
+.adm-kpi span { font-size: .95rem; }
+.adm-item { padding: .85rem 0; border-top: 1px solid #E9DCC6; }
+.adm-cuenta + .adm-item, .adm-item:first-child { border-top: 0; }
+.adm-cab { display: flex; gap: .6rem; justify-content: space-between; align-items: flex-start; }
+.adm-cab > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.adm-cab > :last-child { flex: none; text-align: right; }
+.adm-sub { color: #5E6771; font-size: .92rem; overflow-wrap: anywhere; }
+.adm-texto { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0; }
+.adm-cuenta { color: #5E6771; font-size: .92rem; margin: 0 0 .5rem; }
+.adm-nota { background: #F8F0E2; border-radius: 10px; padding: .7rem .9rem; margin: .6rem 0; }
+.adm-acciones + .tarjeta { margin-top: 1rem; }
+.adm-progreso { width: 100%; accent-color: #3F7E64; }
+.adm-area { width: 100%; box-sizing: border-box; font: inherit; padding: .7rem; border: 1px solid #E9DCC6; border-radius: 10px; }
+.adm-video { width: 100%; border-radius: 12px; }
+.adm-recibo dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; }
+.adm-recibo dt { color: #5E6771; }
+.adm-recibo dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+@media print {
+  body.adm-imprime > *:not(dialog) { display: none !important; }
+  body.adm-imprime dialog { position: static; width: 100%; max-height: none; border: 0; box-shadow: none; }
+  body.adm-imprime .btn, body.adm-imprime .btn-icono { display: none !important; }
+}

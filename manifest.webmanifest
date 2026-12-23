@@ -1,0 +1,22 @@
+{
+  "name": "AFA CEIP Mediterráneo",
+  "short_name": "AFA",
+  "description": "Familias que hacen escuela",
+  "lang": "es",
+  "id": "./",
+  "start_url": "./index.html#/inicio",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFDF7",
+  "theme_color": "#17647F",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Carnet", "url": "./index.html#/carnet", "icons": [{ "src": "img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Agenda", "url": "./index.html#/agenda", "icons": [{ "src": "img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Canal AFA", "url": "./index.html#/canal", "icons": [{ "src": "img/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

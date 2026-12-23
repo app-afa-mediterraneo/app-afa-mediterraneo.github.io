@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>AFA CEIP Mediterráneo</title>
+<meta name="description" content="App de las familias del CEIP Mediterráneo: avisos, agenda, comedor, carnet, cuota y asambleas.">
+<meta name="theme-color" content="#17647F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AFA">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preload" href="img/fonts/Montserrat_700Bold.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="css/afa.css">
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+<a id="saltar" class="saltar" href="#principal">Ir al contenido</a>
+<div id="cinta" class="cinta" hidden></div>
+<div class="marco">
+  <nav id="lateral" class="lateral"></nav>
+  <div class="columna">
+    <header id="cabecera" class="cabecera"></header>
+    <main id="principal" class="principal"></main>
+  </div>
+</div>
+<nav id="barra" class="barra"></nav>
+<div id="tirar" class="tirar" aria-hidden="true"></div>
+<div id="avisos-flotantes" class="avisos-flotantes" aria-live="polite"></div>
+<noscript><p style="padding:24px">Esta app necesita JavaScript. / Aquesta app necessita JavaScript.<br>ampa.mediterraneo.pto@gmail.com</p></noscript>
+<script src="js/config.js"></script>
+<script src="js/vendor/qr.js"></script>
+<script src="js/logica.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/app.js"></script>
+<script src="js/familia.js"></script>
+<script src="js/admin.js"></script>
+<script src="js/expedientes.js"></script>
+<script src="js/participacion.js"></script>
+<!-- AFA.iniciar() lo lanza app.js al terminar la carga (la política de seguridad no admite scripts en línea). -->
+</body>
+</html>
