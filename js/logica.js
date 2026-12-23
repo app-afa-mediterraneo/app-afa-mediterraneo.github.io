@@ -1009,6 +1009,8 @@
     // Reservas sin pagar que se dejan: quedan ANULADAS y vuelven a estar disponibles. Si iban en un pago pendiente, ese pago se anula
     // y sus otras papeletas siguen reservadas, sin pago.
     function anularPapeletas(lista, actor) {
+      lista = lista.filter((x) => x.entrega !== 'ENTREGADA');
+      if (!lista.length) throw fallo('NO_ENCONTRADO');
       const ids = lista.map((x) => x.pagoId).filter((x, i, l) => x && l.indexOf(x) === i);
       const pagos = leer('pagos').filter((p) => ids.indexOf(p.id) >= 0 && p.estado === 'PENDIENTE');
       sinCobrarEnPaypal(pagos);
@@ -2137,7 +2139,7 @@
       // Primero se confirma lo que PayPal ya cobró, antes de anular sus papeletas o pedidos.
       sinCobro(suyo('pagos', 'PENDIENTE'));
       Object.keys(LISTAS).forEach((t) => leer(t).filter((x) => x.familiaId === f.id && x.estado !== 'BAJA').forEach((x) => darDeBaja(t, x, true)));
-      suyo('papeletas', 'RESERVADA').forEach((x) => actualizar('papeletas', x, { estado: 'ANULADA', pagoId: '' }));
+      suyo('papeletas', 'RESERVADA').filter((x) => x.entrega !== 'ENTREGADA').forEach((x) => actualizar('papeletas', x, { estado: 'ANULADA', pagoId: '' }));
       suyo('pedidos', 'PENDIENTE').concat(suyo('pedidos', 'SOLICITADO')).forEach((x) => actualizar('pedidos', x, { estado: 'ANULADO' }));
       sinCobro(suyo('pagos', 'PENDIENTE')).forEach((x) => actualizar('pagos', x, { estado: 'RECHAZADO' }));
     }
@@ -2210,6 +2212,7 @@
       // Un escrito OCULTO puede llevar datos personales sin revisar: solo lo ve quien lo gestiona.
       if ((t === 'escritos' || t === 'reclamaciones') && !tieneCargo(s, GESTION)) filas = filas.filter((x) => x.audiencia !== 'OCULTO');
       // Quien no ha renovado sale como pendiente, aunque la hoja conserve el curso que pagó.
+      if (t === 'ventas_loteria' && !tieneCargo(s, GESTION)) filas = filas.map((x) => Object.assign({}, x, { contacto: '' }));
       if (t === 'familias') filas = filas.map((f) => Object.assign(familiaVista(f), { estado: debeCuota(f) ? 'PENDIENTE_PAGO' : f.estado }));
       if (t === 'encuestas') { const v = leer('encuestas_votos'); return filas.map((e) => Object.assign(e, { resultados: resultadosEncuesta(e, v) })); }
       if (['pedidos', 'inscripciones', 'papeletas'].indexOf(t) >= 0) {
@@ -2583,8 +2586,10 @@
     A['junta.loteria.venta.anular'] = ['junta', (d, s) => {
       const v = porId('ventas_loteria', d.id);
       if (v.estado !== 'VALIDA') throw fallo('ESTADO_INVALIDO');
+      if (porId('sorteos', v.sorteoId).fecha <= hoy()) throw fallo('CERRADO');
       auditar(s.email, 'loteria.venta.anular', v.id);
-      return actualizar('ventas_loteria', v, { estado: 'ANULADA' });
+      const fila = actualizar('ventas_loteria', v, { estado: 'ANULADA' });
+      return tieneCargo(s, GESTION) ? fila : Object.assign({}, fila, { contacto: '' });
     }];
     // Quién lleva qué números y cuánto le toca. Solo cuentan las papeletas cobradas.
     function titularesDe(x) {
