@@ -335,7 +335,7 @@
         s = { ingresos: num(r.ingresos), gastos: num(r.gastos), saldo: vacio(r.saldo) ? num(r.ingresos) - num(r.gastos) : num(r.saldo), partidas }
       }
       if (!movs.length && !s.ingresos && !s.gastos) return void caja.append(ui.vacio(t('Tresoreria encara no ha publicat moviments.', 'Tesorería aún no ha publicado movimientos.')))
-      caja.append(nota(t('Moviments publicats per Tresoreria. El detall es presenta en l’assemblea.', 'Movimientos publicados por Tesorería. El detalle se presenta en la asamblea.')), tarjetaTotales(s))
+      caja.append(nota(t('Comptes del curs des de l’1 d’agost, sense la campanya de climatització. De la loteria només compta el benefici. El detall es presenta en l’assemblea.', 'Cuentas del curso desde el 1 de agosto, sin la campaña de climatización. De la lotería solo cuenta el beneficio. El detalle se presenta en la asamblea.')), tarjetaTotales(s))
       if (s.partidas.length) caja.append(ui.tarjeta(t('Per partides', 'Por partidas'), tabla([t('Partida', 'Partida'), t('Ingressos', 'Ingresos'), t('Despeses', 'Gastos')], s.partidas.sort((a, b) => b.ingresos + b.gastos - a.ingresos - a.gastos).map((p) => [p.nombre, ui.euros(p.ingresos), ui.euros(p.gastos)]))))
       if (movs.length) caja.append(ui.tarjeta(t('Moviments', 'Movimientos'), tabla([t('Data', 'Fecha'), t('Concepte', 'Concepto'), t('Import', 'Importe')], movs.map((m) => [ui.fecha(m.fecha), m.concepto, (/^GASTO$/i.test(m.tipo || '') ? '−' : '+') + ui.euros(num(m.importe))]))))
     }
