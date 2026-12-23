@@ -2570,6 +2570,7 @@
     A['junta.pedido.anular'] = ['junta', (d, s) => {
       const p = porId('pedidos', d.id);
       if (p.estado !== 'SOLICITADO' && p.estado !== 'PENDIENTE') throw fallo('ESTADO_INVALIDO');
+      if (p.estado === 'PENDIENTE') exigirCargo(s, TESORERIA); // anula también un pago
       return anularPedido(p, s.email);
     }];
     A['junta.pedido.entregar'] = ['junta', (d, s) => {
