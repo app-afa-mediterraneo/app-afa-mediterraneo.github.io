@@ -77,7 +77,7 @@
   const SECRETARIA = ['PRESIDENCIA', 'SECRETARIA'];
   const GESTION = ['PRESIDENCIA', 'SECRETARIA', 'TESORERIA'];
   const CARGO_ACCION = {
-    'junta.pago.confirmar': TESORERIA, 'junta.pago.rechazar': TESORERIA, 'junta.pago.registrar': TESORERIA, 'junta.pago.anular': TESORERIA, 'junta.familia.cuota': TESORERIA, 'junta.papeleta.anular': TESORERIA,
+    'junta.pago.confirmar': TESORERIA, 'junta.pago.rechazar': TESORERIA, 'junta.pago.registrar': TESORERIA, 'junta.pago.anular': TESORERIA, 'junta.familia.cuota': TESORERIA, 'junta.papeleta.anular': TESORERIA, 'junta.familia.alta': TESORERIA,
     'junta.banco.cruzar': TESORERIA, 'junta.banco.confirmar': TESORERIA, 'junta.banco.descartar': TESORERIA, 'junta.config.guardar': TESORERIA,
     'junta.asamblea.guardar': SECRETARIA, 'junta.asamblea.convocar': SECRETARIA, 'junta.asamblea.acta': SECRETARIA, 'junta.asamblea.sala': SECRETARIA, 'junta.familia.baja': SECRETARIA,
     'junta.punto.guardar': SECRETARIA, 'junta.punto.estado': SECRETARIA, 'junta.socios.importar': SECRETARIA, 'junta.union.listar': SECRETARIA, 'junta.union.responder': SECRETARIA, 'junta.escritos.importar': SECRETARIA,
@@ -2178,6 +2178,20 @@
       ids.forEach((id) => { try { out.push(calcularPago(tipo, f, id)); } catch (e) { if (!e.codigo) throw e; } });
       return out;
     }
+    // Quien paga en mano y todavía no está: se crea la familia y después se le cobra.
+    // El consentimiento queda vacío: lo da la propia familia la primera vez que entra.
+    A['junta.familia.alta'] = ['junta', (d, s) => {
+      const email = correo(d.email);
+      const alumnos = listaAlumnos(d.alumnos);
+      const claves = alumnos.map(claveAlumno);
+      const conocidos = leer('familias').filter((x) => x.estado !== 'BAJA').map((x) => x.id);
+      if (familiaDe(email) || leer('tutores').some((x) => x.email === email)) throw fallo('FAMILIA_EXISTE', 'correo');
+      if (leer('alumnos').some((a) => conocidos.indexOf(a.familiaId) >= 0 && claves.indexOf(claveAlumno(a)) >= 0)) throw fallo('FAMILIA_EXISTE', 'alumno');
+      const f = insertar('familias', { ref: refFamilia(maxRef() + 1), nombre: linea(d.nombre, 'nombre', 100), email: email, telefono: telefono(d.telefono), estado: 'PENDIENTE_PAGO', curso: config().curso, comunicaciones: 'NO', consentimiento: '' });
+      ponerAlumnos(f, alumnos);
+      auditar(s.email, 'junta.familia.alta', f.id);
+      return f;
+    }];
     A['junta.pago.registrar'] = ['junta', (d, s) => {
       const f = porId('familias', d.familiaId);
       if (f.estado === 'BAJA') throw fallo('NO_ENCONTRADO');

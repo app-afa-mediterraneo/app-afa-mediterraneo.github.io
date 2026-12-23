@@ -341,14 +341,31 @@
         r.append(pestanas([
           def('pendientes', ['Per comprovar', 'Por comprobar'], (z) => lista(z, true)),
           def('banco', ['Creuar amb el banc', 'Cruzar con el banco'], (z) => banco(z, d, de, recargar)),
-          def('registrar', ['Cobrar en mà', 'Cobrar en mano'], (z) => registrar(z, d, params.familiaId, () => { actual = 'todos'; recargar(); })),
+          def('registrar', ['Cobrar en mà', 'Cobrar en mano'], (z) => registrar(z, d, params.familiaId, () => { actual = 'todos'; recargar(); }, (id) => { params.familiaId = id; actual = 'registrar'; recargar(); })),
           def('todos', ['Tots i rebuts', 'Todos y recibos'], (z) => lista(z, false)),
         ], actual));
       });
     },
   });
 
-  function registrar(z, d, familiaId, hecho) {
+  function nuevaFamilia(hecho) {
+    const x = formulario([
+      { n: 'nombre', req: true, et: ['Nom de la mare, pare o tutor/a', 'Nombre de la madre, padre o tutor/a'] },
+      { n: 'email', t: 'email', req: true, et: ['Correu (amb el que entrarà en l’app)', 'Correo (con el que entrará en la app)'] },
+      { n: 'telefono', t: 'tel', et: ['Telèfon (opcional)', 'Teléfono (opcional)'] },
+      { n: 'alumno', req: true, et: ['Nom de l’alumne/a', 'Nombre del alumno/a'] },
+      { n: 'apellidos', req: true, et: ['Cognoms de l’alumne/a', 'Apellidos del alumno/a'] },
+      { n: 'curso', t: 'select', req: true, et: ['Curs', 'Curso'], op: [['', T('Tria el curs', 'Elige el curso')], ...[3, 4, 5].map((n) => [`INFANTIL-${n}`, cursoAl({ etapa: 'INFANTIL', nivel: n })]), ...[1, 2, 3, 4, 5, 6].map((n) => [`PRIMARIA-${n}`, cursoAl({ etapa: 'PRIMARIA', nivel: n })])] },
+      { n: 'grupo', et: ['Grup (A, B…)', 'Grupo (A, B…)'] },
+    ], {}, T('Crear família', 'Crear familia'), async (v) => {
+      const [etapa, nivel] = String(v.curso).split('-');
+      const nueva = await AFA.api('junta.familia.alta', { nombre: v.nombre, email: v.email, telefono: v.telefono, alumnos: [{ nombre: v.alumno, apellidos: v.apellidos, etapa, nivel: Number(nivel), grupo: v.grupo || '' }] });
+      dlg.close(); avisar(T('Família creada. Ara registra el cobrament.', 'Familia creada. Ahora registra el cobro.')); hecho(texto(nueva.id));
+    });
+    const dlg = ui.dialogo(T('Nova família', 'Nueva familia'), [x.nodo, nota(T('Per a germans, la família afig la resta des de l’app.', 'Para hermanos, la familia añade el resto desde la app.'))]);
+  }
+
+  function registrar(z, d, familiaId, hecho, recargaCon) {
     const activas = d.familias.filter((f) => f.estado !== 'BAJA').sort(porNombre);
     const opc = (q) => activas.filter((f) => !q || coincide(q, [f.nombre, f.ref, f.email])).map((f) => [texto(f.id), nombreFam(f)]);
     const aviso = h('div', {});
@@ -382,6 +399,7 @@
     c.tipo.addEventListener('change', pone);
     if (familiaId) pone();
     revisa();
+    z.append(acciones(btn(T('Nova família', 'Nueva familia'), () => nuevaFamilia(recargaCon))));
     z.append(ui.tarjeta(T('Datàfon, efectiu o ingrés que ja has rebut', 'Datáfono, efectivo o ingreso que ya has recibido'), f.nodo));
   }
 
