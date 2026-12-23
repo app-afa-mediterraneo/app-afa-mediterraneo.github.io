@@ -125,8 +125,10 @@
       db: {
         leer: (t) => T[t].map((f) => Object.assign({}, f)),
         insertar: (t, o) => { T[t].push(Object.assign({}, o)); },
+        insertarVarios: (t, l) => { l.forEach((o) => T[t].push(Object.assign({}, o))); },
         actualizar: (t, id, c) => { const f = T[t].filter((x) => x.id === id)[0]; if (f) Object.assign(f, c); },
         borrar: (t, id) => { T[t] = T[t].filter((x) => x.id !== id); },
+        borrarVarios: (t, ids) => { T[t] = T[t].filter((x) => ids.indexOf(x.id) < 0); },
       },
       // PayPal simulado: no se conecta con nadie ni mueve dinero.
       paypal: {

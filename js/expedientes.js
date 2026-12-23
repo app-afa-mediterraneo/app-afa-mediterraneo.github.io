@@ -193,9 +193,10 @@
   const ordenar = (filas) => filas.slice().sort((a, b) =>
     iso(b.fecha).localeCompare(iso(a.fecha)) || txt(b.n).localeCompare(txt(a.n), undefined, { numeric: true }));
   function enlaceSeguro(v) {
+    if (typeof AFA.enlaceSeguro === 'function') return AFA.enlaceSeguro(txt(v)) || '';
     try {
       const u = new URL(txt(v));
-      return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
+      return u.protocol === 'https:' && !u.username && !u.password ? u.href : '';
     } catch (e) { return ''; }
   }
 
@@ -322,22 +323,31 @@
     const f = filtros(escritos, { frente: clave(params && params.frente), estado: clave(params && params.estado) }, pintar);
     const tLinea = AFA.ui.tarjeta(t('Escrits presentats', 'Escritos presentados'), f.nodo, cuenta, linea);
 
+    function textoReclamacion(x) {
+      const ruta = '#/escritos?frente=' + encodeURIComponent(txt(x.frente));
+      const url = AFA.enlaceApp ? AFA.enlaceApp(ruta) : '';
+      return ['*' + bi(x, 'titulo') + '*', bi(x, 'situacion'), bi(x, 'siguiente_paso') ? `${t('Pas següent', 'Siguiente paso')}: ${bi(x, 'siguiente_paso')}` : '', url, 'AFA CEIP Mediterráneo'].filter(Boolean).join('\n\n');
+    }
     if (reclamaciones.length) {
       raiz.append(AFA.ui.tarjeta(t('Reclamacions en marxa', 'Reclamaciones en marcha'), reclamaciones.map((x) => {
         const suyos = txt(x.frente) ? escritos.filter((e) => clave(e.frente) === clave(x.frente)) : [];
+        const aud = audiencia(x);
+        const compartible = aud === 'PUBLICO' || aud === 'SOCIOS';
         return el('article', 'exp-item',
           el('h3', '', bi(x, 'titulo')),
           bi(x, 'situacion') && el('p', 'exp-texto', bi(x, 'situacion')),
           bi(x, 'siguiente_paso') && el('p', 'exp-texto', el('strong', '', `${t('Pas següent', 'Siguiente paso')}: `), bi(x, 'siguiente_paso')),
           txt(x.actualizado) && el('p', 'exp-sub', `${t('Actualitzat', 'Actualizado')}: ${fecha(x.actualizado)}`),
-          suyos.length > 0 && el('div', 'exp-acciones', boton(`${t('Veure els seus escrits', 'Ver sus escritos')} (${suyos.length})`, () => {
-            f.frente.value = clave(x.frente);
-            f.estado.value = '';
-            f.buscar.value = '';
-            pintar();
-            tLinea.scrollIntoView({ block: 'start' });
-            f.frente.focus({ preventScroll: true });
-          })));
+          (suyos.length > 0 || compartible) && el('div', 'exp-acciones',
+            suyos.length > 0 && boton(`${t('Veure els seus escrits', 'Ver sus escritos')} (${suyos.length})`, () => {
+              f.frente.value = clave(x.frente);
+              f.estado.value = '';
+              f.buscar.value = '';
+              pintar();
+              tLinea.scrollIntoView({ block: 'start' });
+              f.frente.focus({ preventScroll: true });
+            }),
+            compartible && boton('Compartir', () => AFA.ui.compartir(bi(x, 'titulo'), textoReclamacion(x)))));
       })));
     }
 
@@ -460,9 +470,15 @@
     ['902', '2026-10-02', '12:30', 'Biblioteca (exemple)', 'Ajuntament de prova', 'Sol·licitud de llibres per a la biblioteca', 'PROVA-0002', 'EXP-DEMO-2', '', 'RESUELTO', '', '', ''].join('\t'),
   ].join('\n');
 
+  const puedeEscritos = () => Boolean(AFA.sesion && (AFA.sesion.todo || /presid|secret/i.test(String(AFA.sesion.cargo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''))));
+
   // ---------- Pantalla de Junta ----------
   async function pintarJunta(contenedor) {
     estilos();
+    if (!puedeEscritos()) {
+      contenedor.append(AFA.ui.aviso(t('Els escrits i reclamacions els porten Presidència i Secretaria.', 'Los escritos y reclamaciones los llevan Presidencia y Secretaría.'), 'alerta'));
+      return;
+    }
     const raiz = el('div', 'exp adm');
     const est = zonaEstado();
     const zonaImportar = el('div');
@@ -686,6 +702,11 @@
               [t('Pas següent (valencià)', 'Siguiente paso (valenciano)'), r.siguiente_paso_va], [t('Pas següent (castellà)', 'Siguiente paso (castellano)'), r.siguiente_paso_es],
             ], REVISAR_RECL), 'primario'),
             aud !== 'OCULTO' && botonOcultar('reclamaciones', r, CAMPOS_RECLAMACION),
+            (aud === 'PUBLICO' || aud === 'SOCIOS') && boton('Compartir', () => {
+              const ruta = '#/escritos?frente=' + encodeURIComponent(txt(r.frente));
+              const url = AFA.enlaceApp ? AFA.enlaceApp(ruta) : '';
+              AFA.ui.compartir(bi(r, 'titulo'), ['*' + bi(r, 'titulo') + '*', bi(r, 'situacion'), bi(r, 'siguiente_paso') ? `${t('Pas següent', 'Siguiente paso')}: ${bi(r, 'siguiente_paso')}` : '', url, 'AFA CEIP Mediterráneo'].filter(Boolean).join('\n\n'));
+            }),
             boton(t('Esborrar', 'Borrar'), () => dialogo(t('Esborrar la reclamació', 'Borrar la reclamación'),
               el('p', '', `${bi(r, 'titulo')}. ${t('No es pot desfer. Els escrits no s\'esborren.', 'No se puede deshacer. Los escritos no se borran.')}`),
               t('Esborrar', 'Borrar'), 'coral', async () => {
@@ -713,6 +734,7 @@
   // Sin devolver la promesa: la pantalla pinta su propia carga y sus errores.
   AFA.pantalla('escritos', { zona: 'familia', titulo: { va: 'Escrits i reclamacions', es: 'Escritos y reclamaciones' }, icono: 'documentos', menu: true, orden: 75,
     render(contenedor, params) { pintarFamilia(contenedor, params); } });
-  AFA.pantalla('junta-escritos', { zona: 'junta', titulo: { va: 'Escrits i reclamacions', es: 'Escritos y reclamaciones' }, icono: 'documentos', menu: true, orden: 75,
+  AFA.pantalla('junta-escritos', { zona: 'junta', titulo: { va: 'Escrits i reclamacions', es: 'Escritos y reclamaciones' }, icono: 'documentos', orden: 75,
+    get menu() { return AFA.esJunta() && puedeEscritos(); },
     render(contenedor) { pintarJunta(contenedor); } });
 })();

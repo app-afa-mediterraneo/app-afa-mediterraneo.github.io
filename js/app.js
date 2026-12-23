@@ -365,18 +365,55 @@
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(texto).then(ok, manual)
     return Promise.resolve(manual())
   }
+  AFA.urlApp = ''
+  AFA.canalWhatsapp = null
+  AFA.enlaceApp = function (ruta, base) {
+    var u = AFA.enlaceSeguro(base) || AFA.urlApp || (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : '')
+    if (!u) return ''
+    if (!ruta) return u
+    var r = String(ruta).trim()
+    if (!r) return u
+    return u.replace(/\/?$/, '/') + (r.indexOf('#') === 0 ? r : '#/' + r)
+  }
   AFA.enlaceWhatsapp = function (texto, telefono) {
     var n = String(telefono || '').replace(/\D/g, '')
     if (n.length === 9) n = '34' + n
     return 'https://wa.me/' + n + '?text=' + encodeURIComponent(texto)
   }
-  ui.compartir = function (titulo, texto) {
-    return ui.dialogo('Compartir', [h('p', { class: 'cita' }, texto), h('div', { class: 'pila' },
-      ui.enlace('WhatsApp', AFA.enlaceWhatsapp(texto), 'whatsapp', 'whatsapp'),
+  ui.compartir = function (titulo, texto, opciones) {
+    var ops = opciones || {}
+    var textos = ops.textos
+    var actual = texto
+    var vista = h('p', { class: 'cita' }, actual)
+    var enlaceWa = ui.enlace('WhatsApp', AFA.enlaceWhatsapp(actual), 'whatsapp', 'whatsapp')
+    var canal = AFA.enlaceSeguro(ops.canal || AFA.canalWhatsapp)
+    var distinto = textos && textos.va && textos.es && textos.va !== textos.es
+    var botones = []
+    function poner(t) {
+      actual = t
+      vista.textContent = t
+      if (enlaceWa) enlaceWa.setAttribute('href', AFA.enlaceWhatsapp(t))
+    }
+    var selector = distinto ? h('div', { class: 'pestanas', role: 'group', 'aria-label': 'Idioma' }, [['ambos', 'VA + ES'], ['es', 'Castellano'], ['va', 'Valencià']].map(function (l, i) {
+      var b = h('button', { type: 'button', 'aria-pressed': i === 0 ? 'true' : 'false', onclick: function () {
+        botones.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)) })
+        poner(l[0] === 'ambos' ? (textos.ambos || texto) : textos[l[0]])
+      } }, l[1])
+      botones.push(b)
+      return b
+    })) : null
+    return ui.dialogo('Compartir', [selector, vista, h('div', { class: 'pila' },
+      enlaceWa,
+      canal ? ui.boton(AFA.t('Copiar i obrir el canal', 'Copiar y abrir el canal'), function () {
+        return ui.copiar(actual).then(function () {
+          avisoFlotante(AFA.t('Text copiat. Apega’l en el canal de WhatsApp.', 'Texto copiado. Pégalo en el canal de WhatsApp.'), 'info')
+          window.open(canal, '_blank', 'noopener,noreferrer')
+        })
+      }, 'secundario', 'whatsapp') : null,
       navigator.share ? ui.boton(AFA.t('Altres aplicacions', 'Otras aplicaciones'), function () {
-        return navigator.share({ title: titulo, text: texto }).catch(function (e) { if (e.name !== 'AbortError') throw e })
+        return navigator.share({ title: titulo, text: actual }).catch(function (e) { if (e.name !== 'AbortError') throw e })
       }, 'secundario', 'compartir') : null,
-      ui.boton(AFA.t('Copiar el text', 'Copiar el texto'), function () { return ui.copiar(texto) }, 'secundario', 'copiar'))])
+      ui.boton(AFA.t('Copiar el text', 'Copiar el texto'), function () { return ui.copiar(actual) }, 'secundario', 'copiar'))])
   }
   ui.descargar = function (nombre, contenido, mime) {
     var u = URL.createObjectURL(new Blob([contenido], { type: mime }))
@@ -391,7 +428,7 @@
   var arranque = {} // lo público se guarda en el móvil para pintar al abrir la app sin esperar
   var VIGENCIA_PUBLICO = 24 * 3600000
   // Lo guardado puede llevar contenido de la sesión (avisos a socias, documentos de la Junta): se borra al salir o al cambiar de usuario.
-  function olvidarGuardado() { almacen.poner('sesion', null); almacen.poner('info.publicaes', null); almacen.poner('info.publicava', null); arranque = {} }
+  function olvidarGuardado() { almacen.poner('sesion', null); almacen.poner('info.publicaes', null); almacen.poner('info.publicava', null); almacen.poner('familia.mia', null); arranque = {} }
   var CACHEABLES = { 'info.publica': 1, 'familia.mia': 1 }
   var SOLO_LECTURA = /^(info\.publica|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
 
@@ -440,7 +477,7 @@
       arranque[clave] = true
       var guardado = null
       try { var copiaLocal = JSON.parse(almacen.leer(clave)); if (copiaLocal && Date.now() - copiaLocal.t < VIGENCIA_PUBLICO) guardado = copiaLocal.d } catch (e) { /* copia ilegible */ }
-      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado) } }
+      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); ponerCanal(guardado); cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado) } }
     }
     var previa = clave && cache[clave]
     if (previa && Date.now() - previa.t < 60000) return previa.p.then(copia)
@@ -459,7 +496,11 @@
           AFA.paypalSandbox = !!(r.data && r.data.config && r.data.config.paypal_sandbox === true)
           ponerLoteria(r.data && r.data.sorteos)
           ponerBlog(r.data)
+          ponerCanal(r.data)
           if (clave && token === usado) almacen.poner(clave, JSON.stringify({ t: Date.now(), d: r.data }))
+        }
+        if (action === 'familia.mia' && clave && token === usado) {
+          almacen.poner('familia.mia', JSON.stringify({ t: Date.now(), d: r.data }))
         }
         return r.data
       }
@@ -482,6 +523,19 @@
     if (clave) {
       var entrada = (cache[clave] = { t: Date.now(), p: p })
       p.catch(function () { if (cache[clave] === entrada) delete cache[clave] })
+      if (action === 'familia.mia') {
+        return p.then(copia, function (e) {
+          if (e.codigo === 'SIN_CONEXION' && token === usado) {
+            var miaGuardada = null
+            try { var g = JSON.parse(almacen.leer('familia.mia')); if (g && Date.now() - g.t < VIGENCIA_PUBLICO) miaGuardada = g.d } catch (x) { /* copia ilegible */ }
+            if (miaGuardada) {
+              avisoFlotante(AFA.t('Sense connexió: mostrant l’última còpia guardada.', 'Sin conexión: mostrando la última copia guardada.'), 'alerta')
+              return copia(miaGuardada)
+            }
+          }
+          throw e
+        })
+      }
       return p.then(copia)
     }
     return p
@@ -575,7 +629,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v22'
+  var VERSION = 'v23'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)
@@ -630,6 +684,11 @@
     if (url === AFA.blog) return
     AFA.blog = url
     pintarMarco()
+  }
+  function ponerCanal(d) {
+    var c = (d && d.config) || {}
+    AFA.urlApp = AFA.enlaceSeguro(c.url_app) || ''
+    AFA.canalWhatsapp = AFA.enlaceSeguro(c.whatsapp_canal)
   }
   AFA.esJunta = function () { return !!(AFA.sesion && AFA.sesion.rol === 'junta') }
 

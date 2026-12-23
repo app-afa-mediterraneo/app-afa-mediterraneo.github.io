@@ -570,11 +570,12 @@
     avisos: {
       nuevo: ['Nou avís', 'Nuevo aviso'], tit: (f) => bi(f, 'titulo'), sub: (f) => [fecha(f.fecha), etq(f.audiencia), esSi(f.fijado) && T('Fixat dalt', 'Fijado arriba')], cuerpo: (f) => bi(f, 'texto'), orden: porFecha,
       campos: [...DOS('titulo', 'Títol', 'Título', { req: true, max: 140 }), ...DOS('texto', 'Text', 'Texto', { t: 'textarea' }), { n: 'fecha', t: 'date', req: true, def: () => AFA.hoy(), et: ['Data', 'Fecha'] }, { n: 'audiencia', t: 'select', et: ['Qui el veu', 'Quién lo ve'], op: () => ops('PUBLICO', 'SOCIOS') }, { n: 'fijado', t: 'sino', et: ['Fixar dalt de tot', 'Fijar arriba del todo'] }],
-      extra: (f) => PERMISO.familias() && btn(T('Difondre', 'Difundir'), () => AFA.ir('junta-difusion', { avisoId: texto(f.id) }), 'secundario', 'whatsapp'),
+      extra: (f) => btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'aviso', id: texto(f.id), avisoId: texto(f.id) }) : difundirDirecto(bi(f, 'titulo'), textoItem(f, 'aviso', true), textoItem(f, 'aviso', false), rutaItem(f, 'aviso'))), 'secundario', 'whatsapp'),
     },
     eventos: {
       nuevo: ['Nou esdeveniment', 'Nuevo evento'], tit: (f) => bi(f, 'titulo'), sub: (f) => [fecha(f.fecha), texto(f.hora), f.lugar, esSi(f.inscripcion) && `${T('Amb inscripció', 'Con inscripción')}, ${texto(f.plazas) || T('sense límit de', 'sin límite de')} ${T('places', 'plazas')}, ${precios(f)}`], cuerpo: (f) => bi(f, 'texto'), orden: porFecha,
       campos: [...DOS('titulo', 'Títol', 'Título', { req: true, max: 140 }), { n: 'fecha', t: 'date', req: true, et: ['Data', 'Fecha'] }, { n: 'hora', t: 'time', et: ['Hora', 'Hora'] }, { n: 'lugar', et: ['Lloc', 'Lugar'], max: 140 }, ...DOS('texto', 'Text', 'Texto', { t: 'textarea' }), { n: 'inscripcion', t: 'sino', et: ['Cal apuntar-se', 'Hay que apuntarse'] }, { n: 'plazas', t: 'number', min: 0, et: ['Places (si cal apuntar-se)', 'Plazas (si hay que apuntarse)'] }, ...PRECIOS],
+      extra: (f) => btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'evento', id: texto(f.id) }) : difundirDirecto(bi(f, 'titulo'), textoItem(f, 'evento', true), textoItem(f, 'evento', false), rutaItem(f, 'evento'))), 'secundario', 'whatsapp'),
     },
     comedor: {
       nuevo: ['Afegir un dia', 'Añadir un día'], tit: (f) => fecha(f.fecha), sub: () => [], cuerpo: (f) => bi(f, 'menu'), orden: porFecha,
@@ -609,6 +610,7 @@
     sorteos: {
       nuevo: ['Nou sorteig', 'Nuevo sorteo'], tit: (f) => `${bi(f, 'nombre')}${texto(f.numero) ? ` · ${f.numero}` : ''}`, sub: (f) => [fecha(f.fecha), euros(f.precio_papeleta), `${T('donatiu', 'donativo')} ${euros(f.donativo)}`, `${texto(f.disponibles)} ${T('disponibles', 'disponibles')}`, esSi(f.abierto) ? T('Venda oberta', 'Venta abierta') : T('Venda tancada', 'Venta cerrada')], orden: porFecha,
       campos: [...DOS('nombre', 'Nom', 'Nombre', { req: true, max: 140 }), { n: 'numero', et: ['Número', 'Número'], max: 20 }, { n: 'fecha', t: 'date', req: true, et: ['Data del sorteig', 'Fecha del sorteo'] }, { n: 'precio_papeleta', t: 'euros', req: true, et: ['Preu de la papereta (€)', 'Precio de la papeleta (€)'] }, { n: 'donativo', t: 'euros', et: ['Part que és donatiu (€)', 'Parte que es donativo (€)'] }, { n: 'disponibles', t: 'number', min: 0, req: true, et: ['Paperetes disponibles', 'Papeletas disponibles'] }, { n: 'abierto', t: 'sino', def: 'SI', et: ['Venda oberta', 'Venta abierta'] }],
+      extra: (f) => btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'sorteo', id: texto(f.id) }) : difundirDirecto(bi(f, 'nombre'), textoItem(f, 'sorteo', true), textoItem(f, 'sorteo', false), rutaItem(f, 'sorteo'))), 'secundario', 'whatsapp'),
     },
     encuestas: {
       nuevo: ['Nova enquesta', 'Nueva encuesta'], tit: (f) => bi(f, 'pregunta'), sub: (f) => [esSi(f.abierta) ? T('Oberta', 'Abierta') : T('Tancada', 'Cerrada')], cuerpo: (f) => texto(f.opciones).split(';').map((o) => '• ' + o.trim()).join('\n'),
@@ -616,6 +618,7 @@
       campos: [...DOS('pregunta', 'Pregunta', 'Pregunta', { req: true, max: 240 }), { n: 'opciones', t: 'textarea', req: true, et: ['Opcions, una per línia', 'Opciones, una por línea'], ay: ['No les canvies si ja hi ha vots.', 'No las cambies si ya hay votos.'] }, { n: 'abierta', t: 'sino', def: 'SI', et: ['Oberta', 'Abierta'] }],
       aForm: (f) => Object.assign({}, f, { opciones: texto(f.opciones).split(';').map((o) => o.trim()).join('\n') }),
       deForm: (v) => { const o = [...new Set(v.opciones.split(/[\n;]/).map((x) => x.trim()).filter(Boolean))]; if (o.length < 2) falla('Calen almenys dos opcions.', 'Hacen falta al menos dos opciones.'); return Object.assign(v, { opciones: o.join(';') }); },
+      extra: (f) => esSi(f.abierta) && btn(T('Difondre', 'Difundir'), () => (PERMISO.familias() ? AFA.ir('junta-difusion', { tipo: 'encuesta', id: texto(f.id) }) : difundirDirecto(bi(f, 'pregunta'), textoItem(f, 'encuesta', true), textoItem(f, 'encuesta', false), rutaItem(f, 'encuesta'))), 'secundario', 'whatsapp'),
     },
   };
 
@@ -677,7 +680,13 @@
       if (new Set(nuevas.map((x) => x.fecha)).size !== nuevas.length) falla('Hi ha dies repetits.', 'Hay días repetidos.');
       let n = 0;
       try {
-        for (const fila of nuevas) { const g = await AFA.api('junta.guardar', { tabla: 'comedor', fila }); if (g && g.id) filas.push(g); estado.textContent = `${++n} / ${nuevas.length}`; }
+        try {
+          await AFA.api('junta.guardarVarios', { tabla: 'comedor', filas: nuevas });
+          estado.textContent = `${nuevas.length} / ${nuevas.length}`;
+        } catch (e) {
+          if (!e || e.codigo !== 'ACCION_DESCONOCIDA') throw e;
+          for (const fila of nuevas) { const g = await AFA.api('junta.guardar', { tabla: 'comedor', fila }); if (g && g.id) filas.push(g); estado.textContent = `${++n} / ${nuevas.length}`; }
+        }
       } finally { recargar(); }
       dlg.close(); avisar(T('Menú carregat.', 'Menú cargado.'));
     }, estado);
@@ -740,39 +749,172 @@
     { id: 'sorteos', et: ['Sortejos', 'Sorteos'], pinta: (z) => gestor(z, 'sorteos') });
 
   // ---------- Difusión ----------
-  function difusion(d) {
+  function rutaItem(f, tipo) {
+    if (tipo === 'aviso') return `#/canal?id=${encodeURIComponent(texto(f.id))}`;
+    if (tipo === 'evento') return esSi(f.inscripcion) ? `#/inscripciones-eventos?id=${encodeURIComponent(texto(f.id))}` : `#/agenda?mes=${dia(f.fecha).slice(0, 7)}`;
+    if (tipo === 'sorteo') return '#/loteria';
+    if (tipo === 'encuesta') return '#/encuestas';
+    return '';
+  }
+  function textoItem(f, tipo, va) {
+    const l = va ? 'va' : 'es';
+    const otro = va ? 'es' : 'va';
+    const campoBi = (k) => texto(f[`${k}_${l}`] || f[`${k}_${otro}`] || f[k]);
+    if (tipo === 'aviso') return [`*${campoBi('titulo')}*`, campoBi('texto')].filter(Boolean).join('\n');
+    if (tipo === 'evento') {
+      const d = dia(f.fecha).split('-').reverse().join('/') + (texto(f.hora) ? ` · ${f.hora}` : '');
+      return [`*${campoBi('titulo')}*`, d, texto(f.lugar), campoBi('texto'), esSi(f.inscripcion) ? (va ? 'Cal apuntar-se en l’app.' : 'Hay que apuntarse en la app.') : ''].filter(Boolean).join('\n');
+    }
+    if (tipo === 'sorteo') {
+      const d = dia(f.fecha).split('-').reverse().join('/');
+      const don = num(f.donativo) ? (va ? ` (donatiu ${euros(f.donativo)})` : ` (donativo ${euros(f.donativo)})`) : '';
+      return [`*${campoBi('nombre')}*`, `Número: ${texto(f.numero)} · ${va ? 'Sorteig' : 'Sorteo'}: ${d}`, `${va ? 'Papereta' : 'Papeleta'}: ${euros(f.precio_papeleta)}${don}`, va ? 'Reserva en l’app.' : 'Reserva en la app.'].join('\n');
+    }
+    if (tipo === 'encuesta') return `*${campoBi('pregunta')}*\n${va ? 'Dona la teua opinió en l’app.' : 'Da tu opinión en la app.'}`;
+    return '';
+  }
+  function difundirDirecto(titulo, vaText, esText, ruta) {
+    const url = AFA.enlaceApp(ruta);
+    const pie = `${url ? '\n\n' + url : ''}\n\nAFA CEIP Mediterráneo · Famílies que fan escola`;
+    const tVa = vaText + pie;
+    const tEs = esText + pie;
+    const ambos = vaText === esText ? tVa : `${vaText}\n\n—\n\n${esText}${pie}`;
+    ui.compartir(titulo, ambos, { textos: { ambos, es: tEs, va: tVa } });
+  }
+  function insertarRuta(t, urlProfunda, baseUrl) {
+    if (!t || !urlProfunda || t.includes(urlProfunda)) return t;
+    const base = AFA.enlaceSeguro(baseUrl) || AFA.urlApp;
+    if (base && t.includes('\n\n' + base + '\n\n')) return t.replace('\n\n' + base + '\n\n', '\n\n' + urlProfunda + '\n\n');
+    return t + '\n\n' + urlProfunda;
+  }
+  const RUTAS_DIFUSION = [
+    ['', ['Portada de l’app', 'Portada de la app']],
+    ['#/pagos', ['Quota i pagaments', 'Cuota y pagos']],
+    ['#/agenda', ['Agenda', 'Agenda']],
+    ['#/clima', ['Campanya de climatització', 'Campaña de climatización']],
+    ['#/comedor', ['Menjador', 'Comedor']],
+    ['#/extraescolares', ['Extraescolars', 'Extraescolares']],
+    ['#/voluntariado', ['Voluntariat', 'Voluntariado']],
+    ['#/escritos', ['Escrits i reclamacions', 'Escritos y reclamaciones']],
+    ['#/tienda', ['Botiga', 'Tienda']],
+    ['#/loteria', ['Loteria', 'Lotería']],
+  ];
+  function difusion(d, canalUrl) {
+    const baseTxt = texto(d.texto);
+    let tVa = texto(d.texto_va);
+    let tEs = texto(d.texto_es);
+    if ((!tVa || !tEs) && baseTxt.includes('\n\n—\n\n')) {
+      const m = /^([\s\S]*?)\n\n—\n\n([\s\S]*?)(\n\n[\s\S]*AFA CEIP Mediterráneo[\s\S]*)?$/.exec(baseTxt);
+      if (m) { tVa = m[1] + (m[3] || ''); tEs = m[2] + (m[3] || ''); }
+    }
+    const area = h('textarea', { class: 'adm-area', rows: 8, 'aria-label': T('Text', 'Texto'), value: baseTxt });
     const u = AFA.enlaceSeguro(d.enlaceWhatsapp);
-    const wa = u && new URL(u).hostname === 'wa.me' ? u : AFA.enlaceWhatsapp(texto(d.texto));
+    const waInicial = u && new URL(u).hostname === 'wa.me' ? u : AFA.enlaceWhatsapp(baseTxt);
+    const btnWa = ui.enlace(T('Enviar per WhatsApp', 'Enviar por WhatsApp'), waInicial, 'whatsapp', 'whatsapp');
+    const syncWa = () => { if (btnWa) btnWa.setAttribute('href', AFA.enlaceWhatsapp(area.value)); };
+    area.addEventListener('input', syncWa);
+    const botonesId = [];
+    const selIdioma = tVa && tEs && tVa !== tEs ? h('div', { class: 'pestanas', role: 'group', 'aria-label': 'Idioma' }, [['ambos', 'VA + ES'], ['es', 'Castellano'], ['va', 'Valencià']].map((l, i) => {
+      const b = h('button', { type: 'button', 'aria-pressed': String(i === 0), onclick: () => {
+        botonesId.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        area.value = l[0] === 'ambos' ? baseTxt : l[0] === 'va' ? tVa : tEs;
+        syncWa();
+      } }, l[1]);
+      botonesId.push(b);
+      return b;
+    })) : null;
+    const canal = AFA.enlaceSeguro(canalUrl || AFA.canalWhatsapp);
     const n = num(Array.isArray(d.pendientes) ? d.pendientes.length : d.pendientes), env = num(Array.isArray(d.enviados) ? d.enviados.length : d.enviados);
-    return ui.tarjeta(T('Llest per a compartir', 'Listo para compartir'), h('textarea', { class: 'adm-area', readonly: true, rows: 8, 'aria-label': T('Text', 'Texto'), value: texto(d.texto) }),
+    return ui.tarjeta(T('Llest per a compartir', 'Listo para compartir'), selIdioma, area,
       env || n ? h('p', {}, `${T('Correus enviats', 'Correos enviados')}: ${env}${n ? `. ${n} ${T('eixiran sols els pròxims dies, perquè Google limita els correus diaris.', 'saldrán solos los próximos días, porque Google limita los correos diarios.')}${n && d.ultimo ? ` ${T('L’últim, el', 'El último, el')} ${fecha(d.ultimo)}. ${T('Envia-la també per WhatsApp.', 'Envíala también por WhatsApp.')}` : ''}` : ''}`) : null,
-      acciones(ui.enlace(T('Obrir WhatsApp', 'Abrir WhatsApp'), wa, 'whatsapp', 'whatsapp'), btn(T('Copiar el text', 'Copiar el texto'), () => ui.copiar(texto(d.texto)), 'secundario', 'copiar')));
+      acciones(btnWa,
+        canal && btn(T('Copiar i obrir el canal', 'Copiar y abrir el canal'), () => ui.copiar(area.value).then(() => { avisar(T('Text copiat. Apega’l en el canal de WhatsApp.', 'Texto copiado. Pégalo en el canal de WhatsApp.'), 'info'); window.open(canal, '_blank', 'noopener,noreferrer'); }), 'secundario', 'whatsapp'),
+        navigator.share && btn(T('Altres aplicacions', 'Otras aplicaciones'), () => navigator.share({ title: 'AFA CEIP Mediterráneo', text: area.value }).catch((e) => { if (e.name !== 'AbortError') throw e; }), 'secundario', 'compartir'),
+        btn(T('Copiar el text', 'Copiar el texto'), () => ui.copiar(area.value), 'secundario', 'copiar')));
   }
 
   pantalla('junta-difusion', 'familias', {
     titulo: { va: 'Difondre per WhatsApp i correu', es: 'Difundir por WhatsApp y correo' }, icono: 'whatsapp', menu: false,
-    render: (cont, params) => montar(cont, async () => { const [avisos, info] = await Promise.all([listar('avisos'), AFA.api('info.publica', {})]); return { avisos: avisos.sort(porFecha), cfg: info.config || {} }; }, (r, d) => {
+    render: (cont, params) => montar(cont, async () => {
+      const [avisos, eventos, sorteos, encuestas, info] = await Promise.all([listar('avisos'), listarO('eventos'), listarO('sorteos'), listarO('encuestas'), AFA.api('info.publica', {})]);
+      return {
+        avisos: avisos.sort(porFecha),
+        eventos: eventos.filter((e) => dia(e.fecha) >= AFA.hoy()).sort((a, b) => dia(a.fecha).localeCompare(dia(b.fecha))),
+        sorteos: sorteos.filter((s) => esSi(s.abierto)).sort(porFecha),
+        encuestas: encuestas.filter((e) => esSi(e.abierta)),
+        cfg: info.config || {},
+      };
+    }, (r, d) => {
       const res = h('div', {});
+      const opciones = [['', T('Un text nou', 'Un texto nuevo')],
+        ...d.avisos.map((a) => [`aviso:${texto(a.id)}`, `${T('Avís', 'Aviso')} · ${bi(a, 'titulo')} (${fecha(a.fecha)})`]),
+        ...d.eventos.map((e) => [`evento:${texto(e.id)}`, `${T('Esdeveniment', 'Evento')} · ${bi(e, 'titulo')} (${fecha(e.fecha)})`]),
+        ...d.sorteos.map((s) => [`sorteo:${texto(s.id)}`, `${T('Loteria', 'Lotería')} · ${bi(s, 'nombre')} (${texto(s.numero)})`]),
+        ...d.encuestas.map((en) => [`encuesta:${texto(en.id)}`, `${T('Enquesta', 'Encuesta')} · ${bi(en, 'pregunta')}`]),
+      ];
+      const defDestino = params.avisoId ? `aviso:${params.avisoId}` : params.tipo && params.id ? `${params.tipo}:${params.id}` : '';
+      const buscaItem = (val) => {
+        const [tipo, id] = texto(val).split(':');
+        if (!id) return null;
+        const map = { aviso: d.avisos, evento: d.eventos, sorteo: d.sorteos, encuesta: d.encuestas };
+        const fila = (map[tipo] || []).find((x) => texto(x.id) === id);
+        return fila ? { tipo, id, fila } : null;
+      };
+      const canal = AFA.enlaceSeguro(d.cfg.whatsapp_canal);
       const f = formulario([
-        { n: 'avisoId', t: 'select', et: ['Què vols difondre?', '¿Qué quieres difundir?'], op: [['', T('Un text nou', 'Un texto nuevo')], ...d.avisos.map((a) => [texto(a.id), `${bi(a, 'titulo')} (${fecha(a.fecha)})`])] },
+        { n: 'destino', t: 'select', et: ['Què vols difondre?', '¿Qué quieres difundir?'], op: opciones },
+        { n: 'ruta', t: 'select', et: ['Enllaç de l’app a incloure', 'Enlace de la app a incluir'], op: RUTAS_DIFUSION.map((x) => [x[0], T(x[1][0], x[1][1])]) },
         { n: 'texto', t: 'textarea', et: ['Text', 'Texto'], max: 4000 },
         { n: 'enviarCorreo', t: 'sino', et: ['Enviar també per correu', 'Enviar también por correo'], ay: ['Només a qui va dir que volia rebre correus.', 'Solo a quien dijo que quería recibir correos.'] },
         { n: 'asunto', et: ['Assumpte del correu', 'Asunto del correo'], max: 140 },
         { n: 'soloSocios', t: 'sino', et: ['Només a famílies sòcies', 'Solo a familias socias'] },
-      ], { avisoId: params.avisoId }, T('Continuar', 'Continuar'), async (v) => {
-        if (!v.avisoId && !v.texto) falla('Escriu el text o tria un avís.', 'Escribe el texto o elige un aviso.');
+      ], { destino: defDestino, ruta: params.ruta || '' }, T('Continuar', 'Continuar'), async (v) => {
+        const sel = buscaItem(v.destino);
+        if (!sel && !v.texto) falla('Escriu el text o tria un contingut.', 'Escribe el texto o elige un contenido.');
         const correo = v.enviarCorreo === 'SI';
         if (correo && !v.asunto) falla('Falta l’assumpte del correu.', 'Falta el asunto del correo.');
-        const datos = Object.assign({ asunto: v.asunto, enviarCorreo: correo, soloSocios: v.soloSocios === 'SI' }, v.avisoId ? { avisoId: v.avisoId } : { texto: v.texto });
-        const haz = async () => { const x = await AFA.api('junta.difundir', datos); f.campos.enviarCorreo.checked = false; ver(); res.replaceChildren(difusion(x)); res.scrollIntoView({ block: 'start' }); };
+        let datos;
+        let rutaFinal = v.ruta || '';
+        if (sel && sel.tipo === 'aviso') {
+          rutaFinal = rutaItem(sel.fila, 'aviso');
+          datos = { avisoId: sel.id, asunto: v.asunto, enviarCorreo: correo, soloSocios: v.soloSocios === 'SI' };
+        } else if (sel) {
+          rutaFinal = rutaItem(sel.fila, sel.tipo);
+          const idCampo = `${sel.tipo}Id`;
+          const textoFallback = `${textoItem(sel.fila, sel.tipo, true)}\n\n—\n\n${textoItem(sel.fila, sel.tipo, false)}`;
+          datos = { [idCampo]: sel.id, texto: textoFallback, asunto: v.asunto, enviarCorreo: correo, soloSocios: v.soloSocios === 'SI' };
+        } else {
+          datos = { texto: v.texto, ruta: rutaFinal, asunto: v.asunto, enviarCorreo: correo, soloSocios: v.soloSocios === 'SI' };
+        }
+        const haz = async () => {
+          const x = await AFA.api('junta.difundir', datos);
+          const urlProfunda = rutaFinal ? AFA.enlaceApp(rutaFinal, d.cfg.url_app) : '';
+          if (urlProfunda && x && x.texto && !x.texto.includes(urlProfunda) && (!x.ruta || !d.cfg.url_app)) {
+            x.texto = insertarRuta(x.texto, urlProfunda, d.cfg.url_app);
+            if (x.texto_va) x.texto_va = insertarRuta(x.texto_va, urlProfunda, d.cfg.url_app);
+            if (x.texto_es) x.texto_es = insertarRuta(x.texto_es, urlProfunda, d.cfg.url_app);
+            x.enlaceWhatsapp = AFA.enlaceWhatsapp(x.texto);
+          }
+          f.campos.enviarCorreo.checked = false; ver(); res.replaceChildren(difusion(x, canal)); res.scrollIntoView({ block: 'start' });
+        };
         if (correo) await confirmar(T('Enviar correu', 'Enviar correo'), `${v.asunto}\n\n${datos.soloSocios ? T('A les famílies sòcies que volen rebre correus.', 'A las familias socias que quieren recibir correos.') : T('A totes les famílies que volen rebre correus.', 'A todas las familias que quieren recibir correos.')} ${T('No es pot desfer.', 'No se puede deshacer.')}`, T('Enviar', 'Enviar'), haz);
         else await haz();
       });
       const c = f.campos;
-      const ver = () => { f.nodos.texto.hidden = Boolean(c.avisoId.value); f.nodos.asunto.hidden = f.nodos.soloSocios.hidden = !c.enviarCorreo.checked; };
-      const elige = () => { const a = d.avisos.find((x) => texto(x.id) === c.avisoId.value); if (a) { c.asunto.value = bi(a, 'titulo'); c.soloSocios.checked = a.audiencia === 'SOCIOS'; } ver(); };
-      c.avisoId.addEventListener('change', elige); c.enviarCorreo.addEventListener('change', ver); elige();
-      const canal = AFA.enlaceSeguro(d.cfg.whatsapp_canal);
+      const ver = () => {
+        const esLibre = !buscaItem(c.destino.value);
+        f.nodos.texto.hidden = f.nodos.ruta.hidden = !esLibre;
+        f.nodos.asunto.hidden = f.nodos.soloSocios.hidden = !c.enviarCorreo.checked;
+      };
+      const elige = () => {
+        const sel = buscaItem(c.destino.value);
+        if (sel) {
+          c.asunto.value = sel.tipo === 'encuesta' ? bi(sel.fila, 'pregunta') : bi(sel.fila, sel.tipo === 'sorteo' ? 'nombre' : 'titulo');
+          c.soloSocios.checked = sel.tipo === 'encuesta' || (sel.tipo === 'aviso' && sel.fila.audiencia === 'SOCIOS');
+        }
+        ver();
+      };
+      c.destino.addEventListener('change', elige); c.enviarCorreo.addEventListener('change', ver); elige();
       r.append(ui.tarjeta(null, f.nodo), res, ui.tarjeta(T('Canal de WhatsApp', 'Canal de WhatsApp'), h('p', {}, canal ? T('Ensenya este codi perquè les famílies seguisquen el canal.', 'Enseña este código para que las familias sigan el canal.') : T('Encara no hi ha enllaç del canal. Es posa en Configuració.', 'Todavía no hay enlace del canal. Se pone en Configuración.')), canal && ui.qr(canal, 180), canal && acciones(ui.enlace(T('Obrir el canal', 'Abrir el canal'), canal, 'whatsapp', 'whatsapp'))));
     }),
   });
@@ -826,7 +968,14 @@
             tarde ? `${T('ATENCIÓ: no arriba a temps. Cal convocar amb', 'ATENCIÓN: no llega a tiempo. Hay que convocar con')} ${y.antelacion} ${T('dies d’antelació. Canvia la data de l’assemblea.', 'días de antelación. Cambia la fecha de la asamblea.')}` : '',
           ].filter(Boolean).join('\n\n'), tarde ? T('Convocar igualment', 'Convocar igualmente') : primera ? T('Convocar', 'Convocar') : T('Difondre', 'Difundir'), async () => {
             const x = await AFA.api('junta.asamblea.convocar', Object.assign(tarde ? { fueraDePlazo: true } : {}, datos));
-            zona.replaceChildren(difusion(x)); recargar();
+            const urlAs = AFA.enlaceApp(`#/asambleas?id=${encodeURIComponent(texto(a.id))}`, d.url_app);
+            if (urlAs && x && x.texto && !x.texto.includes(urlAs) && (!x.ruta || !d.url_app)) {
+              x.texto = insertarRuta(x.texto, urlAs, d.url_app);
+              if (x.texto_va) x.texto_va = insertarRuta(x.texto_va, urlAs, d.url_app);
+              if (x.texto_es) x.texto_es = insertarRuta(x.texto_es, urlAs, d.url_app);
+              x.enlaceWhatsapp = AFA.enlaceWhatsapp(x.texto);
+            }
+            zona.replaceChildren(difusion(x, d.whatsapp_canal)); recargar();
           }, tarde ? 'coral' : 'verde');
         });
         zona.append(h('p', { class: 'adm-texto' }, `${bi(a, 'titulo')}\n${fecha(a.fecha)} · ${texto(a.hora)} · ${texto(a.lugar)}`), primera && nota(T('En convocar-la, les famílies sòcies la voran en l’app. Abans de confirmar et direm si arriba a temps.', 'Al convocarla, las familias socias la verán en la app. Antes de confirmar te diremos si llega a tiempo.')) || '', f.nodo);
@@ -906,6 +1055,26 @@
       const f = formulario([{ n: 'codigo', req: true, et: ['Codi del carnet', 'Código del carnet'] }], { codigo: params.codigo }, T('Verificar', 'Verificar'), (v) => verificar(v.codigo));
       const camara = 'BarcodeDetector' in window && navigator.mediaDevices;
       cont.append(ui.tarjeta(null, camara && acciones(btn(T('Escanejar amb la càmera', 'Escanear con la cámara'), () => escanear((t) => { f.campos.codigo.value = t; verificar(t).catch((e) => avisar(e.message, 'error')); }), 'primario', 'escanear')), f.nodo), res);
+      if (PERMISO.familias()) {
+        const cajaBuscar = h('div', {});
+        cont.append(ui.tarjeta(T('Buscar per família o número', 'Buscar por familia o número'), h('p', { class: 'adm-sub' }, T('Útil en iPhone o si no funciona la càmera.', 'Útil en iPhone o si no funciona la cámara.')), cajaBuscar));
+        listarO('familias').then((fams) => {
+          if (!cajaBuscar.isConnected) return;
+          const q = campo({ n: 'buscarFam', t: 'search', et: ['Nom, correu o n.º (F-0001)', 'Nombre, correo o n.º (F-0001)'] });
+          const lista = h('div', {});
+          const pinta = () => {
+            const v = texto(q.input.value).trim();
+            if (!v) { lista.replaceChildren(); return; }
+            const halladas = fams.filter((x) => coincide(v, [x.nombre, x.ref, x.email])).slice(0, 8);
+            lista.replaceChildren(...(halladas.length ? halladas.map((x) => itemDe(cab(nombreFam(x), insignia(x.estado)), sub(x.curso), btn(T('Comprovar', 'Comprobar'), () => {
+              res.replaceChildren(ui.tarjeta(x.socia ? T('Carnet vàlid', 'Carnet válido') : T('Carnet NO vàlid', 'Carnet NO válido'), insignia(x.estado), parrafo(`${texto(x.nombre)}\n${texto(x.ref)} · ${texto(x.curso)}`)));
+              res.scrollIntoView({ block: 'center' });
+            }))) : [h('p', { class: 'adm-sub' }, T('Cap família coincidix.', 'Ninguna familia coincide.'))]));
+          };
+          q.input.addEventListener('input', pinta);
+          cajaBuscar.replaceChildren(q, lista);
+        }).catch(() => {});
+      }
     },
   });
 
@@ -939,19 +1108,21 @@
     { n: 'url_comedor', t: 'url', et: ['Pàgina del menú del menjador', 'Página del menú del comedor'] }, { n: 'comedor_codigo', max: 12, et: ['Codi de centre del menjador', 'Código de centro del comedor'] },
     { n: 'paypal_boton_cuota', t: 'url', et: ['Enllaç de PayPal de la quota de 20 €', 'Enlace de PayPal de la cuota de 20 €'] },
     { n: 'paypal_cuenta', t: 'url', et: ['Enllaç de PayPal per a pagaments', 'Enlace de PayPal para pagos'] }, { n: 'paypal_boton_campana', t: 'url', et: ['Enllaç de PayPal de la campanya', 'Enlace de PayPal de la campaña'] },
+    { n: 'objetivo_campana', t: 'euros', et: ['Objectiu de la campanya (€)', 'Objetivo de la campaña (€)'] },
     { n: 'texto_campana_va', t: 'textarea', et: ['Text de la campanya (valencià)', 'Texto de la campaña (valenciano)'] }, { n: 'texto_campana_es', t: 'textarea', et: ['Text de la campanya (castellà)', 'Texto de la campaña (castellano)'] },
   ];
   pantalla('junta-config', 'dinero', {
     titulo: { va: 'Configuració', es: 'Configuración' }, icono: 'ajustes', menu: true, orden: 98,
     render: (cont) => montar(cont, () => { AFA.limpiarCache(); return Promise.all([AFA.api('info.publica', {}), AFA.api('pago.datos', {}).catch(() => ({}))]); }, (r, [info, cuenta], recargar) => {
-      const cfg = info.config || {};
+      const cfg = Object.assign({}, info.config || {});
+      if (cfg.objetivo_campana === undefined && info.campana && info.campana.objetivo) cfg.objetivo_campana = info.campana.objetivo;
       const puesto = Boolean(texto(cuenta && cuenta.iban).trim());
       r.append(ui.tarjeta(T('Compte bancari de l’AFA (IBAN)', 'Cuenta bancaria del AFA (IBAN)'), acciones(puesto ? ui.insignia(T('Posat', 'Puesto'), 'verde') : ui.insignia(T('Falta posar-lo', 'Falta ponerlo'), 'coral')),
         !puesto && h('p', {}, T('Sense l’IBAN les famílies no poden pagar per transferència.', 'Sin el IBAN las familias no pueden pagar por transferencia.')),
         h('p', {}, T('Per seguretat no s’escriu ací, sinó en el full de càlcul de l’AFA:', 'Por seguridad no se escribe aquí, sino en la hoja de cálculo del AFA:')),
         h('ol', {}, h('li', {}, T('En el Drive de l’AFA, obri el full «AFA App».', 'En el Drive del AFA, abre la hoja «AFA App».')), h('li', {}, T('Tria la pestanya «config», baix.', 'Elige la pestaña «config», abajo.')), h('li', {}, T('En la fila «iban», escriu el número en la columna «valor».', 'En la fila «iban», escribe el número en la columna «valor».')), h('li', {}, T('Torna ací i recarrega: ha d’eixir «Posat». Si no, el número té algun error.', 'Vuelve aquí y recarga: debe salir «Puesto». Si no, el número tiene algún error.')))));
       r.append(ui.tarjeta(null, formulario(CONFIG, cfg, T('Guardar canvis', 'Guardar cambios'), async (v) => {
-        const cambios = Object.keys(v).filter((k) => (['cuota', 'dias_reserva_loteria', 'dias_convocatoria'].includes(k) ? num(cfg[k]) !== v[k] : texto(cfg[k]) !== texto(v[k])));
+        const cambios = Object.keys(v).filter((k) => (['cuota', 'dias_reserva_loteria', 'dias_convocatoria'].includes(k) ? num(cfg[k]) !== v[k] : k === 'objetivo_campana' ? (texto(cfg[k]) === '' && texto(v[k]) === '' ? false : texto(cfg[k]) === '' || texto(v[k]) === '' || num(cfg[k]) !== num(v[k])) : texto(cfg[k]) !== texto(v[k])));
         if (!cambios.length) falla('No has canviat res.', 'No has cambiado nada.');
         for (const clave of cambios) { await AFA.api('junta.config.guardar', { clave, valor: texto(v[clave]) }); cfg[clave] = v[clave]; }
         avisar(T('Configuració guardada.', 'Configuración guardada.')); recargar();

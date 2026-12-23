@@ -39,6 +39,11 @@
     caja.append(ui.aviso(texto, 'alerta'))
     return true
   }
+  function pantallaJunta(id, cargos, def) {
+    Object.defineProperty(def, 'menu', { get: () => AFA.esJunta() && (!cargos || puede(...cargos)) })
+    def.zona = 'junta'
+    AFA.pantalla(id, def)
+  }
 
   async function hacer(accion, datos, mensaje) {
     const r = await AFA.api(accion, datos)
@@ -148,7 +153,7 @@
     const ok = await ui.confirmar(t('Donar-se de baixa', 'Darse de baja'), t('El vostre lloc quedarà lliure per a una altra família.', 'Vuestro sitio quedará libre para otra familia.'), t('Donar-se de baixa', 'Darse de baja'), 'coral')
     if (ok) await hacer(accion, { id }, t('Baixa feta', 'Baja hecha'))
   }
-  const enlaceApp = (id) => location.origin + location.pathname + '#/' + id
+  const enlaceApp = (id) => (AFA.enlaceApp ? AFA.enlaceApp('#/' + id) : '') || (location.origin + location.pathname + '#/' + id)
 
   /* ---------- Familia: voluntariado ---------- */
   AFA.pantalla('voluntariado', {
@@ -175,7 +180,7 @@
               }, n === 0 ? 'secundario' : 'verde') : null,
             botonCalendario(x, titulo, 'AFA CEIP Mediterráneo', 'turno'),
             abierto && n !== 0 ? ui.boton('Compartir', () => {
-              ui.compartir(titulo, t('Busquem voluntariat: ', 'Buscamos voluntariado: ') + titulo + '\n' + cuando(x) + (n == null ? '' : '\n' + (n === 1 ? t('Falta 1 persona.', 'Falta 1 persona.') : t('Falten ', 'Faltan ') + n + t(' persones.', ' personas.'))) + '\n' + enlaceApp('voluntariado'))
+              ui.compartir(titulo, t('Busquem voluntariat: ', 'Buscamos voluntariado: ') + titulo + '\n' + cuando(x) + (n == null ? '' : '\n' + (n === 1 ? t('Falta 1 persona.', 'Falta 1 persona.') : t('Falten ', 'Faltan ') + n + t(' persones.', ' personas.'))) + '\n\n' + enlaceApp('voluntariado'))
             }, 'secundario', 'compartir') : null))
       }, t('Ara no hi ha torns oberts.', 'Ahora no hay turnos abiertos.')))
     }
@@ -389,6 +394,10 @@
           h('p', {}, !futuro(x) ? ui.insignia(t('Passat', 'Pasado'), 'gris') : si(x.abierta) ? ui.insignia(t('Obert', 'Abierto'), 'verde') : ui.insignia(t('Tancat', 'Cerrado'), 'gris'), ' ', x.plazas ? x.plazas + t(' places', ' plazas') : null),
           acciones(
             ui.boton(t('Veure apuntats', 'Ver apuntados'), () => verPersonas('junta.turno.apuntados', { turnoId: x.id }, x, false), 'primario'),
+            si(x.abierta) && futuro(x) ? ui.boton('Compartir', () => {
+              const titulo = AFA.tr(x, 'titulo')
+              ui.compartir(titulo, t('Busquem voluntariat: ', 'Buscamos voluntariado: ') + titulo + '\n' + cuando(x) + '\n\n' + enlaceApp('voluntariado'))
+            }, 'secundario', 'whatsapp') : null,
             ui.boton('Editar', () => formTurno(x, 'Editar'), 'secundario', 'editar'),
             ui.boton('Duplicar', () => {
               const { titulo_va, titulo_es, hora, lugar, plazas } = x
@@ -433,8 +442,8 @@
       { etiqueta: t('Visible per a les sòcies', 'Visible para las socias'), nombre: 'publicado', opciones: SI_NO(), valor: si(m.publicado) ? 'SI' : 'NO' }
     ], 'movimientos', m)
   }
-  AFA.pantalla('junta-movimientos', {
-    zona: 'junta', titulo: { va: 'Moviments i comptes', es: 'Movimientos y cuentas' }, icono: 'pagos', menu: true, orden: 62,
+  pantallaJunta('junta-movimientos', ['PRESIDENCIA', 'TESORERIA'], {
+    titulo: { va: 'Moviments i comptes', es: 'Movimientos y cuentas' }, icono: 'pagos', orden: 62,
     async render(caja) {
       if (sinPermiso(caja, ['PRESIDENCIA', 'TESORERIA'], t('Els moviments els porten Presidència i Tresoreria.', 'Los movimientos los llevan Presidencia y Tesorería.'))) return
       const movs = filas(await AFA.api('junta.listar', { tabla: 'movimientos' })).sort((a, b) => porFecha(b, a))
@@ -453,18 +462,47 @@
   })
 
   /* ---------- Junta: recordatorio de cuota ---------- */
-  AFA.pantalla('junta-recordatorio', {
-    zona: 'junta', titulo: { va: 'Recordar la quota', es: 'Recordar la cuota' }, icono: 'correo', menu: true, orden: 63,
+  pantallaJunta('junta-recordatorio', ['PRESIDENCIA', 'TESORERIA'], {
+    titulo: { va: 'Recordar la quota', es: 'Recordar la cuota' }, icono: 'correo', orden: 63,
     async render(caja) {
       if (sinPermiso(caja, ['PRESIDENCIA', 'TESORERIA'], t('El recordatori l’envien Presidència i Tresoreria.', 'El recordatorio lo envían Presidencia y Tesorería.'))) return
       const r = await AFA.api('junta.recordatorio.cuota', { enviarCorreo: false })
+      const enlacePagos = enlaceApp('pagos')
+      const baseApp = AFA.enlaceSeguro(AFA.urlApp)
+      const asegurarEnlace = (txt) => {
+        if (!txt || !enlacePagos || txt.includes('#/pagos')) return txt || ''
+        if (baseApp && txt.includes('\n\n' + baseApp + '\n\n')) return txt.replace('\n\n' + baseApp + '\n\n', '\n\n' + enlacePagos + '\n\n')
+        return txt + '\n\n' + enlacePagos
+      }
+      let textoActual = asegurarEnlace(r.texto)
+      const tVa = r.texto_va ? asegurarEnlace(r.texto_va) : ''
+      const tEs = r.texto_es ? asegurarEnlace(r.texto_es) : ''
+      const vista = h('p', { style: { whiteSpace: 'pre-line' } }, textoActual)
       const url = AFA.enlaceSeguro(r.enlaceWhatsapp)
-      const wa = url && /^(wa\.me|api\.whatsapp\.com)$/.test(new URL(url).hostname) ? url : AFA.enlaceWhatsapp(r.texto || '')
+      const waInicial = url && /^(wa\.me|api\.whatsapp\.com)$/.test(new URL(url).hostname) && textoActual === r.texto ? url : AFA.enlaceWhatsapp(textoActual)
+      const btnWa = ui.enlace('WhatsApp', waInicial, 'whatsapp', 'whatsapp')
+      const botonesIdioma = []
+      const selIdioma = tVa && tEs && tVa !== tEs ? h('div', { class: 'pestanas', role: 'group', 'aria-label': 'Idioma' }, [['ambos', 'VA + ES'], ['es', 'Castellano'], ['va', 'Valencià']].map((l, i) => {
+        const b = h('button', { type: 'button', 'aria-pressed': i === 0 ? 'true' : 'false', onclick: () => {
+          botonesIdioma.forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+          textoActual = l[0] === 'ambos' ? asegurarEnlace(r.texto) : l[0] === 'va' ? tVa : tEs
+          vista.textContent = textoActual
+          if (btnWa) btnWa.setAttribute('href', AFA.enlaceWhatsapp(textoActual))
+        } }, l[1])
+        botonesIdioma.push(b)
+        return b
+      })) : null
+      const canal = AFA.enlaceSeguro(AFA.canalWhatsapp)
       const resultado = h('div', { 'aria-live': 'polite' })
       caja.append(
-        ui.tarjeta(t('Missatge', 'Mensaje'), h('p', { style: { whiteSpace: 'pre-line' } }, r.texto),
+        ui.tarjeta(t('Missatge', 'Mensaje'), selIdioma, vista,
           nota(t('No nomena cap família: es pot posar en el grup.', 'No nombra a ninguna familia: se puede poner en el grupo.')),
-          acciones(ui.enlace('WhatsApp', wa, 'whatsapp', 'whatsapp'), ui.boton('Copiar', () => ui.copiar(r.texto || ''), 'secundario', 'copiar'))),
+          acciones(btnWa,
+            canal ? ui.boton(t('Copiar i obrir el canal', 'Copiar y abrir el canal'), () => ui.copiar(textoActual).then(() => {
+              ui.aviso(t('Text copiat. Apega’l en el canal de WhatsApp.', 'Texto copiado. Pégalo en el canal de WhatsApp.'), 'info')
+              window.open(canal, '_blank', 'noopener,noreferrer')
+            }), 'secundario', 'whatsapp') : null,
+            ui.boton('Copiar', () => ui.copiar(textoActual), 'secundario', 'copiar'))),
         ui.tarjeta(t('Per correu', 'Por correo'), h('p', {}, t('S’envia a totes les famílies amb la quota pendent, també a les que no volen altres avisos: és gestió de la quota. Cada família rep el seu import.', 'Se envía a todas las familias con la cuota pendiente, también a las que no quieren otros avisos: es gestión de la cuota. Cada familia recibe su importe.')),
           acciones(ui.boton(t('Enviar per correu', 'Enviar por correo'), async (ev) => {
             const b = ev.currentTarget
@@ -530,8 +568,8 @@
     const b = await f.arrayBuffer()
     try { return new TextDecoder('utf-8', { fatal: true }).decode(b) } catch (e) { return new TextDecoder('windows-1252').decode(b) }
   }
-  AFA.pantalla('junta-importar-socios', {
-    zona: 'junta', titulo: { va: 'Importar famílies', es: 'Importar familias' }, icono: 'descargar', menu: true, orden: 64,
+  pantallaJunta('junta-importar-socios', ['PRESIDENCIA', 'SECRETARIA'], {
+    titulo: { va: 'Importar famílies', es: 'Importar familias' }, icono: 'descargar', orden: 64,
     render(caja) {
       if (sinPermiso(caja, ['PRESIDENCIA', 'SECRETARIA'], t('Les altes les porten Presidència i Secretaria.', 'Las altas las llevan Presidencia y Secretaría.'))) return
       const vista = h('div', { 'aria-live': 'polite' })
@@ -585,8 +623,8 @@
   })
 
   /* ---------- Junta: peticiones para unirse ---------- */
-  AFA.pantalla('junta-uniones', {
-    zona: 'junta', titulo: { va: 'Peticions per a unir-se', es: 'Peticiones para unirse' }, icono: 'familia', menu: true, orden: 65,
+  pantallaJunta('junta-uniones', ['PRESIDENCIA', 'SECRETARIA'], {
+    titulo: { va: 'Peticions per a unir-se', es: 'Peticiones para unirse' }, icono: 'familia', orden: 65,
     async render(caja) {
       if (sinPermiso(caja, ['PRESIDENCIA', 'SECRETARIA'], t('Les porten Presidència i Secretaria.', 'Las llevan Presidencia y Secretaría.'))) return
       const r = await AFA.api('junta.union.listar')

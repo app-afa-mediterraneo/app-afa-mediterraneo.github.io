@@ -142,7 +142,7 @@
     comedor_codigo: ['', 'Código de centro en la app de la empresa del comedor'],
     url_extraescolares: ['', 'Página donde se apuntan a las extraescolares. Con ella, la app no inscribe'],
   };
-  const CONFIG_PUBLICA = ['cuota', 'curso', 'paypal_boton_campana', 'paypal_boton_cuota', 'paypal_cuenta', 'correo', 'texto_campana_va', 'texto_campana_es', 'whatsapp_canal', 'whatsapp_contacto', 'url_app', 'url_blog', 'url_comedor', 'comedor_codigo', 'url_extraescolares', 'dias_reserva_loteria', 'gracia_renovacion', 'voto_valido', 'gracia_voto', 'dias_convocatoria'];
+  const CONFIG_PUBLICA = ['cuota', 'curso', 'paypal_boton_campana', 'paypal_boton_cuota', 'paypal_cuenta', 'correo', 'texto_campana_va', 'texto_campana_es', 'objetivo_campana', 'whatsapp_canal', 'whatsapp_contacto', 'url_app', 'url_blog', 'url_comedor', 'comedor_codigo', 'url_extraescolares', 'dias_reserva_loteria', 'gracia_renovacion', 'voto_valido', 'gracia_voto', 'dias_convocatoria'];
 
   const MENSAJES = {
     ACCION_DESCONOCIDA: ['Acció desconeguda', 'Acción desconocida'],
@@ -676,7 +676,7 @@
       }
       if (clave === 'objetivo_campana') return String(euros(s, clave, 0, 1000000));
       if (/^paypal_/.test(clave)) return enlace(s, ['www.paypal.com', 'paypal.com']);
-      if (clave === 'whatsapp_canal') return enlace(s, ['whatsapp.com', 'www.whatsapp.com', 'chat.whatsapp.com', 'wa.me']);
+      if (clave === 'whatsapp_canal') return enlace(s, ['whatsapp.com', 'www.whatsapp.com', 'chat.whatsapp.com', 'wa.me', 'api.whatsapp.com']);
       if (clave === 'whatsapp_contacto') {
         const t = s.replace(/[\s.+-]/g, '');
         if (!/^\d{9,15}$/.test(t)) throw fallo('CAMPO_INVALIDO', clave);
@@ -852,7 +852,15 @@
       turno(() => { limpiar(); anotarEnvios(lote, n); r = { enviados: n, pendientes: leer('cola_correos').length }; guardarNotas(); });
       return r;
     }
-    const pie = () => (config().url_app ? '\n\n' + config().url_app : '') + '\n\nAFA CEIP Mediterráneo · Famílies que fan escola';
+    function urlApp(ruta) {
+      const base = config().url_app;
+      if (!base) return '';
+      if (!ruta) return base;
+      const r = /^#\/[a-z0-9._-]+(?:\?[a-z0-9._%&=-]+)?$/i.exec(String(ruta).trim());
+      if (!r) return base;
+      return base.replace(/\/?$/, '/') + r[0];
+    }
+    const pie = (ruta) => (config().url_app ? '\n\n' + urlApp(ruta) : '') + '\n\nAFA CEIP Mediterráneo · Famílies que fan escola';
     const BAJA_CORREO = '\n\n—\nPots deixar de rebre estos correus en l’app, en les teues preferències.\nPuedes dejar de recibir estos correos en la app, en tus preferencias.';
 
     // ---------- Plazas y lista de espera ----------
@@ -1232,21 +1240,24 @@
       return va ? 'Vot electrònic: s’habilita l’app de l’AFA' + app + ' per a votar durant l’assemblea. S’entra amb el correu de cada persona associada i un codi personal d’un sol ús. Cada persona vota una vegada. En les votacions secretes no es guarda qui ha votat cada opció.'
         : 'Voto electrónico: se habilita la app del AFA' + app + ' para votar durante la asamblea. Se entra con el correo de cada persona asociada y un código personal de un solo uso. Cada persona vota una vez. En las votaciones secretas no se guarda quién ha votado cada opción.';
     }
-    function textoConvocatoria(a) {
+    function textoConvocatoriaBloque(a, va) {
       const pts = puntosDe(a.id);
-      const bloque = (va) => {
-        const l = va ? 'va' : 'es';
-        const extra = a.tipo === 'EXTRAORDINARIA';
-        return '*' + a['titulo_' + l] + '*\n'
-          + (va ? 'Convocatòria d’assemblea ' + (extra ? 'extraordinària' : 'ordinària') : 'Convocatoria de asamblea ' + (extra ? 'extraordinaria' : 'ordinaria')) + '\n'
-          + (va ? 'Data: ' : 'Fecha: ') + a.fecha.split('-').reverse().join('/') + '\n'
-          + (va ? 'Primera convocatòria: ' : 'Primera convocatoria: ') + a.hora + '\n'
-          + (a.segunda_hora ? (va ? 'Segona convocatòria: ' : 'Segunda convocatoria: ') + a.segunda_hora + '\n' : '')
-          + (va ? 'Lloc: ' : 'Lugar: ') + a.lugar + '\n\n' + (va ? 'Orde del dia:\n' : 'Orden del día:\n')
-          + (a['orden_del_dia_' + l] || a.orden_del_dia_va || a.orden_del_dia_es || pts.map((p, i) => (i + 1) + '. ' + p['titulo_' + l] + (p.opciones ? ' (' + opcionesDe(p.opciones).join(', ') + ')' : '')).join('\n'))
-          + (pts.length ? '\n\n' + textoMedio(va) : '');
-      };
-      return bloque(true) + '\n\n—\n\n' + bloque(false) + (a.documentos ? '\n\n' + a.documentos : '') + pie();
+      const l = va ? 'va' : 'es';
+      const extra = a.tipo === 'EXTRAORDINARIA';
+      return '*' + a['titulo_' + l] + '*\n'
+        + (va ? 'Convocatòria d’assemblea ' + (extra ? 'extraordinària' : 'ordinària') : 'Convocatoria de asamblea ' + (extra ? 'extraordinaria' : 'ordinaria')) + '\n'
+        + (va ? 'Data: ' : 'Fecha: ') + a.fecha.split('-').reverse().join('/') + '\n'
+        + (va ? 'Primera convocatòria: ' : 'Primera convocatoria: ') + a.hora + '\n'
+        + (a.segunda_hora ? (va ? 'Segona convocatòria: ' : 'Segunda convocatoria: ') + a.segunda_hora + '\n' : '')
+        + (va ? 'Lloc: ' : 'Lugar: ') + a.lugar + '\n\n' + (va ? 'Orde del dia:\n' : 'Orden del día:\n')
+        + (a['orden_del_dia_' + l] || a.orden_del_dia_va || a.orden_del_dia_es || pts.map((p, i) => (i + 1) + '. ' + p['titulo_' + l] + (p.opciones ? ' (' + opcionesDe(p.opciones).join(', ') + ')' : '')).join('\n'))
+        + (pts.length ? '\n\n' + textoMedio(va) : '');
+    }
+    function textoConvocatoria(a) {
+      return textoConvocatoriaBloque(a, true) + '\n\n—\n\n' + textoConvocatoriaBloque(a, false) + (a.documentos ? '\n\n' + a.documentos : '') + pie('#/asambleas?id=' + encodeURIComponent(a.id));
+    }
+    function textoConvocatoriaIdioma(a, va) {
+      return textoConvocatoriaBloque(a, va) + (a.documentos ? '\n\n' + a.documentos : '') + pie('#/asambleas?id=' + encodeURIComponent(a.id));
     }
     function textoActa(a, l) {
       const va = l === 'va';
@@ -1471,7 +1482,7 @@
       cache = {}; cfg = null; notas = [];
       // Lo que sigue mal se vuelve a anotar. Los avisos de PayPal y del correo se conservan 30 días.
       const viejo = ms() - 30 * DIA;
-      leer('errores').filter((e) => /^(Pestaña|Sección|Carpeta)/.test(e.donde) || !(Date.parse(e.fecha) > viejo)).forEach((e) => borrar('errores', e.id));
+      borrarSi('errores', (e) => /^(Pestaña|Sección|Carpeta)/.test(e.donde) || !(Date.parse(e.fecha) > viejo));
       Object.keys(TABLAS).forEach((t) => seccion(t, () => leer(t)));
       const c = seccion('config', config, { iban: '?', url_app: '?' });
       const lista = notas.map((n) => n.donde + '. ' + n.detalle);
@@ -1930,11 +1941,12 @@
     A['asamblea.listar'] = ['fam', (d, s) => {
       socia(s);
       const part = leer('participacion'); const votos = leer('votos');
+      const delegaciones = leer('delegaciones'); const asistencias = leer('asistencias');
+      const socias = {}; personasSocias().forEach((e) => { socias[e] = true; });
       return leer('asambleas').filter((a) => a.estado !== 'BORRADOR').sort((a, b) => asc(b, a)).map((a) => {
         const sala = Object.assign({}, a);
-        const del = leer('delegaciones').filter((x) => x.asambleaId === a.id && x.delegante === s.email)[0];
-        const asis = leer('asistencias').filter((x) => x.asambleaId === a.id && x.email === s.email)[0];
-        const socias = {}; personasSocias().forEach((e) => { socias[e] = true; });
+        const del = delegaciones.filter((x) => x.asambleaId === a.id && x.delegante === s.email)[0];
+        const asis = asistencias.filter((x) => x.asambleaId === a.id && x.email === s.email)[0];
         delete a.presentes; delete a.representados;
         return Object.assign(a, {
           faltaCuota: !puedeVotar(s.familia), orientativa: config().voto_valido !== 'SI', miAsistencia: del ? 'DELEGO' : asis ? asis.respuesta : null, miDelegacion: del ? del.representante : null,
@@ -2119,6 +2131,38 @@
       Object.keys(LISTAS).forEach((l) => { if (previa && LISTAS[l][0] === t) promover(l, f.id); });
       auditar(s.email, 'junta.guardar ' + t, f.id);
       return f;
+    }];
+    A['junta.guardarVarios'] = ['junta', (d, s) => {
+      const t = String(d.tabla);
+      if (CONTENIDO.indexOf(t) < 0) throw fallo('SIN_PERMISO');
+      exigirCargo(s, tiene(CARGO_ESCRIBIR, t) ? CARGO_ESCRIBIR[t] : null);
+      if (!Array.isArray(d.filas) || !d.filas.length || d.filas.length > 62) throw fallo('CAMPO_INVALIDO', 'filas');
+      // Primera pasada atómica: si una fila falla no se guarda ninguna.
+      const plan = d.filas.map((item) => {
+        const previa = item && item.id ? porId(t, item.id) : null;
+        const v = validarFila(t, item, previa, hoy());
+        if (t === 'reclamaciones') v.actualizado = hoy();
+        return { previa: previa, v: v };
+      });
+      const nuevas = [];
+      const guardadas = [];
+      const actualizadas = [];
+      plan.forEach((x) => {
+        if (x.previa) {
+          const f = actualizar(t, x.previa, x.v);
+          guardadas.push(f);
+          actualizadas.push(f);
+        } else {
+          const f = preparar(t, x.v);
+          nuevas.push(f);
+          guardadas.push(f);
+        }
+      });
+      if (nuevas.length) insertarVarios(t, nuevas);
+      if (t === 'documentos') guardadas.forEach(compartir);
+      Object.keys(LISTAS).forEach((l) => { if (actualizadas.length && LISTAS[l][0] === t) actualizadas.forEach((f) => promover(l, f.id)); });
+      auditar(s.email, 'junta.guardarVarios ' + t, guardadas.length + ' filas');
+      return { guardadas: guardadas };
     }];
     const HIJOS = { actividades: ['inscripciones', 'actividadId'], eventos: ['asistentes', 'eventoId'], turnos: ['apuntados', 'turnoId'], productos: ['pedidos', 'productoId'], sorteos: ['papeletas', 'sorteoId'], encuestas: ['encuestas_votos', 'encuestaId'] };
     A['junta.borrar'] = ['junta', (d, s) => {
@@ -2418,7 +2462,8 @@
       if (!puntosDe(a.id).length && !a.orden_del_dia_va && !a.orden_del_dia_es) throw fallo('SIN_PUNTOS');
       const t = textoConvocatoria(a); const clave = 'asamblea:' + a.id + ':' + env.firmar(t).slice(0, 12); const porCorreo = d.enviarCorreo === true;
       const plazo = plazoConvocatoria(a, porCorreo ? clave : '');
-      const vista = Object.assign({ texto: t, enlaceWhatsapp: enlaceWhatsapp(t) }, plazo);
+      const ruta = '#/asambleas?id=' + encodeURIComponent(a.id);
+      const vista = Object.assign({ texto: t, texto_va: textoConvocatoriaIdioma(a, true), texto_es: textoConvocatoriaIdioma(a, false), ruta: ruta, enlaceWhatsapp: enlaceWhatsapp(t) }, plazo);
       // Antes de convocar se enseña cuántos días tardarán los correos. No cambia nada.
       if (d.previo === true) return vista;
       if (a.estado === 'BORRADOR') {
@@ -2457,22 +2502,67 @@
 
     // ---------- Difusión ----------
     A['junta.difundir'] = ['junta', (d, s) => {
-      const aviso = d.avisoId ? porId('avisos', d.avisoId) : null;
-      const t = (aviso ? '*' + aviso.titulo_va + '*\n' + aviso.texto_va + '\n\n—\n\n*' + aviso.titulo_es + '*\n' + aviso.texto_es : texto(d.texto, 'texto', 5000)) + pie();
+      let cuerpoVa = ''; let cuerpoEs = ''; let ruta = ''; let soloDef = false; let claveId = ''; let objeto = 'texto';
+      if (d.avisoId) {
+        const aviso = porId('avisos', d.avisoId);
+        cuerpoVa = '*' + aviso.titulo_va + '*\n' + aviso.texto_va;
+        cuerpoEs = '*' + aviso.titulo_es + '*\n' + aviso.texto_es;
+        ruta = '#/canal?id=' + encodeURIComponent(aviso.id);
+        soloDef = aviso.audiencia === 'SOCIOS';
+        claveId = 'aviso:' + aviso.id;
+        objeto = aviso.id;
+      } else if (d.eventoId) {
+        const ev = porId('eventos', d.eventoId);
+        const fTxt = ev.fecha.split('-').reverse().join('/') + (ev.hora ? ' · ' + ev.hora : '');
+        cuerpoVa = ['*' + ev.titulo_va + '*', fTxt, ev.lugar, ev.texto_va, ev.inscripcion === 'SI' ? 'Cal apuntar-se en l’app.' : ''].filter(Boolean).join('\n');
+        cuerpoEs = ['*' + ev.titulo_es + '*', fTxt, ev.lugar, ev.texto_es, ev.inscripcion === 'SI' ? 'Hay que apuntarse en la app.' : ''].filter(Boolean).join('\n');
+        ruta = ev.inscripcion === 'SI' ? '#/inscripciones-eventos?id=' + encodeURIComponent(ev.id) : '#/agenda?mes=' + String(ev.fecha).slice(0, 7);
+        claveId = 'evento:' + ev.id;
+        objeto = ev.id;
+      } else if (d.sorteoId) {
+        const so = porId('sorteos', d.sorteoId);
+        const fSor = so.fecha.split('-').reverse().join('/');
+        cuerpoVa = ['*' + so.nombre_va + '*', 'Número: ' + so.numero + ' · Sorteig: ' + fSor, 'Papereta: ' + importeTexto(so.precio_papeleta) + (so.donativo ? ' (donatiu ' + importeTexto(so.donativo) + ')' : ''), 'Reserva en l’app.'].join('\n');
+        cuerpoEs = ['*' + so.nombre_es + '*', 'Número: ' + so.numero + ' · Sorteo: ' + fSor, 'Papeleta: ' + importeTexto(so.precio_papeleta) + (so.donativo ? ' (donativo ' + importeTexto(so.donativo) + ')' : ''), 'Reserva en la app.'].join('\n');
+        ruta = '#/loteria';
+        claveId = 'sorteo:' + so.id;
+        objeto = so.id;
+      } else if (d.encuestaId) {
+        const en = porId('encuestas', d.encuestaId);
+        cuerpoVa = '*' + en.pregunta_va + '*\nDona la teua opinió en l’app.';
+        cuerpoEs = '*' + en.pregunta_es + '*\nDa tu opinión en la app.';
+        ruta = '#/encuestas';
+        soloDef = true;
+        claveId = 'encuesta:' + en.id;
+        objeto = en.id;
+      } else {
+        if (d.ruta != null && String(d.ruta).trim() !== '') {
+          const rRaw = String(d.ruta).trim();
+          if (!/^#\/[a-z0-9._-]+(?:\?[a-z0-9._%&=-]+)?$/i.test(rRaw)) throw fallo('ENLACE_INVALIDO');
+          ruta = rRaw;
+        }
+        cuerpoVa = cuerpoEs = texto(d.texto, 'texto', 5000);
+      }
+      const p = pie(ruta);
+      const tVa = cuerpoVa + p;
+      const tEs = cuerpoEs + p;
+      const t = (d.avisoId || d.eventoId || d.sorteoId || d.encuestaId ? cuerpoVa + '\n\n—\n\n' + cuerpoEs : cuerpoVa) + p;
       let r = { enviados: 0, pendientes: 0 };
       if (d.enviarCorreo === true) {
         const asunto = linea(d.asunto, 'asunto', 150);
-        const solo = d.soloSocios === true || Boolean(aviso && aviso.audiencia === 'SOCIOS');
+        const solo = d.soloSocios === true || soloDef;
         const a = leer('familias').filter((f) => f.estado !== 'BAJA' && (!solo || esSocia(f))).reduce((l, f) => l.concat(correosAvisos(f)), []);
-        r = repartir(a, aviso ? 'aviso:' + aviso.id : 'texto:' + env.firmar(hoy() + asunto + t).slice(0, 16), asunto, t + BAJA_CORREO);
+        r = repartir(a, claveId || 'texto:' + env.firmar(hoy() + asunto + t).slice(0, 16), asunto, t + BAJA_CORREO);
       }
-      auditar(s.email, 'difundir', aviso ? aviso.id : 'texto');
-      return Object.assign({ texto: t, enlaceWhatsapp: enlaceWhatsapp(t) }, r);
+      auditar(s.email, 'difundir', objeto);
+      return Object.assign({ texto: t, texto_va: tVa, texto_es: tEs, ruta: ruta, enlaceWhatsapp: enlaceWhatsapp(t) }, r);
     }];
     A['junta.recordatorio.cuota'] = ['junta', (d, s) => {
-      const c = config();
+      const c = config(); const ruta = '#/pagos';
+      const conLang = (n, va) => (va ? 'Recordatori de la quota de l’AFA ' + c.curso + ': ' + importeTexto(n) + ' per família. Es paga en l’app, en «Quota i pagaments». Si ja l’has pagada, gràcies.'
+        : 'Recordatorio de la cuota del AFA ' + c.curso + ': ' + importeTexto(n) + ' por familia. Se paga en la app, en «Cuota y pagos». Si ya la has pagado, gracias.') + pie(ruta);
       const con = (n) => 'Recordatori de la quota de l’AFA ' + c.curso + ': ' + importeTexto(n) + ' per família. Es paga en l’app, en «Quota i pagaments». Si ja l’has pagada, gràcies.\n\n'
-        + 'Recordatorio de la cuota del AFA ' + c.curso + ': ' + importeTexto(n) + ' por familia. Se paga en la app, en «Cuota y pagos». Si ya la has pagado, gracias.' + pie();
+        + 'Recordatorio de la cuota del AFA ' + c.curso + ': ' + importeTexto(n) + ' por familia. Se paga en la app, en «Cuota y pagos». Si ya la has pagado, gracias.' + pie(ruta);
       const t = con(c.cuota);
       let r = { enviados: 0, pendientes: 0 };
       if (d.enviarCorreo === true) {
@@ -2484,7 +2574,7 @@
         });
         auditar(s.email, 'recordatorio.cuota', c.curso);
       }
-      return Object.assign({ texto: t, enlaceWhatsapp: enlaceWhatsapp(t) }, r);
+      return Object.assign({ texto: t, texto_va: conLang(c.cuota, true), texto_es: conLang(c.cuota, false), ruta: ruta, enlaceWhatsapp: enlaceWhatsapp(t) }, r);
     }];
 
     A['junta.pendientes'] = ['junta', (d, s) => {
@@ -2532,7 +2622,16 @@
       guardarNotas();
       return env.diferir ? r : terminar(r, seguido);
     }
-    return { tipo: (a) => (typeof a === 'string' && tiene(A, a) ? A[a][0] : null), ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
+    function nivelInfo(token) {
+      if (!token) return 'info';
+      try {
+        const s = sesionDe(token);
+        if (s.rol === 'junta') return 'info_jun';
+        if (conSocios(s)) return 'info_soc';
+      } catch (e) { if (!e.codigo) throw e; }
+      return 'info';
+    }
+    return { tipo: (a) => (typeof a === 'string' && tiene(A, a) ? A[a][0] : null), nivelInfo: nivelInfo, ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
   }
 
   // Acciones que no escriben: Codigo.gs las atiende sin esperar turno.

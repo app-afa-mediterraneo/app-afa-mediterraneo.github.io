@@ -235,11 +235,15 @@
         marcarLeidos(i.avisos)
         var el = params.id && document.getElementById('aviso-' + params.id)
         if (el) el.scrollIntoView({ block: 'center' })
+        else if (params.id && !AFA.sesion && i.avisosPrivados) c.appendChild(AFA.pideAcceso(t('Entra per a vore este avís per a famílies sòcies.', 'Entra para ver este aviso para familias socias.')))
         if (!AFA.sesion) c.appendChild(h('p', { class: 'nota' }, t('Hi ha avisos que només veuen les famílies sòcies.', 'Hay avisos que solo ven las familias socias.')))
       })
     }
   })
-  function textoCompartir(partes) { return partes.filter(Boolean).join('\n') + '\n\nAFA CEIP Mediterráneo' }
+  function textoCompartir(partes, ruta, cfg) {
+    var url = ruta ? AFA.enlaceApp(ruta, cfg && cfg.url_app) : ''
+    return partes.filter(Boolean).join('\n') + (url ? '\n\n' + url : '') + '\n\nAFA CEIP Mediterráneo'
+  }
   function tarjetaAviso(a, corto, nuevo) {
     var titulo = tr(a, 'titulo')
     var texto = tr(a, 'texto')
@@ -248,7 +252,12 @@
       h('h3', {}, corto ? h('a', { href: '#/canal?id=' + encodeURIComponent(a.id) }, titulo) : titulo),
       h('p', { class: 'texto-largo' + (corto ? ' recortado' : '') }, corto ? texto : enlazar(texto)),
       corto ? null : h('div', { class: 'acciones' }, ui.boton('Compartir', function () {
-        ui.compartir(titulo, textoCompartir(['*' + titulo + '*', texto]))
+        var ruta = '#/canal?id=' + encodeURIComponent(a.id)
+        var bVa = '*' + (a.titulo_va || titulo) + '*\n' + (a.texto_va || texto)
+        var bEs = '*' + (a.titulo_es || titulo) + '*\n' + (a.texto_es || texto)
+        ui.compartir(titulo, textoCompartir(['*' + titulo + '*', texto], ruta), {
+          textos: { ambos: bVa === bEs ? textoCompartir([bVa], ruta) : textoCompartir([bVa + '\n\n—\n\n' + bEs], ruta), va: textoCompartir([bVa], ruta), es: textoCompartir([bEs], ruta) }
+        })
       }, 'fantasma', 'compartir')))
   }
 
@@ -307,7 +316,10 @@
       h('div', { class: 'acciones' },
         si(e.inscripcion) && e.fecha >= AFA.hoy() ? ui.boton(t('Apuntar-me', 'Apuntarme'), ir('inscripciones-eventos', { id: e.id }), 'primario') : null,
         ui.calendario({ id: e.id, titulo: titulo, fecha: e.fecha, hora: e.hora, lugar: e.lugar, texto: tr(e, 'texto') }),
-        ui.boton('Compartir', function () { ui.compartir(titulo, textoCompartir(['*' + titulo + '*', ui.fecha(e.fecha, 'larga') + (e.hora ? ', ' + e.hora : ''), e.lugar, tr(e, 'texto')])) }, 'fantasma', 'compartir')))
+        ui.boton('Compartir', function () {
+          var ruta = si(e.inscripcion) && e.fecha >= AFA.hoy() ? '#/inscripciones-eventos?id=' + encodeURIComponent(e.id) : '#/agenda?mes=' + String(e.fecha).slice(0, 7)
+          ui.compartir(titulo, textoCompartir(['*' + titulo + '*', ui.fecha(e.fecha, 'larga') + (e.hora ? ', ' + e.hora : ''), e.lugar, tr(e, 'texto')], ruta))
+        }, 'fantasma', 'compartir')))
   }
 
   /* ================= CARNET ================= */
@@ -381,7 +393,7 @@
       h('dl', { class: 'datos' }, dato(t('Dia', 'Día'), ui.fecha(a.fecha, 'larga')), a.hora ? dato(t('1a convocatòria', '1.ª convocatoria'), a.hora) : null, a.segunda_hora ? dato(t('2a convocatòria', '2.ª convocatoria'), a.segunda_hora) : null, a.lugar ? dato(t('Lloc', 'Lugar'), a.lugar) : null),
       orden ? [h('h3', {}, t('Ordre del dia', 'Orden del día')), h('p', { class: 'texto-largo' }, enlazar(orden))] : null,
       h('div', { class: 'acciones' }, viva ? ui.calendario({ id: a.id, titulo: 'AFA · ' + tr(a, 'titulo'), fecha: a.fecha, hora: a.hora, lugar: a.lugar, texto: orden, minutos: 90 }) : null, doc,
-        viva ? ui.boton('Compartir', function () { ui.compartir(tr(a, 'titulo'), textoCompartir(['*' + tr(a, 'titulo') + '*', ui.fecha(a.fecha, 'larga') + (a.hora ? ', ' + a.hora : ''), a.lugar, orden])) }, 'fantasma', 'compartir') : null),
+        viva ? ui.boton('Compartir', function () { ui.compartir(tr(a, 'titulo'), textoCompartir(['*' + tr(a, 'titulo') + '*', ui.fecha(a.fecha, 'larga') + (a.hora ? ', ' + a.hora : ''), a.lugar, orden], '#/asambleas?id=' + encodeURIComponent(a.id))) }, 'fantasma', 'compartir') : null),
       viva && a.faltaCuota ? ui.aviso(h('span', {}, t('Per a votar cal haver pagat la quota d’este curs. ', 'Para votar hay que haber pagado la cuota de este curso. '), h('a', { href: '#/pagos' }, t('Veure la quota', 'Ver la cuota'))), 'alerta') : null,
       viva ? asistencia(a, mio, delegado) : null,
       (a.puntos || []).length ? [h('h3', {}, a.orientativa ? t('Consulta orientativa', 'Consulta orientativa') : t('Votacions', 'Votaciones')), a.orientativa ? ui.aviso(t('Servix per a conéixer l’opinió. Els acords es voten en la sala.', 'Sirve para conocer la opinión. Los acuerdos se votan en la sala.'), 'info') : null, (a.puntos || []).slice().sort(function (x, y) { return x.orden - y.orden }).map(function (p) { return punto(a, p, delegado) })] : null)
@@ -520,10 +532,15 @@
           }
         }
 
-        function hecho(texto) {
+        function hecho(texto, p, metodo) {
           return ui.boton(texto || t('Ja he pagat', 'Ya he pagado'), function () {
-            ui.aviso(t('Gràcies. Tresoreria ho comprovarà i voràs ací el rebut.', 'Gracias. Tesorería lo comprobará y verás aquí el recibo.'), 'ok')
-            AFA.ir('pagos')
+            var sync = p && metodo && metodo !== p.metodo && p.tipo !== 'CAMPANA'
+              ? AFA.api('pago.notificar', Object.assign({ tipo: p.tipo, importe: p.importe, metodo: metodo }, p.refId ? { refId: p.refId } : null)).catch(function () {})
+              : Promise.resolve()
+            return sync.then(function () {
+              ui.aviso(t('Gràcies. Tresoreria ho comprovarà i voràs ací el rebut.', 'Gracias. Tesorería lo comprobará y verás aquí el recibo.'), 'ok')
+              AFA.ir('pagos')
+            })
           }, 'verde', 'ok')
         }
         function paypalManual(p) {
@@ -531,7 +548,7 @@
           var fijo = p.tipo === 'CUOTA' && Number(p.importe) === 20
           var url = urlPaypal(cfg, fijo ? 'paypal_boton_cuota' : p.tipo === 'CAMPANA' ? 'paypal_boton_campana' : 'paypal_cuenta')
           return h('div', { class: 'pago-paypal' }, h('ol', { class: 'pasos' }, h('li', {}, t('Obri PayPal amb el botó o escaneja el QR amb un altre dispositiu.', 'Abre PayPal con el botón o escanea el QR con otro dispositivo.')), h('li', {}, fijo ? t('L’import de 20 € ja ve posat. Paga amb PayPal, targeta o Apple Pay.', 'El importe de 20 € ya viene puesto. Paga con PayPal, tarjeta o Apple Pay.') : [t('Escriu l’import: ', 'Escribe el importe: '), h('b', {}, ui.euros(p.importe)), p.referencia ? [t(' i, en la nota, ', ' y, en la nota, '), h('b', {}, p.referencia)] : null, '.']), h('li', {}, t('Torna ací i toca «Ja he pagat».', 'Vuelve aquí y toca «Ya he pagado».'))),
-            h('div', { class: 'pago-qr' }, ui.qr(url, 190)), h('div', { class: 'pila' }, ui.enlace(t('Obrir PayPal', 'Abrir PayPal'), url, 'paypal', 'externo'), hecho()))
+            h('div', { class: 'pago-qr' }, ui.qr(url, 190)), h('div', { class: 'pila' }, ui.enlace(t('Obrir PayPal', 'Abrir PayPal'), url, 'paypal', 'externo'), hecho(null, p, 'PAYPAL')))
         }
         function paypalAuto(p) {
           var cont = h('div', { class: 'pila' }, h('p', {}, t('PayPal confirma el pagament al moment i reps el rebut ací mateix.', 'PayPal confirma el pago al momento y recibes el recibo aquí mismo.')))
@@ -563,7 +580,7 @@
           var cont = h('div', { class: 'pila' }, h('p', { class: 'nota' }, t('Carregant les dades…', 'Cargando los datos…')))
           AFA.api('pago.datos').then(function (d) {
             cont.replaceChildren(d.iban ? h('div', {}, copiable('IBAN', d.iban), copiable(t('Titular', 'Titular'), d.titular), copiable(t('Import', 'Importe'), String(Number(p.importe).toFixed(2)).replace('.', ',')), copiable(t('Concepte', 'Concepto'), p.referencia || [d.concepto_prefijo, m.familia && m.familia.ref].filter(Boolean).join(' ')))
-              : ui.aviso(t('L’AFA encara no ha posat el compte. Escriu-nos o paga amb PayPal.', 'El AFA todavía no ha puesto la cuenta. Escríbenos o paga con PayPal.'), 'alerta'), h('p', { class: 'nota' }, t('Una transferència pot tardar un o dos dies laborables.', 'Una transferencia puede tardar uno o dos días laborables.')), hecho(t('Ja he fet la transferència', 'Ya he hecho la transferencia')))
+              : ui.aviso(t('L’AFA encara no ha posat el compte. Escriu-nos o paga amb PayPal.', 'El AFA todavía no ha puesto la cuenta. Escríbenos o paga con PayPal.'), 'alerta'), h('p', { class: 'nota' }, t('Una transferència pot tardar un o dos dies laborables.', 'Una transferencia puede tardar uno o dos días laborables.')), hecho(t('Ja he fet la transferència', 'Ya he hecho la transferencia'), p, 'TRANSFERENCIA'))
           }).catch(function (e) { cont.replaceChildren(ui.aviso(e.message, 'error')) })
           return cont
         }
@@ -723,7 +740,7 @@
     var progreso = va || meta ? h('div', { class: 'progreso' }, h('p', {}, h('b', {}, ui.euros(va)), meta ? t(' de ', ' de ') + ui.euros(meta) : t(' recaptats', ' recaudados')), meta ? h('div', { class: 'barra-res', role: 'img', 'aria-label': pc + ' %' }, h('i', { style: { width: pc + '%' } })) : null) : null
     if (corta) return h('section', { class: 'tarjeta campana' }, h('h2', {}, t('Climatització al cole', 'Climatización en el cole')), h('p', { class: 'recortado' }, texto), progreso, h('a', { class: 'btn btn-coral', href: '#/clima' }, ui.icono('clima', 20), h('span', {}, t('Col·laborar', 'Colaborar'))))
     return h('div', { class: 'rejilla' },
-      h('section', { class: 'tarjeta campana' }, h('p', { class: 'texto-largo' }, enlazar(texto)), progreso, h('div', { class: 'acciones' }, ui.boton('Compartir', function () { ui.compartir(t('Campanya de climatització', 'Campaña de climatización'), textoCompartir(['*' + t('Climatització al CEIP Mediterráneo', 'Climatización en el CEIP Mediterráneo') + '*', texto, url])) }, 'secundario', 'compartir'))),
+      h('section', { class: 'tarjeta campana' }, h('p', { class: 'texto-largo' }, enlazar(texto)), progreso, h('div', { class: 'acciones' }, ui.boton('Compartir', function () { ui.compartir(t('Campanya de climatització', 'Campaña de climatización'), textoCompartir(['*' + t('Climatització al CEIP Mediterráneo', 'Climatización en el CEIP Mediterráneo') + '*', texto], '#/clima', i.config)) }, 'secundario', 'compartir'))),
       h('section', { class: 'tarjeta centrado' }, h('h2', {}, t('Fes el teu donatiu', 'Haz tu donativo')), h('p', {}, t('Tu tries l’import. No cal ser família sòcia.', 'Tú eliges el importe. No hace falta ser familia socia.')), h('div', { class: 'pago-qr' }, ui.qr(url, 210)), ui.enlace(t('Donar amb PayPal o targeta', 'Donar con PayPal o tarjeta'), url, 'paypal', 'externo'), h('p', { class: 'nota' }, t('Este botó és només per a la campanya. La quota es paga en «Quota».', 'Este botón es solo para la campaña. La cuota se paga en «Cuota».'))))
   }
 
@@ -748,7 +765,10 @@
                 ui.aviso(t('Paperetes reservades. Paga-les abans del ', 'Papeletas reservadas. Págalas como tarde el ') + ui.fecha(x.pagarAntesDe), 'ok')
                 AFA.ir('pago', { tipo: 'LOTERIA', refId: x.refId || s.id, importe: x.importe, concepto: tr(s, 'nombre') })
               })
-            }) : ui.aviso(t('Paperetes esgotades', 'Papeletas agotadas'), 'info'))
+            }) : ui.aviso(t('Paperetes esgotades', 'Papeletas agotadas'), 'info'),
+            h('div', { class: 'acciones' }, ui.boton('Compartir', function () {
+              ui.compartir(tr(s, 'nombre'), textoCompartir(['*' + tr(s, 'nombre') + '*', t('Número: ', 'Número: ') + s.numero + ' · ' + ui.fecha(s.fecha), t('Papereta: ', 'Papeleta: ') + ui.euros(s.precio_papeleta) + (Number(s.donativo) ? ' (' + t('donatiu ', 'donativo ') + ui.euros(s.donativo) + ')' : '')], '#/loteria', i.config))
+            }, 'fantasma', 'compartir')))
         }, t('Ara no hi ha cap sorteig obert.', 'Ahora no hay ningún sorteo abierto.')))
         var mias = m ? m.papeletas.filter(function (p) { return p.estado !== 'ANULADA' }) : []
         if (mias.length) {
