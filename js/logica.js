@@ -79,7 +79,7 @@
   const SECRETARIA = ['PRESIDENCIA', 'SECRETARIA'];
   const GESTION = ['PRESIDENCIA', 'SECRETARIA', 'TESORERIA'];
   const CARGO_ACCION = {
-    'junta.pago.confirmar': TESORERIA, 'junta.pago.rechazar': TESORERIA, 'junta.pago.registrar': TESORERIA, 'junta.familia.nosocia': TESORERIA, 'junta.pago.anular': TESORERIA, 'junta.familia.cuota': TESORERIA, 'junta.papeleta.anular': TESORERIA, 'junta.familia.alta': TESORERIA,
+    'junta.pago.confirmar': TESORERIA, 'junta.pago.rechazar': TESORERIA, 'junta.pago.registrar': TESORERIA, 'junta.pago.porcobrar': TESORERIA, 'junta.familia.nosocia': TESORERIA, 'junta.pago.anular': TESORERIA, 'junta.familia.cuota': TESORERIA, 'junta.papeleta.anular': TESORERIA, 'junta.familia.alta': TESORERIA,
     'junta.banco.cruzar': TESORERIA, 'junta.banco.confirmar': TESORERIA, 'junta.banco.descartar': TESORERIA, 'junta.config.guardar': TESORERIA,
     'junta.asamblea.guardar': SECRETARIA, 'junta.asamblea.convocar': SECRETARIA, 'junta.asamblea.acta': SECRETARIA, 'junta.asamblea.sala': SECRETARIA, 'junta.familia.baja': SECRETARIA,
     'junta.punto.guardar': SECRETARIA, 'junta.punto.estado': SECRETARIA, 'junta.socios.importar': SECRETARIA, 'junta.union.listar': SECRETARIA, 'junta.union.responder': SECRETARIA, 'junta.escritos.importar': SECRETARIA,
@@ -87,7 +87,7 @@
     'junta.cargo.listar': PRESIDENCIA, 'junta.cargo.guardar': PRESIDENCIA, 'junta.cargo.quitar': PRESIDENCIA,
   };
   const CARGO_ESCRIBIR = { sorteos: GESTION, movimientos: TESORERIA, documentos: SECRETARIA, escritos: SECRETARIA, reclamaciones: SECRETARIA };
-  const CARGO_LEER = { familias: GESTION, alumnos: GESTION, tutores: GESTION, pagos: TESORERIA, movimientos: TESORERIA, auditoria: SECRETARIA, consultas: GESTION, cola_correos: GESTION, delegaciones: SECRETARIA, asistencias: SECRETARIA };
+  const CARGO_LEER = { familias: GESTION, alumnos: GESTION, tutores: GESTION, pagos: TESORERIA, movimientos: TESORERIA, auditoria: SECRETARIA, consultas: GESTION, errores: GESTION, cola_correos: GESTION, delegaciones: SECRETARIA, asistencias: SECRETARIA };
 
   const MIN = 60 * 1000;
   const DIA = 24 * 60 * MIN;
@@ -95,6 +95,8 @@
     // El código vale tanto como la ventana de envíos: si no se manda otro es porque el anterior, ya en el buzón, aún sirve.
     // Desde enviosPorCorreoDia en un día se manda de uno en uno y cada código dura caducidadLarga.
     ventanaEnvios: 60 * MIN, enviosPorCorreo: 3, enviosPorCorreoDia: 8, caducidadLarga: 180 * MIN,
+    // Códigos ya usados por buzón y día (la Junta entra más veces: sus sesiones duran 8 horas).
+    entradasDia: 20,
     // Gmail gratuito: 100 destinatarios al día. Se mira lo que queda de verdad y se reserva cupo para quien ya está de alta y para la Junta.
     enviosDiaDesconocidos: 40, reservaConocidos: 25, reservaJunta: 10, accesosDiaDesconocidos: 200,
     sesionFamilia: 365 * DIA, sesionJunta: 8 * 60 * MIN,
@@ -161,6 +163,7 @@
     DATO_BANCARIO: ['No s’admeten dades bancàries', 'No se admiten datos bancarios'],
     CODIGO_INVALIDO: ['Codi incorrecte o caducat', 'Código incorrecto o caducado'],
     DEMASIADOS_ENVIOS: ['Has demanat diversos codis seguits. Usa l’últim que t’haja arribat (mira en correu brossa). Si no n’ha arribat cap, espera unes hores o escriu a l’AFA', 'Has pedido varios códigos seguidos. Usa el último que te haya llegado (mira en spam). Si no te ha llegado ninguno, espera unas horas o escribe al AFA'],
+    DEMASIADAS_ENTRADAS: ['Hui ja has entrat moltes vegades amb este correu. Torna-ho a provar demà o escriu a l’AFA', 'Hoy ya has entrado muchas veces con este correo. Vuelve a probar mañana o escribe al AFA'],
     CORREO_NO_ENVIADO: ['No s’ha pogut enviar el correu. Prova-ho més tard', 'No se ha podido enviar el correo. Inténtalo más tarde'],
     NO_ENCONTRADO: ['No s’ha trobat', 'No se ha encontrado'],
     YA_PAGADA: ['Ja consta pagat. Si hi ha un error, contacta amb la Junta', 'Ya consta pagado. Si hay un error, contacta con la Junta'],
@@ -204,7 +207,7 @@
     PUNTO_INICIADO: ['La votació ja ha començat. No es pot modificar', 'La votación ya ha empezado. No se puede modificar'],
     ASAMBLEA_CERRADA: ['L’assemblea ja s’ha celebrat', 'La asamblea ya se ha celebrado'],
     ASAMBLEA_CONVOCADA: ['L’assemblea ja està convocada: confirma el canvi i torna a comunicar-lo', 'La asamblea ya está convocada: confirma el cambio y vuelve a comunicarlo'],
-    PESTANA_PERDIDA: ['Falta una pestanya del full de dades. No s’ha guardat res. La Junta l’ha de recuperar amb «Revisar y reparar»', 'Falta una pestaña de la hoja de datos. No se ha guardado nada. La Junta debe recuperarla con «Revisar y reparar»'],
+    PESTANA_PERDIDA: ['Falta una pestanya del full de dades o la seua fila de títols. No s’ha guardat res. La Junta ho ha de recuperar amb «Revisar y reparar»', 'Falta una pestaña de la hoja de datos o su fila de títulos. No se ha guardado nada. La Junta debe recuperarlo con «Revisar y reparar»'],
     PLAZO_CONVOCATORIA: ['La convocatòria no arribaria a temps a tot el món', 'La convocatoria no llegaría a tiempo a todo el mundo'],
     CUOTA_PARA_VOTAR: ['Per a votar cal haver pagat la quota d’este curs', 'Para votar hay que haber pagado la cuota de este curso'],
     CARGO_EXISTE: ['Eixa persona ja està en la Junta', 'Esa persona ya está en la Junta'],
@@ -364,6 +367,17 @@
     asambleas: { tipo: ['ORDINARIA|EXTRAORDINARIA', false, 'ORDINARIA'], titulo_va: ['linea'], titulo_es: ['linea'], fecha: ['fecha', true], hora: ['hora', true], segunda_hora: ['hora'], lugar: ['linea', true], orden_del_dia_va: ['largo'], orden_del_dia_es: ['largo'], documentos: ['documentos'] },
     puntos: { asambleaId: ['id', true], orden: ['entero'], titulo_va: ['linea'], titulo_es: ['linea'], mayoria: ['SIMPLE|DOS_TERCIOS', false, 'SIMPLE'], secreto: ['sino'], opciones: ['opciones'] },
   };
+  // Nombre de cada dato tal como lo ve la persona: [valencià, castellano].
+  const NOMBRE_CAMPO = {
+    adjunto: ['fitxer', 'archivo'], alumnos: ['fills i filles', 'hijos e hijas'], apellidos: ['cognoms', 'apellidos'], asunto: ['assumpte', 'asunto'],
+    cantidad: ['quantitat', 'cantidad'], cargo: ['càrrec', 'cargo'], categoria: ['categoria', 'categoría'], comprador: ['persona que compra', 'persona que compra'],
+    concepto: ['concepte', 'concepto'], contacto: ['contacte', 'contacto'], correo: ['correu', 'correo'], email: ['correu', 'correo'], enlace: ['enllaç', 'enlace'],
+    fecha: ['data', 'fecha'], hora: ['hora', 'hora'], importe: ['import', 'importe'], lugar: ['lloc', 'lugar'], menu: ['menú', 'menú'], motivo: ['motiu', 'motivo'],
+    nivel: ['curs', 'curso'], nombre: ['nom', 'nombre'], numero: ['número', 'número'], opcion: ['opció', 'opción'], opciones: ['opcions', 'opciones'],
+    personas: ['persones', 'personas'], plazas: ['places', 'plazas'], precio: ['preu', 'precio'], precio_no_socio: ['preu per a no socis', 'precio para no socios'],
+    precio_papeleta: ['preu de la papereta', 'precio de la papeleta'], pregunta: ['pregunta', 'pregunta'], respuesta: ['resposta', 'respuesta'],
+    talla: ['talla', 'talla'], tallas: ['talles', 'tallas'], telefono: ['telèfon', 'teléfono'], texto: ['text', 'texto'], titulo: ['títol', 'título'],
+  };
   // Al menos un idioma es obligatorio; el otro se rellena con el mismo texto.
   const BILINGUE = ['titulo', 'nombre', 'pregunta', 'menu', 'descuento'];
   // Textos que pueden quedar vacíos: si solo se escriben en un idioma, el otro los copia.
@@ -476,6 +490,10 @@
       }
       let importe = NaN;
       const f = /\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/.exec(l);
+      // Una línea sin fecha que habla de saldo es de la cabecera del banco, no un ingreso.
+      // Con año de dos cifras es un ingreso, salvo que la línea empiece hablando del saldo.
+      const fechaCorta = c.some((x) => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2}$/.test(x.trim()));
+      if (!f && claves.some((k) => /\bsaldo\b/.test(k)) && (!fechaCorta || /\bsaldo\b/.test(claves[0]))) return;
       const partido = sep === ',' ? decimalPartido(l) : '';
       if (partido) { if (partido[0] !== '-') noLeidas++; return; }
       if (col >= 0 && c.length === ancho) {
@@ -749,10 +767,10 @@
     const personasSocias = () => leer('familias').filter(puedeVotar).reduce((l, f) => l.concat(correosDe(f)), []);
 
     const idSesion = (email) => env.firmar('SESION|' + email).slice(0, 20);
-    function versionSesion(email) { const v = leer('sesiones').filter((x) => x.id === idSesion(email))[0]; return v ? v.version || 1 : 1; }
+    function versionSesion(email) { const id = idSesion(email); const v = leer('sesiones').filter((x) => x.id === id)[0]; return v ? v.version || 1 : 1; }
     function cerrarSesiones(email) {
-      const v = leer('sesiones').filter((x) => x.id === idSesion(email))[0];
-      if (v) actualizar('sesiones', v, { version: (v.version || 1) + 1 }); else insertar('sesiones', { id: idSesion(email), version: 2 });
+      const id = idSesion(email); const v = leer('sesiones').filter((x) => x.id === id)[0];
+      if (v) actualizar('sesiones', v, { version: (v.version || 1) + 1 }); else insertar('sesiones', { id: id, version: 2 });
     }
     function crearToken(email) {
       const t = ms();
@@ -791,20 +809,38 @@
     // Una convocatoria tiene plazo: va antes que lo demás.
     const urge = (e) => /^asamblea:/.test(e.clave);
     const porDia = () => Math.max(1, Math.min(L.correosPorDia, L.correosDeGmail - L.reservaCorreo));
+    // Las direcciones escritas a mano en la hoja se revisan: Gmail rechaza las mal formadas y no hay a quién enviar.
+    const bienEscrito = (c) => /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(c);
     function sinEnviar(correos, clave) {
       const ya = {};
       ['envios', 'cola_correos'].forEach((t) => leer(t).forEach((e) => { if (e.clave === clave) ya[e.email] = true; }));
-      return correos.filter((c) => { if (!c || ya[c]) return false; ya[c] = true; return true; });
+      return correos.filter((c) => {
+        if (!c || ya[c]) return false;
+        ya[c] = true;
+        if (bienEscrito(c)) return true;
+        anotar('Correo', 'Dirección mal escrita, no se le envía: ' + c + ' (' + clave + ')');
+        return false;
+      });
     }
     function cupoPara(clave) {
       // Con una convocatoria en cola, los demás correos esperan detrás.
       return !urge({ clave: clave }) && leer('cola_correos').some((e) => urge(e) && !enCurso(e)) ? 0 : cupoCorreo(L.correosPorTanda);
     }
+    // Los enviados quedan delante (anotarEnvios cuenta con ello). El que falla pasa al final y se sigue con los demás; sin cupo, se para.
     function despachar(lote) {
       let n = 0;
-      try { for (; n < lote.length; n++) env.enviarCorreo(lote[n].email, lote[n].asunto, lote[n].texto); } catch (e) { anotar('Correo', 'No se ha podido enviar un correo. Queda en cola y sale mañana'); }
+      for (let quedan = lote.length; quedan > 0; quedan--) {
+        const e = lote[n];
+        try { env.enviarCorreo(e.email, e.asunto, e.texto); n++; } catch (x) {
+          anotar('Correo', 'No se ha podido enviar un correo. Sigue en cola_correos (' + e.clave + ', fila ' + e.id + ')');
+          lote.push(lote.splice(n, 1)[0]);
+          if (env.cuotaCorreo && env.cuotaCorreo() < 1) break;
+        }
+      }
       return n;
     }
+    // Lo que se borra o se corrige no puede seguir saliendo desde la cola.
+    function retirarDeCola(base, si) { borrarSi('cola_correos', (e) => !enCurso(e) && (e.clave === base || String(e.clave).indexOf(base + ':') === 0) && (!si || si(e))); }
     // Lo enviado pasa de la cola a «envios»; lo que ha fallado se queda en la cola para la próxima vez.
     function anotarEnvios(lote, n) {
       const hechos = lote.slice(0, n); const ahora = env.ahora().toISOString();
@@ -858,7 +894,7 @@
           if (debeCuota(f)) correosDe(f).forEach((c) => { debe[c] = true; });
         });
         // Quien haya retirado el permiso o pagado la cuota mientras tanto ya no lo recibe.
-        const sobra = (e) => (/^(aviso|texto|evento|sorteo|encuesta):/.test(e.clave) && !quiere[e.email]) || (/^cuota:/.test(e.clave) && !debe[e.email]);
+        const sobra = (e) => !bienEscrito(e.email) || (/^(aviso|texto|evento|sorteo|encuesta):/.test(e.clave) && !quiere[e.email]) || (/^cuota:/.test(e.clave) && !debe[e.email]);
         borrarVarios('cola_correos', leer('cola_correos').filter(sobra).map((e) => e.id));
         const cola = leer('cola_correos').filter((e) => !enCurso(e));
         lote = cola.filter(urge).concat(cola.filter((e) => !urge(e))).slice(0, cupoCorreo(L.correosPorDia));
@@ -954,7 +990,7 @@
       if (tipo === 'TIENDA') {
         const p = porId('pedidos', refId);
         if (p.familiaId !== fam.id) throw fallo('NO_ENCONTRADO');
-        if (p.estado !== 'PENDIENTE') throw fallo('YA_PAGADA');
+        if (p.estado !== 'PENDIENTE' || de(p.id, 'CONFIRMADO')) throw fallo('YA_PAGADA');
         return { refId: p.id, concepto: 'Tienda ' + fam.ref, importe: p.importe, pendiente: de(p.id, 'PENDIENTE') };
       }
       if (tipo === 'ACTIVIDAD' || tipo === 'EVENTO') {
@@ -1028,7 +1064,8 @@
         leer('papeletas').filter((x) => x.pagoId === p.id).forEach((x) => actualizar('papeletas', x, { pagoId: '' }));
         actualizar('pagos', p, { estado: 'RECHAZADO', gestor: actor });
       });
-      lista.forEach((x) => { actualizar('papeletas', x, { estado: 'ANULADA', pagoId: '' }); auditar(actor, 'papeleta.anular', x.id); });
+      lista.forEach((x) => actualizar('papeletas', x, { estado: 'ANULADA', pagoId: '' }));
+      insertarVarios('auditoria', lista.map((x) => ({ fecha: env.ahora().toISOString(), actor: actor, accion: 'papeleta.anular', objeto: x.id })));
       return { anuladas: lista.length };
     }
     // Las reservas sin pagar caducan y vuelven a la venta. Si la familia ya ha elegido cómo pagar, el plazo cuenta desde ese día,
@@ -1036,10 +1073,12 @@
     function caducarReservas(sorteoId) {
       const dias = Number(config().dias_reserva_loteria);
       const vence = (fecha) => Boolean(fecha) && sumarDias(fecha, dias) < hoy();
-      const pagos = {}; leer('pagos').forEach((p) => { if (p.estado === 'PENDIENTE') pagos[p.id] = p; });
+      const pagos = {}; const cobrados = {}; leer('pagos').forEach((p) => { if (p.estado === 'PENDIENTE') pagos[p.id] = p; else if (p.estado === 'CONFIRMADO') cobrados[p.id] = true; });
       const enBanco = {}; bancoPendiente().forEach((b) => { if (b.referencia) enBanco[b.referencia] = true; });
       const grupos = {};
       leer('papeletas').filter((x) => x.estado === 'RESERVADA' && x.entrega !== 'ENTREGADA' && (!sorteoId || x.sorteoId === sorteoId)).forEach((x) => {
+        // Si el pago consta confirmado, la papeleta está pagada aunque la segunda escritura no llegara.
+        if (cobrados[x.pagoId]) return void actualizar('papeletas', x, { estado: 'PAGADA' });
         const p = pagos[x.pagoId];
         if (p ? vence(p.fecha) && !enBanco[p.referencia] : vence(x.fecha)) (grupos[p ? p.id : ''] = grupos[p ? p.id : ''] || []).push(x);
       });
@@ -1103,15 +1142,18 @@
       // Si ya consta cobrado por otra vía no se captura el dinero.
       if (!mirar && yaCobrado(p)) throw fallo('YA_PAGADA');
       // Hecho el sorteo solo se mira: capturar sería cobrar un décimo con el resultado ya sabido.
-      const soloMirar = mirar === true || soltado(p) || sorteoHecho(p);
+      // Con transferencia elegida tampoco: la familia paga por otra vía y se cobraría dos veces.
+      const soloMirar = mirar === true || p.metodo === 'TRANSFERENCIA' || soltado(p) || sorteoHecho(p);
+      // La que está en trámite o no responde pasa a mirarse la primera: así no se captura antes una orden anterior.
+      const primera = (i) => { if (i) actualizar('pagos', p, { paypal_orden: [ordenes[i]].concat(ordenes.filter((_, j) => j !== i)).join(' ') }); };
       for (let i = 0; i < ordenes.length; i++) {
         let r;
         try { r = env.paypal.comprobar(ordenes[i], soloMirar); } catch (e) {
           if (ordenPerdida(e)) continue;
-          anotar('PayPal', e && e.message); throw fallo('PAYPAL_ERROR');
+          anotar('PayPal', e && e.message); primera(i); throw fallo('PAYPAL_ERROR');
         }
         const estado = r ? r.estado : '';
-        if (estado === 'PENDING') throw fallo('PAYPAL_EN_CURSO');
+        if (estado === 'PENDING') { primera(i); throw fallo('PAYPAL_EN_CURSO'); }
         if (estado !== 'COMPLETED') { if (ORDEN_MUERTA.indexOf(estado) < 0) vivas.push(ordenes[i]); continue; }
         if (r.moneda !== 'EUR' || centimos(num(r.importe)) !== p.importe || r.pagoId !== p.id) { anotar('PayPal', 'Un cobro no coincide con el pago ' + p.referencia + '. Revísalo a mano'); throw fallo('IMPORTE_NO_COINCIDE'); }
         if (yaCobrado(p)) throw fallo('YA_PAGADA');
@@ -1544,9 +1586,18 @@
       cache = {}; cfg = null; notas = [];
       // Lo que sigue mal se vuelve a anotar. Los avisos de PayPal y del correo se conservan 30 días.
       const viejo = ms() - 30 * DIA;
+      // Un pedido con el pago confirmado queda pagado aunque al confirmar no llegara a apuntarse.
+      seccion('pedidos', () => {
+        const cobrados = {}; leer('pagos').forEach((p) => { if (p.tipo === 'TIENDA' && p.refId && p.estado === 'CONFIRMADO') cobrados[p.refId] = true; });
+        leer('pedidos').filter((x) => x.estado === 'PENDIENTE' && cobrados[x.id]).forEach((x) => actualizar('pedidos', x, { estado: 'PAGADO' }));
+      });
+      // Peticiones para unirse sin resolver: nombre y curso de un menor y datos de quien pide. A los 90 días se borran.
+      seccion('tutores', () => borrarSi('tutores', (t) => t.estado === 'SOLICITADO' && Date.parse(String(t.consentimiento).split(' ').pop()) < ms() - 90 * DIA));
       seccion('ventas_loteria', () => {
         const limite = sumarDias(hoy(), -120); const viejos = {}; leer('sorteos').forEach((x) => { if (x.fecha && x.fecha < limite) viejos[x.id] = true; });
-        leer('ventas_loteria').filter((v) => viejos[v.sorteoId] && (v.comprador || v.contacto || v.ticket)).forEach((v) => {
+        // La venta de un sorteo que ya no existe también se purga, con el plazo desde la venta.
+        const hay = {}; env.db.leer('sorteos').forEach((x) => { hay[x.id] = true; });
+        leer('ventas_loteria').filter((v) => (viejos[v.sorteoId] || (!hay[v.sorteoId] && v.fecha < limite)) && (v.comprador || v.contacto || v.ticket)).forEach((v) => {
           const m = /^(?:img|pdf):(.+)$/.exec(v.ticket || '');
           // Si Drive no deja retirarlo, se conserva la referencia para volver a intentarlo mañana.
           const queda = m && env.borrarAdjunto && env.borrarAdjunto(m[1]) === false ? v.ticket : '';
@@ -1590,11 +1641,17 @@
       return c;
     }
     const codigoLimpio = (x) => String(x == null ? '' : x).toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20);
+    // Al eliminar una cuenta, sus accesos se quedan un día con esta huella en lugar del correo: el contador no vuelve a cero.
+    const sello = (email) => env.firmar('BUZON|' + email).slice(0, 20);
     A['auth.pedirCodigo'] = ['pub', (d) => {
       const email = correo(d.email); const t = ms();
       borrarSi('accesos', (a) => !(Date.parse(a.creado) > t - DIA));
       const ultimos = leer('accesos');
-      const mios = ultimos.filter((a) => a.email === email);
+      const suyo = sello(email);
+      const mios = ultimos.filter((a) => a.email === email || a.email === suyo);
+      // Cada código es un correo de los 100 diarios de Gmail: entrar y salir sin parar no puede gastarlos todos.
+      // Solo gasta un código quien tiene el buzón, así que un tercero no deja fuera a nadie con esto.
+      if (mios.filter((a) => !a.huella).length >= (cargoDe(email) ? L.entradasDia : L.enviosPorCorreoDia)) throw fallo('DEMASIADAS_ENTRADAS');
       // Nadie se queda fuera porque otra persona pida códigos con su correo: solo se niega otro si en su buzón hay uno que aún vale.
       const vale = mios.some((a) => a.huella && Number(a.caduca) > t);
       const muchos = mios.length >= L.enviosPorCorreoDia;
@@ -1663,6 +1720,11 @@
           return { recaudado: centimos(p.reduce((n, x) => n + x.importe, 0)), aportaciones: p.length, objetivo: num(c.objetivo_campana) || 0, texto_va: c.texto_campana_va, texto_es: c.texto_campana_es };
         }, { recaudado: 0, aportaciones: 0, objetivo: 0, texto_va: '', texto_es: '' }),
       };
+      // Para que el inicio de una socia no pregunte por asambleas y encuestas cuando no hay ninguna.
+      if (conSocios(s)) {
+        respuesta.hayAsamblea = seccion('asambleas', () => leer('asambleas').some((a) => a.estado === 'CONVOCADA'), true);
+        respuesta.hayEncuesta = seccion('encuestas', () => leer('encuestas').some((e) => e.abierta === 'SI'), true);
+      }
       // Con una sección caída la respuesta sirve, pero no se guarda para los demás.
       if (seccionCaida) respuesta.incompleto = true;
       return respuesta;
@@ -2163,13 +2225,15 @@
       suyo('pedidos', 'PENDIENTE').concat(suyo('pedidos', 'SOLICITADO')).forEach((x) => actualizar('pedidos', x, { estado: 'ANULADO' }));
       sinCobro(suyo('pagos', 'PENDIENTE')).forEach((x) => actualizar('pagos', x, { estado: 'RECHAZADO' }));
     }
+    const ANONIMA = { email: '', nombre: 'Familia suprimida', telefono: '', estado: 'BAJA', consentimiento: '', comunicaciones: 'NO', cuota: '' };
     A['datos.suprimir'] = ['fam', (d, s) => {
       if (d.confirmar !== 'SUPRIMIR') throw fallo('CONFIRMACION_REQUERIDA');
       if (s.rol === 'junta') throw fallo('CESE_PREVIO');
       const f = s.familia; const anonimo = 'baja-' + nuevoId();
       const olvidar = (email) => {
         olvidarVoto(email, anonimo);
-        ['consultas', 'cola_correos', 'envios', 'accesos'].forEach((t) => borrarSi(t, (x) => x.email === email));
+        ['consultas', 'cola_correos', 'envios'].forEach((t) => borrarSi(t, (x) => x.email === email));
+        leer('accesos').filter((x) => x.email === email).forEach((x) => actualizar('accesos', x, { email: sello(email), huella: '' }));
         borrarSi('tutores', (x) => x.email === email);
         cerrarSesiones(email);
         olvidarRastro(email, anonimo);
@@ -2193,11 +2257,19 @@
           tutoresDe(f).filter((t) => t.estado === 'ACTIVO').forEach((t) => olvidar(t.email));
           borrarSi('tutores', (x) => x.familiaId === f.id);
           // Quedan los recibos, por obligación contable, sin nada que identifique a la familia.
-          actualizar('familias', f, { email: '', nombre: 'Familia suprimida', telefono: '', estado: 'BAJA', consentimiento: '', comunicaciones: 'NO', cuota: '' });
+          actualizar('familias', f, ANONIMA);
         }
         olvidar(s.email);
       }
-      auditar('persona usuaria', 'datos.suprimir', f ? f.ref : '');
+      // Sus fichas anteriores (al unirse a otra familia, o dadas de baja por la Junta) guardaban sus datos y los del alumnado.
+      leer('familias').filter((x) => x.email === s.email && x.estado === 'BAJA' && (!f || x.id !== f.id)).forEach((x) => {
+        soltarTodo(x);
+        Object.keys(LISTAS).forEach((t) => borrarSi(t, (y) => y.familiaId === x.id));
+        borrarSi('papeletas', (y) => y.familiaId === x.id && y.estado === 'ANULADA');
+        ['alumnos', 'encuestas_votos', 'tutores'].forEach((t) => borrarSi(t, (y) => y.familiaId === x.id));
+        actualizar('familias', x, ANONIMA);
+      });
+      auditar('persona usuaria', 'datos.suprimir', f ? f.ref + (!s.principal || (otro && f.estado !== 'BAJA') ? ' solo una persona' : ' familia entera') : '');
       return { suprimido: true };
     }];
 
@@ -2270,7 +2342,8 @@
       if (!valor || !env.borrarAdjunto) return;
       const id = String(valor).split(':')[1];
       if (['avisos', 'eventos', 'productos'].some((t) => leer(t).some((x) => String(x.adjunto).split(':')[1] === id))) return;
-      env.borrarAdjunto(id);
+      if (leer('ventas_loteria').some((v) => String(v.ticket).split(':')[1] === id)) return;
+      if (env.borrarAdjunto(id) === false) anotar('Drive', 'No se ha podido retirar un adjunto: puede seguir abierto con su enlace');
     };
     // 2-3. Cambiar el bloque virtual nunca puede dejar un número en dos manos.
     const activas = (x) => leer('papeletas').filter((p) => p.sorteoId === x.id && (p.estado === 'RESERVADA' || p.estado === 'PAGADA'));
@@ -2365,6 +2438,8 @@
       if (tiene(HIJOS, t) && leer(HIJOS[t][0]).some((x) => x[HIJOS[t][1]] === f.id && ['BAJA', 'ANULADO', 'ANULADA'].indexOf(x.estado) < 0)) throw fallo('TIENE_DATOS');
       const anterior = f.adjunto;
       borrar(t, f.id);
+      const enCola = { avisos: 'aviso', eventos: 'evento', sorteos: 'sorteo', encuestas: 'encuesta' }[t];
+      if (enCola) retirarDeCola(enCola + ':' + f.id);
       soltarAdjunto(anterior);
       auditar(s.email, 'junta.borrar ' + t, f.id);
       return { borrado: true };
@@ -2423,8 +2498,51 @@
         : tipo === 'EVENTO' ? de('asistentes', 'APUNTADO', 'id') : de('papeletas', 'RESERVADA', 'sorteoId').filter((x, i, l) => l.indexOf(x) === i);
       const out = [];
       ids.forEach((id) => { try { out.push(calcularPago(tipo, f, id)); } catch (e) { if (!e.codigo) throw e; } });
+      if (tipo === 'LOTERIA') {
+        // Con papeletas sin pagar del mismo sorteo, el pago ya avisado quedaba tapado: se ofrece aparte.
+        const ya = {}; out.forEach((c) => { if (c.pendiente) ya[c.pendiente.id] = true; });
+        const reservadas = leer('papeletas').filter((x) => x.familiaId === f.id && x.estado === 'RESERVADA' && x.pagoId);
+        leer('pagos').filter((p) => p.familiaId === f.id && p.tipo === 'LOTERIA' && p.estado === 'PENDIENTE' && !ya[p.id]).forEach((p) => {
+          const suya = reservadas.filter((x) => x.pagoId === p.id)[0];
+          if (suya) out.push({ refId: suya.sorteoId, elegir: p.id, importe: p.importe, pendiente: p });
+        });
+      }
       return out;
     }
+    // Cosas que valen lo mismo (dos hijos en la misma actividad, dos artículos iguales): da igual cuál se apunte primero.
+    const IGUALES = { TIENDA: ['pedidos', 'productoId', 'talla', 'cantidad'], ACTIVIDAD: ['inscripciones', 'actividadId'], EVENTO: ['asistentes', 'eventoId', 'personas'] };
+    function mismaCosa(tipo, casan) {
+      const g = IGUALES[tipo];
+      if (!g) return false;
+      const sellos = casan.map((c) => { const x = porId(g[0], c.refId); return g.slice(1).map((k) => String(x[k])).join('|'); });
+      return sellos.every((s) => s === sellos[0]);
+    }
+    // Lo que se le enseña a Tesorería para que sepa qué está cobrando.
+    function detalleCobro(tipo, c, lang) {
+      const es = lang === 'es'; const nombre = (x, k) => (es ? x[k + '_es'] || x[k + '_va'] : x[k + '_va'] || x[k + '_es']) || '';
+      let t = '';
+      if (tipo === 'TIENDA') {
+        const p = porId('pedidos', c.refId); const prod = leer('productos').filter((x) => x.id === p.productoId)[0];
+        t = (prod ? nombre(prod, 'nombre') : c.concepto) + (p.talla ? ' · talla ' + p.talla : '') + ' × ' + p.cantidad;
+      } else if (tipo === 'ACTIVIDAD') {
+        const i = porId('inscripciones', c.refId); const a = leer('actividades').filter((x) => x.id === i.actividadId)[0]; const al = leer('alumnos').filter((x) => x.id === i.alumnoId)[0];
+        t = (a ? nombre(a, 'nombre') : c.concepto) + (al ? ' · ' + al.nombre + ' ' + al.apellidos : '');
+      } else if (tipo === 'EVENTO') {
+        const i = porId('asistentes', c.refId); const e = leer('eventos').filter((x) => x.id === i.eventoId)[0];
+        t = (e ? nombre(e, 'titulo') : c.concepto) + ' · ' + i.personas + (es ? ' personas' : ' persones');
+      } else {
+        const so = porId('sorteos', c.refId);
+        const n = c.pendiente ? leer('papeletas').filter((p) => p.pagoId === c.pendiente.id).length : c.papeletas.length;
+        t = nombre(so, 'nombre') + ' · ' + n + (es ? ' papeletas' : ' paperetes');
+      }
+      return t + (c.pendiente ? (es ? ' (ya avisó de que lo paga)' : ' (ja va avisar que ho paga)') : '');
+    }
+    A['junta.pago.porcobrar'] = ['junta', (d) => {
+      const f = porId('familias', d.familiaId);
+      if (f.estado === 'BAJA') throw fallo('NO_ENCONTRADO');
+      const tipo = uno(d.tipo, 'tipo', ['TIENDA', 'ACTIVIDAD', 'EVENTO', 'LOTERIA']);
+      return porPagar(tipo, f).map((c) => ({ refId: c.elegir || c.refId, importe: c.pendiente ? c.pendiente.importe : c.importe, detalle: detalleCobro(tipo, c, d.lang) }));
+    }];
     // Quien paga en mano y todavía no está: se crea la familia y después se le cobra.
     // El consentimiento queda vacío: lo da la propia familia la primera vez que entra.
     A['junta.familia.alta'] = ['junta', (d, s) => {
@@ -2447,13 +2565,19 @@
       const importe = euros(d.importe, 'importe', 0.01, 5000);
       const debe = (c) => (c.pendiente ? c.pendiente.importe : c.importe);
       let c;
+      // El pago de lotería ya avisado se elige por su propio identificador.
+      const avisado = tipo === 'LOTERIA' && !vacio(d.refId) ? porPagar(tipo, f).filter((x) => x.elegir === d.refId)[0] : null;
       if (tipo === 'CUOTA' || tipo === 'CAMPANA' || !vacio(d.refId)) {
-        c = calcularPago(tipo, f, d.refId, importe);
+        c = avisado || calcularPago(tipo, f, d.refId, importe);
         if (debe(c) !== importe) throw fallo('IMPORTE_NO_COINCIDE', importeTexto(debe(c)));
       } else {
-        const casan = porPagar(tipo, f).filter((x) => debe(x) === importe);
-        // Si no hay un único candidato, el cobro consta igual y no se enlaza a ciegas.
-        c = casan.length === 1 ? casan[0] : { refId: '', concepto: 'Cobro en mano ' + tipo.toLowerCase() + ' ' + f.ref, importe: importe, sinEnlazar: true };
+        // Si Tesorería dice que es otra cosa, no se enlaza aunque el importe coincida.
+        let casan = d.sinEnlazar === true ? [] : porPagar(tipo, f).filter((x) => debe(x) === importe);
+        // Si casa con una reserva sin pagar y con un pago ya avisado, se apunta a la reserva, como hasta ahora.
+        if (casan.some((x) => !x.elegir)) casan = casan.filter((x) => !x.elegir);
+        // Con candidatos distintos el cobro consta igual y no se enlaza a ciegas; si son la misma cosa, se apunta a una sin pago en marcha.
+        const vale = casan.length === 1 || (casan.length > 1 && mismaCosa(tipo, casan));
+        c = vale ? casan.filter((x) => !x.pendiente)[0] || casan[0] : { refId: '', concepto: 'Cobro en mano ' + tipo.toLowerCase() + ' ' + f.ref, importe: importe, sinEnlazar: true };
       }
       const p = confirmarPago(c.pendiente || crearPago(f, tipo, c, metodo), s.email, { metodo: metodo });
       auditar(s.email, 'pago.registrar', p.id);
@@ -2582,6 +2706,8 @@
     }];
     A['junta.inscripcion.baja'] = ['junta', (d, s) => {
       const i = porId('inscripciones', d.id);
+      // La baja rechaza el pago sin confirmar: eso es de Tesorería, como al anular un pedido.
+      if (i.estado !== 'BAJA' && leer('pagos').some((p) => p.refId === i.id && p.estado === 'PENDIENTE')) exigirCargo(s, TESORERIA);
       auditar(s.email, 'inscripcion.baja', i.id);
       return darDeBaja('inscripciones', i);
     }];
@@ -2762,6 +2888,7 @@
         a = actualizar('asambleas', a, { estado: 'CONVOCADA', convocada: hoy() });
       }
       // La convocatoria es un acto estatutario: va a todas las personas con derecho a voto, acepten o no otros avisos.
+      if (porCorreo) retirarDeCola('asamblea:' + a.id);
       const r = porCorreo ? repartir(personasSocias(), clave, 'AFA: convocatòria / convocatoria. ' + a.titulo_va, t) : { enviados: 0, pendientes: 0 };
       auditar(s.email, 'asamblea.convocar', a.id + (plazo.llega ? '' : ' fuera de plazo'));
       return Object.assign(vista, r);
@@ -2769,8 +2896,12 @@
     // Gmail deja enviar pocos correos al día: cuándo llegaría el último y si queda la antelación debida.
     function plazoConvocatoria(a, clave) {
       const pend = clave ? sinEnviar(personasSocias(), clave).length : 0; const ya = Math.min(pend, clave ? cupoCorreo(L.correosPorTanda) : 0);
-      const cola = clave ? leer('cola_correos').filter((e) => urge(e) && !enCurso(e)).length : 0;
-      const dias = Math.ceil((pend - ya + cola) / porDia()); const ultimo = sumarDias(hoy(), dias); const antelacion = Number(config().dias_convocatoria);
+      // La convocatoria anterior de esta misma asamblea, con otro texto, se va a retirar: no cuenta.
+      const vieja = (e) => e.clave !== clave && String(e.clave).indexOf('asamblea:' + a.id + ':') === 0;
+      const cola = clave ? leer('cola_correos').filter((e) => urge(e) && !enCurso(e) && !vieja(e)).length : 0;
+      // La cuota de Gmail se repone a las 24 h del primer envío: si queda cola, el primer día cuenta solo por lo que queda hoy.
+      const resto = pend - ya + cola; const hoyMas = clave ? Math.max(0, cupoCorreo(porDia()) - ya) : 0;
+      const dias = resto > 0 ? 1 + Math.ceil(Math.max(0, resto - hoyMas) / porDia()) : 0; const ultimo = sumarDias(hoy(), dias); const antelacion = Number(config().dias_convocatoria);
       return {
         personas: personasSocias().length, dias: dias, ultimo: ultimo, antelacion: antelacion, llega: sumarDias(ultimo, antelacion) <= a.fecha,
         // Familias que pagaron el curso pasado y no este: no votan ni se las convoca.
@@ -2847,6 +2978,10 @@
         const asunto = linea(d.asunto, 'asunto', 150);
         const solo = d.soloSocios === true || soloDef;
         const a = leer('familias').filter((f) => f.estado !== 'BAJA' && (!solo || esSocia(f))).reduce((l, f) => l.concat(correosAvisos(f)), []);
+        // Se retira lo que se vuelve a mandar y el texto ya cambiado; si el contenido es solo para socias, todo. El resto sigue esperando cupo.
+        const restringido = soloDef || Boolean(d.avisoId && porId('avisos', d.avisoId).audiencia !== 'PUBLICO');
+        const van = {}; a.forEach((x) => { van[x] = true; });
+        if (claveId) retirarDeCola(claveId.split(':').slice(0, 2).join(':'), (e) => restringido || van[e.email] || String(e.texto).trim() !== (t + BAJA_CORREO).trim());
         r = repartir(a, claveId || 'texto:' + env.firmar(hoy() + asunto + t).slice(0, 16), asunto, t + BAJA_CORREO);
       }
       auditar(s.email, 'difundir', objeto);
@@ -2885,6 +3020,9 @@
       pon(TESORERIA, 'Falta posar l’IBAN de l’AFA', 'Falta poner el IBAN del AFA', config().iban ? 0 : 1, 'junta-config');
       pon(TESORERIA, 'Pagaments per comprovar', 'Pagos por comprobar', n('pagos', (p) => p.estado === 'PENDIENTE'), 'junta-tesoreria');
       pon(TESORERIA, 'Ingressos del banc per creuar', 'Ingresos del banco por cruzar', bancoPendiente().length, 'junta-tesoreria');
+      const enBanco = {}; bancoPendiente().forEach((b) => { if (b.referencia) enBanco[b.referencia] = true; });
+      const dias = Number(config().dias_reserva_loteria);
+      pon(TESORERIA, 'Loteria per transferència a punt de caducar: creua el banc', 'Lotería por transferencia a punto de caducar: cruza el banco', n('pagos', (p) => p.tipo === 'LOTERIA' && p.estado === 'PENDIENTE' && p.metodo === 'TRANSFERENCIA' && !enBanco[p.referencia] && p.fecha && sumarDias(p.fecha, dias - 3) < hoy()), 'junta-tesoreria');
       pon(GESTION, 'Consultes sense respondre', 'Consultas sin responder', n('consultas', (c) => c.estado !== 'RESPONDIDA'), 'junta-consultas');
       pon(null, 'Comandes pagades per entregar', 'Pedidos pagados por entregar', n('pedidos', (p) => p.estado === 'PAGADO'), 'junta-tienda');
       pon(SECRETARIA, 'Peticions per a unir-se a una família', 'Peticiones para unirse a una familia', n('tutores', (t) => t.estado === 'SOLICITADO' && (!t.familiaId || peticionViva(t))), 'junta-uniones');
@@ -2900,7 +3038,13 @@
     // ---------- Entrada única ----------
     function respuestaDe(e, i) {
       const codigo = e && e.codigo && tiene(MENSAJES, e.codigo) ? e.codigo : 'ERROR_INTERNO';
-      return { ok: false, error: codigo, mensaje: MENSAJES[codigo][i] + (e && e.detalle && codigo !== 'ERROR_INTERNO' ? ' (' + e.detalle + ')' : '') };
+      let detalle = e && e.detalle && codigo !== 'ERROR_INTERNO' ? String(e.detalle) : '';
+      // El nombre interno del dato («telefono», «titulo_es») se cambia por el que ve la persona.
+      if (codigo === 'CAMPO_INVALIDO' || codigo === 'DATO_BANCARIO') {
+        const base = detalle.replace(/_(es|va)$/, '');
+        if (tiene(NOMBRE_CAMPO, base)) detalle = NOMBRE_CAMPO[base][i];
+      }
+      return { ok: false, error: codigo, mensaje: MENSAJES[codigo][i] + (detalle ? ' (' + detalle + ')' : '') };
     }
     function ejecutar(peticion) {
       const p = peticion && typeof peticion === 'object' ? peticion : {};
@@ -2937,12 +3081,23 @@
       } catch (e) { if (!e.codigo) throw e; }
       return 'info';
     }
-    return { tipo: (a) => (typeof a === 'string' && tiene(A, a) ? A[a][0] : null), nivelInfo: nivelInfo, ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
+    // Al abrir, la app pide de paso quién es la persona: lo mismo que auth.yo, en la petición que trae lo público.
+    function vistaSesion(token) {
+      try {
+        const s = sesionDe(token);
+        if (env.visto) env.visto(huellaVisto(s.email));
+        return { sesion: sesionVista(s) };
+      } catch (e) {
+        if (!e.codigo) throw e;
+        return { sesionError: e.codigo };
+      }
+    }
+    return { tipo: (a) => (typeof a === 'string' && tiene(A, a) ? A[a][0] : null), nivelInfo: nivelInfo, vistaSesion: vistaSesion, ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
   }
 
   // Acciones que no escriben: Codigo.gs las atiende sin esperar turno.
   const LECTURAS = ['info.publica', 'campana.panel', 'auth.yo', 'pago.datos', 'pago.previo', 'familia.mia', 'turno.listar', 'consulta.mias', 'encuesta.listar', 'escritos.listar', 'cuentas.resumen', 'asamblea.listar', 'datos.exportar',
-    'junta.resumen', 'junta.loteria.titulares', 'junta.listar', 'junta.banco.cruzar', 'junta.turno.apuntados', 'junta.evento.asistentes', 'junta.carnet.verificar', 'junta.asamblea.acta', 'junta.pendientes', 'junta.union.listar', 'junta.cargo.listar'];
+    'junta.resumen', 'junta.loteria.titulares', 'junta.pago.porcobrar', 'junta.listar', 'junta.banco.cruzar', 'junta.turno.apuntados', 'junta.evento.asistentes', 'junta.carnet.verificar', 'junta.asamblea.acta', 'junta.pendientes', 'junta.union.listar', 'junta.cargo.listar'];
 
   globalThis.AFALogica = { crearApi: crearApi, TABLAS: TABLAS, CONTENIDO: CONTENIDO, ESQUEMAS: ESQUEMAS, ESTADOS: ESTADOS, SINO: SINO, NUMERICAS: NUMERICAS, CONFIG_INICIAL: CONFIG_INICIAL, MENSAJES: MENSAJES, LECTURAS: LECTURAS, LIMITES: LIMITES, CARGOS_JUNTA: CARGOS_JUNTA };
 })();

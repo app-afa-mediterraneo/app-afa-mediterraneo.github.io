@@ -149,8 +149,8 @@
   const textoAlta = (r) => enEspera(r)
     ? t('No queda lloc: esteu en llista d’espera.', 'No queda sitio: estáis en lista de espera.')
     : t('Apuntats. Gràcies!', 'Apuntados. ¡Gracias!')
-  async function darBaja(accion, id) {
-    const ok = await ui.confirmar(t('Donar-se de baixa', 'Darse de baja'), t('El vostre lloc quedarà lliure per a una altra família.', 'Vuestro sitio quedará libre para otra familia.'), t('Donar-se de baixa', 'Darse de baja'), 'coral')
+  async function darBaja(accion, id, extra) {
+    const ok = await ui.confirmar(t('Donar-se de baixa', 'Darse de baja'), t('El vostre lloc quedarà lliure per a una altra família.', 'Vuestro sitio quedará libre para otra familia.') + (extra ? ' ' + extra : ''), t('Donar-se de baixa', 'Darse de baja'), 'coral')
     if (ok) await hacer(accion, { id }, t('Baixa feta', 'Baja hecha'))
   }
   const enlaceApp = (id) => (AFA.enlaceApp ? AFA.enlaceApp('#/' + id) : '') || (location.origin + location.pathname + '#/' + id)
@@ -294,7 +294,8 @@
               ui.boton(t('Pagar per transferència', 'Pagar por transferencia'), () => pagar('TRANSFERENCIA'), 'primario'),
               ui.boton(t('Pagar amb PayPal', 'Pagar con PayPal'), () => pagar('PAYPAL'), 'paypal')] : null,
             pago && pago.estado === 'PENDIENTE' ? ui.boton(t('Veure com pagar', 'Ver cómo pagar'), () => dialogoPago(pago, config), 'secundario') : null,
-            yo ? ui.boton(t('Donar-nos de baixa', 'Darnos de baja'), () => darBaja('evento.baja', yo.id), 'secundario') : null,
+            yo ? ui.boton(t('Donar-nos de baixa', 'Darnos de baja'), () => darBaja('evento.baja', yo.id, pago && pago.estado === 'CONFIRMADO'
+              ? t('Si vos torneu a apuntar amb les mateixes persones o menys, no es cobra una altra vegada. Per a ser més, escriviu abans a l’AFA; els diners no es tornen sols.', 'Si volvéis a apuntaros con las mismas personas o menos, no se cobra otra vez. Para ser más, escribid antes al AFA; el dinero no se devuelve solo.') : ''), 'secundario') : null,
             botonCalendario(e, titulo, AFA.tr(e, 'texto'), 'evento')))
       }, t('Ara no hi ha esdeveniments amb inscripció.', 'Ahora no hay eventos con inscripción.')))
     }
@@ -627,8 +628,11 @@
       const r = await AFA.api('junta.union.listar')
       if (!r.length) return void caja.append(ui.vacio(t('No hi ha peticions.', 'No hay peticiones.')))
       r.forEach((x) => {
-        const resolver = async (acepta) => { await AFA.api('junta.union.responder', { id: x.id, acepta }); AFA.repintar() }
-        caja.append(ui.tarjeta(x.nombre + ' (' + x.email + ')', h('p', {}, x.ref ? t('Demana unir-se a ', 'Pide unirse a ') + x.familia + ' (' + x.ref + '): ' + x.alumnos : t('No s’ha trobat cap família amb eixe alumne. Comprova-ho i contesta-li per correu.', 'No se ha encontrado ninguna familia con ese alumno. Compruébalo y contéstale por correo.')),
+        const resolver = async (acepta) => {
+          if (acepta && !await ui.confirmar(t('Aprovar l’accés', 'Aprobar el acceso'), x.nombre + ' (' + x.email + ')' + t(' podrà vore les dades, els pagaments i el carnet de ', ' podrá ver los datos, los pagos y el carnet de ') + x.familia + ' (' + x.ref + '): ' + x.alumnos + '.', t('Aprovar', 'Aprobar'))) return
+          await AFA.api('junta.union.responder', { id: x.id, acepta }); AFA.repintar()
+        }
+        caja.append(ui.tarjeta(x.nombre + ' (' + x.email + ')', h('p', {}, x.ref ? t('Demana unir-se a ', 'Pide unirse a ') + x.familia + ' (' + x.ref + '): ' + x.alumnos : t('No s’ha pogut associar a una única família amb la quota confirmada. Si acaba de pagar, confirma abans el pagament i demana que torne a enviar la petició; si no, revisa nom i curs.', 'No se ha podido asociar a una única familia con la cuota confirmada. Si acaba de pagar, confirma antes el pago y pide que vuelva a enviar la petición; si no, revisa nombre y curso.')),
           acciones(...[x.ref ? ui.boton(t('Aprovar', 'Aprobar'), () => resolver(true), 'primario') : null, ui.boton(t('Rebutjar', 'Rechazar'), () => resolver(false), 'secundario')].filter(Boolean))))
       })
     }

@@ -126,11 +126,17 @@
   AFA.pantalla('inicio', {
     zona: 'familia', titulo: { va: 'Inici', es: 'Inicio' }, icono: 'inicio', menu: true, orden: 1,
     render: function (c) {
-      return Promise.all([info(), mia().catch(function () { return null })]).then(function (r) {
-        var i = r[0]
-        var m = r[1]
-        pieza(c, function () { return portada(i, m) })
-        pieza(c, function () { return tareas(i, m) })
+      var pm = mia().catch(function () { return null })
+      return info().then(function (i) {
+        // Lo público se pinta ya (a menudo, la copia del móvil); lo de la familia, cuando contesta el servidor.
+        var arriba = h('div', { style: 'display:contents' })
+        c.appendChild(arriba)
+        function cabecera(m, cargando) {
+          arriba.replaceChildren()
+          pieza(arriba, function () { return portada(i, m, cargando) })
+          if (!cargando) pieza(arriba, function () { return tareas(i, m) })
+        }
+        if (AFA.sesion) { cabecera(null, true); pm.then(cabecera) } else cabecera(null)
         pieza(c, function () { return accesos() })
         pieza(c, function () { return hoyYProximo(i) })
         pieza(c, function () { return tarjetaCampana(i, true) })
@@ -146,7 +152,7 @@
     }
   })
 
-  function portada(i, m) {
+  function portada(i, m, cargando) {
     var hora = new Date().getHours()
     var saludo = hora < 14 ? t('Bon dia', 'Buenos días') : hora < 21 ? t('Bona vesprada', 'Buenas tardes') : t('Bona nit', 'Buenas noches')
     var nombre = nombreFamilia().split(' ')[0]
@@ -155,7 +161,7 @@
       h('p', { class: 'portada-fecha' }, ui.fecha(AFA.hoy(), 'larga')),
       h('p', { class: 'portada-saludo' }, saludo + (nombre ? ', ' + nombre : '')),
       f ? h('div', { class: 'portada-estado' }, estado(f.estado), h('span', {}, t('Curs ', 'Curso ') + (f.curso || i.config.curso || '')))
-        : AFA.esJunta() ? h('p', { class: 'portada-texto' }, t('Has entrat com a Junta', 'Has entrado como Junta') + (AFA.sesion.cargo ? ' · ' + AFA.sesion.cargo : ''))
+        : cargando || (!m && AFA.sesion && AFA.sesion.familia) ? null : AFA.esJunta() ? h('p', { class: 'portada-texto' }, t('Has entrat com a Junta', 'Has entrado como Junta') + (AFA.sesion.cargo ? ' · ' + AFA.sesion.cargo : ''))
           : [h('p', { class: 'portada-texto' }, t('Avisos, agenda, carnet, quota i assemblees del CEIP Mediterráneo, en un sol lloc.', 'Avisos, agenda, carnet, cuota y asambleas del CEIP Mediterráneo, en un solo sitio.')),
             h('div', { class: 'acciones' }, h('a', { class: 'btn btn-claro', href: AFA.sesion ? '#/alta' : '#/acceso' }, h('span', {}, AFA.sesion ? t('Fer-me família sòcia', 'Hacerme familia socia') : t('Entrar o fer-me sòcia', 'Entrar o hacerme socia'))))])
   }
@@ -178,13 +184,13 @@
     }
     if (AFA.esSocia()) {
       // Se pide aparte para no retrasar la portada.
-      AFA.api('asamblea.listar').then(function (as) {
+      if (i.hayAsamblea !== false) AFA.api('asamblea.listar').then(function (as) {
         ;(as || []).filter(function (a) { return a.estado === 'CONVOCADA' }).forEach(function (a) {
           var abierta = (a.puntos || []).some(function (p) { return p.estado === 'ABIERTA' && p.puedoVotar })
           tarea('asambleas', abierta ? t('Votació oberta', 'Votación abierta') : tr(a, 'titulo'), abierta ? tr(a, 'titulo') : ui.fecha(a.fecha, 'larga') + (a.hora ? ' · ' + a.hora : ''), '#/asambleas')
         })
       }).catch(function () {})
-      AFA.api('encuesta.listar').then(function (es) {
+      if (i.hayEncuesta !== false) AFA.api('encuesta.listar').then(function (es) {
         var n = (es || []).filter(function (e) { return si(e.abierta) && !e.miVoto }).length
         if (n) tarea('encuestas', t('Dona la teua opinió', 'Da tu opinión'), n === 1 ? t('Hi ha una enquesta oberta', 'Hay una encuesta abierta') : n + t(' enquestes obertes', ' encuestas abiertas'), '#/encuestas')
       }).catch(function () {})
@@ -340,7 +346,10 @@
     zona: 'familia', titulo: { va: 'Carnet de família sòcia', es: 'Carnet de familia socia' }, corto: { va: 'Carnet', es: 'Carnet' }, icono: 'carnet', menu: true, orden: 4,
     render: function (c) {
       if (!AFA.sesion) { c.appendChild(AFA.pideAcceso(t('Entra per a veure el teu carnet digital.', 'Entra para ver tu carnet digital.'))); return }
-      return Promise.all([mia(), info()]).then(function (r) {
+      var copia = null
+      try { var g = JSON.parse(AFA.almacen.leer('familia.mia')); if (g && Date.now() - g.t < 86400000 && g.d && g.d.carnet) copia = Object.assign({ copiaDe: g.t }, g.d) } catch (e) { /* copia ilegible */ }
+      function pinta(r) {
+        c.replaceChildren()
         var m = r[0]
         var k = m.carnet
         if (!k) {
@@ -364,7 +373,12 @@
         c.appendChild(h('div', { class: 'acciones' }, ui.boton(t('Ampliar el QR', 'Ampliar el QR'), ampliar, 'primario', 'escanear')))
         c.appendChild(h('p', { class: 'nota' }, t('Ensenya’l en els comerços col·laboradors i en les activitats de l’AFA.', 'Enséñalo en los comercios colaboradores y en las actividades del AFA.')))
         if (r[1].comercios.length) { c.appendChild(subtitulo(t('Els teus avantatges', 'Tus ventajas'), verTodo('comercios'))); c.appendChild(ui.lista(r[1].comercios.slice(0, 3), tarjetaComercio)) }
-      })
+      }
+      var fresco = Promise.all([mia(), info()])
+      if (!copia) return fresco.then(pinta)
+      var llegado = false
+      fresco.then(function (r) { llegado = true; pinta(r) }, function () { if (!AFA.sesion) AFA.repintar() /* sesión cerrada; sin conexión queda la copia, con su fecha */ })
+      return info().then(function (i) { if (!llegado) pinta([copia, i]) })
     }
   })
 
@@ -476,7 +490,11 @@
         if (debeRenovar(f, cfg)) cuota.appendChild(h('a', { class: 'btn btn-primario', href: '#/renovar' }, h('span', {}, t('Renovar el curs', 'Renovar el curso'))))
         else if (f.importeCuota === 0) cuota.appendChild(ui.aviso(t('La teua família està exempta: no has de pagar res.', 'Tu familia está exenta: no tienes que pagar nada.'), 'ok'))
         else if (f.estado === 'SOCIA') cuota.appendChild(ui.aviso(t('La quota d’este curs està pagada. Gràcies!', 'La cuota de este curso está pagada. ¡Gracias!'), 'ok'))
-        else if (f.estado === 'PENDIENTE_PAGO') cuota.appendChild(h('div', { class: 'acciones' }, ui.boton(pendiente(m, 'CUOTA') ? t('Continuar el pagament', 'Continuar el pago') : t('Pagar la quota', 'Pagar la cuota'), ir('pago', { tipo: 'CUOTA' }), 'primario', 'pagos')))
+        else if (f.estado === 'PENDIENTE_PAGO') {
+          var enMarcha = pendiente(m, 'CUOTA', cfg.curso)
+          if (enMarcha) cuota.appendChild(ui.aviso(t('Ja consta un pagament en marxa. Si ja l’has fet, no pagues una altra vegada: Tresoreria el confirmarà.', 'Ya consta un pago en marcha. Si ya lo has hecho, no pagues otra vez: Tesorería lo confirmará.'), 'info'))
+          cuota.appendChild(h('div', { class: 'acciones' }, ui.boton(enMarcha ? t('Continuar el pagament', 'Continuar el pago') : t('Pagar la quota', 'Pagar la cuota'), ir('pago', { tipo: 'CUOTA' }), 'primario', 'pagos')))
+        }
         if (f.graciaHasta) cuota.appendChild(h('p', { class: 'nota' }, t('Continues sent família sòcia fins al ', 'Sigues siendo familia socia hasta el ') + ui.fecha(f.graciaHasta) + t('. Després cal haver pagat este curs.', '. Después hay que haber pagado este curso.')))
         c.appendChild(subtitulo(t('Els meus pagaments', 'Mis pagos')))
         c.appendChild(ui.lista(m.pagos.slice().sort(function (a, b) { return String(b.fecha).localeCompare(String(a.fecha)) }), function (p) {
@@ -568,6 +586,8 @@
           var cont = h('div', { class: 'pila' }, h('p', {}, t('PayPal confirma el pagament al moment i reps el rebut ací mateix.', 'PayPal confirma el pago al momento y recibes el recibo aquí mismo.')))
           var b = ui.boton(t('Preparar el pagament', 'Preparar el pago'), function () {
             return AFA.api('pago.paypal.crear', { pagoId: p.id }).then(function (x) {
+              // El servidor ya lo tiene como PayPal: si luego paga por transferencia, se le avisa del cambio.
+              p.metodo = 'PAYPAL'
               var u = x && AFA.urlPaypal(x.url)
               if (!AFA.demo && !u) throw new Error(t('PayPal no ha donat una adreça vàlida. Prova amb transferència.', 'PayPal no ha dado una dirección válida. Prueba con transferencia.'))
               b.remove()
@@ -760,7 +780,12 @@
   // Sin permiso para ejecutar nada; del mismo origen solo para poder medir su altura.
   function marcoPanel(html) {
     var f = h('iframe', { class: 'panel-campana', title: t('Seguiment de la campanya', 'Seguimiento de la campaña'), sandbox: 'allow-same-origin', scrolling: 'no' })
-    function ajustar() { var d = f.contentDocument; if (d && d.body) f.style.height = d.body.scrollHeight + 'px' }
+    function ajustar() {
+      var d = f.contentDocument
+      if (!d || !d.body) return
+      d.body.style.display = 'flow-root' // para que los márgenes del principio y del final cuenten en el alto
+      f.style.height = d.body.scrollHeight + 'px'
+    }
     f.addEventListener('load', function () {
       ajustar()
       if (window.ResizeObserver && f.contentDocument) new ResizeObserver(ajustar).observe(f.contentDocument.body)
@@ -849,12 +874,19 @@
 
   /* ================= TIENDA ================= */
   var cesta = [] // solicitudes aún sin enviar; se conserva al cambiar de pantalla
+  var cestaDe = '' // si sale o cambia la persona, la cesta no pasa a la siguiente
+  /* ini:cesta */
+  // La cesta sigue a quien entra para enviarla; solo se vacía si antes era de otra persona.
+  function cestaAlCambiar(cesta, de, quien) { return de && quien !== de ? [] : cesta }
+  /* fin:cesta */
   AFA.pantalla('tienda', {
     zona: 'familia', titulo: { va: 'Botiga', es: 'Tienda' }, icono: 'tienda', menu: true, orden: 11,
     render: function (c) {
       return Promise.all([info(), mia()]).then(function (r) {
         var i = r[0]
         var m = r[1]
+        var quien = (AFA.sesion && AFA.sesion.email) || ''
+        cesta = cestaAlCambiar(cesta, cestaDe, quien); cestaDe = quien
         if (AFA.esJunta()) c.appendChild(h('div', { class: 'acciones' }, ui.boton(t('Afegir o canviar productes', 'Añadir o cambiar productos'), ir('junta-tienda', { pestana: 'productos' }), 'primario', 'anadir'), ui.boton(t('Vore el que han demanat', 'Ver lo que han pedido'), ir('junta-tienda', { pestana: 'pedidos' }), 'secundario')))
         var zonaCesta = h('div', {})
         var entra = function () { if (AFA.sesion) return true; AFA.volverA = '#/tienda'; AFA.ir('acceso'); return false }
@@ -1006,7 +1038,7 @@
   AFA.pantalla('acceso', {
     zona: 'familia', titulo: { va: 'Entrar', es: 'Entrar' }, icono: 'entrar', menu: false,
     render: function (c) {
-      if (AFA.sesion) { AFA.ir('cuenta'); return }
+      if (AFA.sesion) { AFA.sustituir('#/cuenta'); return }
       var caja = h('section', { class: 'tarjeta acceso-caja' })
       c.appendChild(caja)
       pasoCorreo('')
@@ -1018,7 +1050,7 @@
               if (e.codigo !== 'DEMASIADOS_ENVIOS') throw e
               pasoCodigo(v.email); ui.aviso(e.message, 'info')
             })
-          }), (AFA.demo && cuentasDemo()) || '', h('p', { class: 'nota' }, h('a', { href: '#/privacidad' }, t('Com tractem les teues dades', 'Cómo tratamos tus datos'))))
+          }), (AFA.demo && cuentasDemo()) || '', h('p', { class: 'nota' }, enlacePrivacidad(t('Com tractem les teues dades', 'Cómo tratamos tus datos'))))
       }
       function cuentasDemo() {
         var cuentas = window.AFADemo && window.AFADemo.cuentas
@@ -1041,10 +1073,9 @@
           AFA.entrar(r)
           var a = AFA.volverA
           AFA.volverA = null
-          if (invitaciones().length) AFA.ir('invitacion')
-          else if (r.sesion.familia && !r.sesion.familia.consentimiento) AFA.ir('alta')
-          else if (a) location.hash = a
-          else AFA.ir(r.sesion.rol !== 'junta' && !r.sesion.familia ? 'alta' : 'inicio')
+          AFA.sustituir(invitaciones().length ? '#/invitacion'
+            : r.sesion.familia && !r.sesion.familia.consentimiento ? '#/alta'
+              : a || (r.sesion.rol !== 'junta' && !r.sesion.familia ? '#/alta' : '#/inicio'))
         })
       }
     }
@@ -1063,7 +1094,7 @@
           h('ul', { class: 'puntos' }, [t('Veuràs i podràs canviar el mateix: alumnat, pagaments, carnet i inscripcions.', 'Verás y podrás cambiar lo mismo: alumnado, pagos, carnet e inscripciones.'), t('Si la quota està pagada, seràs persona associada amb vot propi.', 'Si la cuota está pagada, serás persona asociada con voto propio.'), t('El teu nom i el teu correu ens els ha donat qui et convida. Si rebutges, s’esborren.', 'Tu nombre y tu correo nos los ha dado quien te invita. Si rechazas, se borran.')].map(function (y) { return h('li', {}, y) })),
           ui.formulario([
             { etiqueta: t('He llegit com es tracten les dades i accepte la invitació.', 'He leído cómo se tratan los datos y acepto la invitación.'), nombre: 'privacidad', tipo: 'checkbox', requerido: true },
-            h('a', { href: '#/privacidad', class: 'enlace-suelto' }, t('Llegir la informació de privacitat', 'Leer la información de privacidad')),
+            enlacePrivacidad(t('Llegir la informació de privacitat', 'Leer la información de privacidad'), 'enlace-suelto'),
             { etiqueta: t('Vull rebre per correu els avisos de l’AFA (opcional).', 'Quiero recibir por correo los avisos del AFA (opcional).'), nombre: 'comunicaciones', tipo: 'checkbox' }
           ], t('Acceptar', 'Aceptar'), function (v) { return responde({ id: x.id, acepta: true, privacidad: v.privacidad === true, comunicaciones: v.comunicaciones === true }, t('Invitació acceptada', 'Invitación aceptada')) }),
           ui.boton(t('Rebutjar', 'Rechazar'), function () { return responde({ id: x.id, acepta: false }, t('Invitació rebutjada', 'Invitación rechazada')) }, 'fantasma')))
@@ -1113,11 +1144,11 @@
         c.appendChild(h('p', { class: 'intro' }, pagada ? t('La vostra quota d’este curs ja està pagada. Revisa les dades i accepta.', 'Vuestra cuota de este curso ya está pagada. Revisa los datos y acepta.') : ui.euros(cuotaDe(f, cfg)) + t(' per família i curs. Emplena la fitxa i després pagues.', ' por familia y curso. Rellena la ficha y después pagas.')))
         c.appendChild(h('section', { class: 'tarjeta' }, ui.formulario([
           { etiqueta: t('El teu nom i cognoms', 'Tu nombre y apellidos'), nombre: 'nombre', valor: f && f.nombre, requerido: true, autocompletar: 'name', maximo: 100 },
-          { etiqueta: t('Telèfon (opcional)', 'Teléfono (opcional)'), nombre: 'telefono', tipo: 'tel', valor: f && f.telefono, autocompletar: 'tel', maximo: 15 },
+          { etiqueta: t('Telèfon (opcional)', 'Teléfono (opcional)'), nombre: 'telefono', tipo: 'tel', valor: f && f.telefono, autocompletar: 'tel', maximo: 22 },
           h('h2', {}, t('Fills i filles al centre', 'Hijos e hijas en el centro')), alumnos,
           h('p', { class: 'nota' }, t('No demanem dades de salut, de necessitats educatives ni bancàries.', 'No pedimos datos de salud, de necesidades educativas ni bancarios.')),
           { etiqueta: t('He llegit com es tracten les dades i vull associar-me a l’AFA.', 'He leído cómo se tratan los datos y quiero asociarme al AFA.'), nombre: 'acepta', tipo: 'checkbox', requerido: true },
-          h('a', { href: '#/privacidad', class: 'enlace-suelto' }, t('Llegir la informació de privacitat', 'Leer la información de privacidad')),
+          enlacePrivacidad(t('Llegir la informació de privacitat', 'Leer la información de privacidad'), 'enlace-suelto'),
           { etiqueta: t('Vull rebre per correu els avisos de l’AFA (opcional).', 'Quiero recibir por correo los avisos del AFA (opcional).'), nombre: 'comunicaciones', tipo: 'checkbox' }
         ], pagada ? t('Guardar', 'Guardar') : t('Guardar i anar al pagament', 'Guardar e ir al pago'), function (v) {
           var as = alumnos.valores()
@@ -1170,7 +1201,7 @@
         { etiqueta: t('El teu nom i cognoms', 'Tu nombre y apellidos'), nombre: 'nombre', requerido: true, autocompletar: 'name', maximo: 100 },
         h('h2', {}, t('El teu fill o filla', 'Tu hijo o hija')), h('p', { class: 'nota' }, t('Amb un n’hi ha prou.', 'Con uno basta.')), alumnos,
         { etiqueta: t('He llegit com es tracten les dades i accepte.', 'He leído cómo se tratan los datos y acepto.'), nombre: 'privacidad', tipo: 'checkbox', requerido: true },
-        h('a', { href: '#/privacidad', class: 'enlace-suelto' }, t('Llegir la informació de privacitat', 'Leer la información de privacidad'))
+        enlacePrivacidad(t('Llegir la informació de privacitat', 'Leer la información de privacidad'), 'enlace-suelto')
       ], t('Demanar unir-me', 'Pedir unirme'), function (v) {
         var a = alumnos.valores()[0]
         if (!a) throw new Error(t('Escriu el nom del teu fill o filla.', 'Escribe el nombre de tu hijo o hija.'))
@@ -1204,7 +1235,7 @@
           var chk = ui.campo({ etiqueta: t('Rebre per correu els avisos de l’AFA', 'Recibir por correo los avisos del AFA'), nombre: 'comunicaciones', tipo: 'checkbox', valor: m.yo ? m.yo.comunicaciones : f.comunicaciones })
           chk.input.addEventListener('change', function () {
             chk.input.disabled = true
-            AFA.api('familia.preferencias', { comunicaciones: chk.input.checked }).then(function () { ui.aviso(t('Preferència guardada', 'Preferencia guardada'), 'ok') }, function (e) { chk.input.checked = !chk.input.checked; ui.aviso(e.message, 'error') }).then(function () { chk.input.disabled = false })
+            AFA.api('familia.preferencias', { comunicaciones: chk.input.checked }).then(function () { chk.input.defaultChecked = chk.input.checked; ui.aviso(t('Preferència guardada', 'Preferencia guardada'), 'ok') }, function (e) { chk.input.checked = !chk.input.checked; ui.aviso(e.message, 'error') }).then(function () { chk.input.disabled = false })
           })
           c.appendChild(ui.tarjeta(t('Preferències', 'Preferencias'), chk))
         }
@@ -1222,7 +1253,7 @@
     var alumnos = editorAlumnos(m.alumnos)
     ui.dialogo(t('Corregir les dades', 'Corregir los datos'), [ui.formulario([
       { etiqueta: t('El teu nom i cognoms', 'Tu nombre y apellidos'), nombre: 'nombre', valor: m.yo.nombre, requerido: true, autocompletar: 'name', maximo: 100 },
-      { etiqueta: t('Telèfon (opcional)', 'Teléfono (opcional)'), nombre: 'telefono', tipo: 'tel', valor: m.yo.telefono, autocompletar: 'tel', maximo: 15 },
+      { etiqueta: t('Telèfon (opcional)', 'Teléfono (opcional)'), nombre: 'telefono', tipo: 'tel', valor: m.yo.telefono, autocompletar: 'tel', maximo: 22 },
       h('h3', {}, t('Fills i filles al centre', 'Hijos e hijas en el centro')), alumnos
     ], t('Guardar', 'Guardar'), function (v) {
       var as = alumnos.valores()
@@ -1241,7 +1272,9 @@
     return ui.tarjeta(t('Persones de la família', 'Personas de la familia'), h('p', { class: 'nota' }, t('Una altra mare, pare o tutor pot entrar amb el seu correu i vore el mateix, si accepta la invitació.', 'Otra madre, padre o tutor puede entrar con su correo y ver lo mismo, si acepta la invitación.')),
       piden.map(function (x) {
         return h('div', { class: 'pila' }, h('p', {}, h('strong', {}, x.nombre), ' (' + x.email + ')' + t(' demana unir-se a la teua família. Aprova-ho només si la coneixes.', ' pide unirse a tu familia. Apruébalo solo si conoces a esa persona.')),
-          ui.boton(t('Aprovar', 'Aprobar'), function () { return resolver(x, true) }, 'primario', 'ok'),
+          ui.boton(t('Aprovar', 'Aprobar'), function () {
+            return ui.confirmar(t('Aprovar l’accés', 'Aprobar el acceso'), x.nombre + ' (' + x.email + ')' + t(' podrà vore i canviar les dades de: ', ' podrá ver y cambiar los datos de: ') + (m.alumnos.map(nombreAlumno).join(', ') || f.nombre) + t('. I els pagaments i el carnet.', '. Y los pagos y el carnet.'), t('Aprovar', 'Aprobar')).then(function (ok) { return ok && resolver(x, true) })
+          }, 'primario', 'ok'),
           ui.boton(t('Rebutjar', 'Rechazar'), function () { return resolver(x, false) }, 'secundario', 'papelera'))
       }),
       h('div', { class: 'filas' }, otros.map(function (x) {
@@ -1260,7 +1293,7 @@
       }, 'secundario', 'anadir') : null)
   }
   function suprimir() {
-    ui.dialogo(t('Eliminar el meu compte', 'Eliminar mi cuenta'), [h('p', {}, t('Si tens loteria pagada pendent de sorteig o de premi, parla abans amb l’AFA: sense el compte no sabrem a qui avisar.', 'Si tienes lotería pagada pendiente de sorteo o de premio, habla antes con el AFA: sin la cuenta no sabremos a quién avisar.')), h('p', {}, t('S’esborren les teues dades i les dels teus fills. Els rebuts es conserven sense identificar-te, per obligació comptable. No es pot desfer.', 'Se borran tus datos y los de tus hijos. Los recibos se conservan sin identificarte, por obligación contable. No se puede deshacer.')),
+    ui.dialogo(t('Eliminar el meu compte', 'Eliminar mi cuenta'), [h('p', {}, t('Si tens loteria pagada pendent de sorteig o de premi, parla abans amb l’AFA: sense el compte no sabrem a qui avisar.', 'Si tienes lotería pagada pendiente de sorteo o de premio, habla antes con el AFA: sin la cuenta no sabremos a quién avisar.')), h('p', {}, t('S’esborren les teues dades. Les dels teus fills i filles també, llevat que una altra persona de la teua família continue en l’app. Els rebuts es conserven sense identificar-te, per obligació comptable. No es pot desfer.', 'Se borran tus datos. Los de tus hijos e hijas también, salvo que otra persona de tu familia siga en la app. Los recibos se conservan sin identificarte, por obligación contable. No se puede deshacer.')),
       ui.formulario([{ etiqueta: t('Escriu SUPRIMIR per a confirmar', 'Escribe SUPRIMIR para confirmar'), nombre: 'confirmar', requerido: true, patron: 'SUPRIMIR' }], t('Eliminar definitivament', 'Eliminar definitivamente'), function (v) {
         return AFA.api('datos.suprimir', { confirmar: v.confirmar }).then(function () { cerrarDialogos(); return AFA.salir() }).then(function () { ui.aviso(t('Compte eliminat', 'Cuenta eliminada'), 'ok') })
       }, 'coral')])
@@ -1283,10 +1316,21 @@
   })
 
   /* ================= PRIVACIDAD ================= */
+  // Desde un formulario se abre en una ventana: así no se pierde lo que ya está escrito.
+  function enlacePrivacidad(texto, clase) {
+    return h('a', { href: '#/privacidad', class: clase || null, onclick: function (e) {
+      e.preventDefault()
+      var caja = h('div', {})
+      pintarPrivacidad(caja)
+      ui.dialogo(t('Privacitat', 'Privacidad'), caja)
+    } }, texto)
+  }
   // Adaptada del borrador de ../core/rgpd.js. Pendiente de validación por la Junta.
   AFA.pantalla('privacidad', {
     zona: 'familia', titulo: { va: 'Privacitat', es: 'Privacidad' }, icono: 'privacidad', menu: true, orden: 91,
-    render: function (c) {
+    render: pintarPrivacidad
+  })
+  function pintarPrivacidad(c) {
       c.appendChild(ui.aviso(t('Esborrany pendent de validació per la Junta.', 'Borrador pendiente de validación por la Junta.'), 'alerta'))
       var bloques = [
         [t('Qui és responsable', 'Quién es responsable'), ['AMPA del Colegio Público Mediterráneo (NIF G46277703). ' + CORREO]],
@@ -1295,15 +1339,15 @@
         [t('Quines dades guardem', 'Qué datos guardamos'), [t('De la persona adulta: nom, correu i telèfon (opcional).', 'De la persona adulta: nombre, correo y teléfono (opcional).'), t('Si compres loteria en mà a algú de la Junta: el nom i el telèfon o correu que dones, i la foto del tiquet. S’esborren quatre mesos després del sorteig.', 'Si compras lotería en mano a alguien de la Junta: el nombre y el teléfono o correo que des, y la foto del ticket. Se borran cuatro meses después del sorteo.'), t('L’última vegada que has entrat, per a comptar quanta gent usa l’app. El recompte no diu qui.', 'La última vez que has entrado, para contar cuánta gente usa la app. El recuento no dice quién.'), t('De l’alumnat: nom, cognoms, etapa, nivell i grup.', 'Del alumnado: nombre, apellidos, etapa, nivel y grupo.'), t('Dels pagaments: import, data, referència i número de rebut.', 'De los pagos: importe, fecha, referencia y número de recibo.'), t('Si et convida una altra persona de la família, ella ens dona el teu nom i el teu correu. Si rebutges, s’esborren.', 'Si te invita otra persona de la familia, ella nos da tu nombre y tu correo. Si rechazas, se borran.')]],
         [t('Què no guardem', 'Qué no guardamos'), [t('Dades de salut ni de necessitats educatives especials.', 'Datos de salud ni de necesidades educativas especiales.'), t('Comptes bancaris ni targetes de les famílies.', 'Cuentas bancarias ni tarjetas de las familias.')]],
         [t('El vot', 'El voto'), [t('En les votacions obertes consta què ha votat cada persona.', 'En las votaciones abiertas consta qué ha votado cada persona.'), t('En les secretes consta que has votat, però el vot es guarda a banda, sense nom i barrejat.', 'En las secretas consta que has votado, pero el voto se guarda aparte, sin nombre y barajado.'), t('No és un secret absolut: qui administra el full de càlcul podria intentar deduir-ho amb l’historial de versions. Si cal garantia plena, s’ha de votar amb urna.', 'No es un secreto absoluto: quien administra la hoja de cálculo podría intentar deducirlo con el historial de versiones. Si hace falta garantía plena, hay que votar con urna.')]],
-        [t('Qui les veu', 'Quién los ve'), [t('Les persones de la Junta Directiva de l’AFA, que poden vore les dades de les famílies per a gestionar l’associació.', 'Las personas de la Junta Directiva del AFA, que pueden ver los datos de las familias para gestionar la asociación.'), t('Google, que allotja el full de càlcul i envia els correus. PayPal, si pagues amb PayPal.', 'Google, que aloja la hoja de cálculo y envía los correos. PayPal, si pagas con PayPal.'), t('WhatsApp només s’obri si toques un botó de WhatsApp. L’app no li envia dades teues.', 'WhatsApp solo se abre si tocas un botón de WhatsApp. La app no le envía datos tuyos.')]],
-        [t('Quant de temps', 'Cuánto tiempo'), [t('Mentre sigues persona associada, llevat del que calga conservar per llei.', 'Mientras seas persona asociada, salvo lo que haya que conservar por ley.'), t('Proposta pendent d’aprovar per la Junta: si no renoves, la teua fitxa s’esborra en acabar el curs següent.', 'Propuesta pendiente de aprobar por la Junta: si no renuevas, tu ficha se borra al acabar el curso siguiente.'),
-          t('Si elimines el compte, les dades s’esborren al moment i els rebuts queden sense el teu nom.', 'Si eliminas la cuenta, los datos se borran en el momento y los recibos quedan sin tu nombre.'), t('Les còpies de seguretat les conserven fins a 30 dies més. L’historial de versions de Google pot guardar-les més temps.', 'Las copias de seguridad los conservan hasta 30 días más. El historial de versiones de Google puede guardarlos más tiempo.')]],
+        [t('Qui les veu', 'Quién los ve'), [t('Les persones de la Junta Directiva de l’AFA, que poden vore les dades de les famílies per a gestionar l’associació.', 'Las personas de la Junta Directiva del AFA, que pueden ver los datos de las familias para gestionar la asociación.'), t('Google, que allotja el full de càlcul i envia els correus. PayPal, si pagues amb PayPal.', 'Google, que aloja la hoja de cálculo y envía los correos. PayPal, si pagas con PayPal.'), t('GitHub, que allotja la web de l’app i registra l’adreça IP de qui entra.', 'GitHub, que aloja la web de la app y registra la dirección IP de quien entra.'), t('WhatsApp només s’obri si toques un botó de WhatsApp. L’app no li envia dades teues.', 'WhatsApp solo se abre si tocas un botón de WhatsApp. La app no le envía datos tuyos.')]],
+        [t('Quant de temps', 'Cuánto tiempo'), [t('Mentre sigues persona associada. Si et dones de baixa, es conserven fins que demanes esborrar-los o elimines el compte. Els rebuts, el temps que obliga la llei.', 'Mientras seas persona asociada. Si te das de baja, se conservan hasta que pidas borrarlos o elimines la cuenta. Los recibos, el tiempo que obliga la ley.'),
+          t('Les peticions per a unir-se a una família que no es resolen s’esborren als 90 dies.', 'Las peticiones para unirse a una familia que no se resuelven se borran a los 90 días.'), t('Proposta pendent d’aprovar per la Junta: si no renoves, la teua fitxa s’esborra en acabar el curs següent.', 'Propuesta pendiente de aprobar por la Junta: si no renuevas, tu ficha se borra al acabar el curso siguiente.'),
+          t('Si elimines el compte, les dades s’esborren al moment i els rebuts queden sense el teu nom.', 'Si eliminas la cuenta, los datos se borran en el momento y los recibos quedan sin tu nombre.'), t('Les còpies de seguretat poden conservar-les uns 60 dies més. L’historial de versions de Google pot guardar-les més temps.', 'Las copias de seguridad pueden conservarlos unos 60 días más. El historial de versiones de Google puede guardarlos más tiempo.')]],
         [t('Els teus drets', 'Tus derechos'), [t('Accés, rectificació, supressió, limitació, oposició i portabilitat. En «El meu compte» pots descarregar, corregir i eliminar les teues dades. Per a la resta, escriu a l’AFA.', 'Acceso, rectificación, supresión, limitación, oposición y portabilidad. En «Mi cuenta» puedes descargar, corregir y eliminar tus datos. Para lo demás, escribe al AFA.'), t('Pots reclamar davant de l’Agència Espanyola de Protecció de Dades.', 'Puedes reclamar ante la Agencia Española de Protección de Datos.')]],
         [t('En este dispositiu', 'En este dispositivo'), [t('Es guarda l’idioma, la sessió, els avisos llegits i una còpia de la informació i del teu carnet, per a obrir més ràpid. La còpia de les teues dades s’esborra en eixir. Sense galetes ni anuncis.', 'Se guarda el idioma, la sesión, los avisos leídos y una copia de la información y de tu carnet, para abrir más rápido. La copia de tus datos se borra al salir. Sin cookies ni anuncios.')]]
       ]
       bloques.forEach(function (b) { c.appendChild(ui.tarjeta(b[0], b[1].length > 1 ? h('ul', { class: 'puntos' }, b[1].map(function (x) { return h('li', {}, x) })) : h('p', {}, b[1]))) })
-    }
-  })
+  }
 
   /* ================= MÁS ================= */
   AFA.pantalla('mas', {

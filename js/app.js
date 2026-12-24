@@ -341,7 +341,8 @@
     var d = h('dialog', { class: 'dialogo', 'aria-labelledby': idT },
       h('div', { class: 'dialogo-cab' }, h('h2', { id: idT }, titulo), h('button', { type: 'button', class: 'btn-icono', 'aria-label': AFA.t('Tancar', 'Cerrar'), onclick: function () { d.close() } }, icono('cerrar'))),
       h('div', { class: 'dialogo-cuerpo' }, contenido))
-    d.addEventListener('click', function (e) { if (e.target === d) d.close() })
+    // Tocar fuera cierra, salvo que haya algo que rellenar: se perdería lo escrito.
+    d.addEventListener('click', function (e) { if (e.target === d && !d.querySelector('input,textarea,select')) d.close() })
     d.addEventListener('close', function () { d.remove(); if (alCerrar) alCerrar() })
     document.body.appendChild(d)
     d.showModal()
@@ -475,7 +476,8 @@
     return d && d.carnet ? { familia: d.familia ? { ref: d.familia.ref, estado: d.familia.estado } : null, carnet: d.carnet } : null
   }
   /* fin:carnet */
-  var SOLO_LECTURA = /^(info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
+  var SIN_SESION = /^(SESION|TOKEN|NO_SESION|SIN_SESION|NO_AUTENTICADO)/
+  var SOLO_LECTURA = /^(info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|loteria\.titulares|pago\.porcobrar|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
 
   function fallo(codigo, mensaje) { var e = new Error(mensaje); e.codigo = codigo; return e }
 
@@ -496,25 +498,39 @@
         return r.json()
       })
       .catch(function () {
-        throw fallo('SIN_CONEXION', navigator.onLine === false
+        var e = fallo('SIN_CONEXION', navigator.onLine === false
           ? AFA.t('No hi ha connexió a internet.', 'No hay conexión a internet.')
           : AFA.t('El servei de l’AFA no respon. Torna-ho a provar d’ací a un moment.', 'El servicio del AFA no responde. Inténtalo de nuevo en un momento.'))
+        // Google puede rechazar la petición sin contestar cuando hay demasiadas a la vez.
+        e.reintentable = !corte.signal.aborted && navigator.onLine !== false
+        throw e
       })
       .finally(function () { clearTimeout(reloj) })
   }
 
-  // Con mucha gente a la vez el servidor contesta OCUPADO sin haber hecho nada: se puede repetir sin duplicar.
+  // Con mucha gente a la vez el servidor contesta OCUPADO sin haber hecho nada, o Google rechaza la petición sin contestar.
+  // Lo primero se repite siempre; lo segundo, solo si repetirlo no puede duplicar nada.
   // Se espera un rato al azar, cada vez más largo, para que no vuelvan todos juntos.
-  function conPaciencia(pedir, avisar, espera) {
+  function conPaciencia(pedir, avisar, espera, repetible) {
+    var avisado = false
+    function otra(n, base) {
+      if (!avisado) { avisado = true; avisar() }
+      return espera((base + Math.random() * 2 * base) * (n + 1)).then(function () { return intento(n + 1) })
+    }
     function intento(n) {
       return pedir().then(function (r) {
-        if (!r || r.ok || r.error !== 'OCUPADO' || n >= 3) return r
-        if (n === 0) avisar()
-        return espera((1500 + Math.random() * 3000) * (n + 1)).then(function () { return intento(n + 1) })
+        return !r || r.ok || r.error !== 'OCUPADO' || n >= 3 ? r : otra(n, 1500)
+      }, function (e) {
+        if (!repetible || !e.reintentable || n >= 2) throw e
+        return otra(n, 1000)
       })
     }
     return intento(0)
   }
+  /* ini:repetir */
+  // Lecturas y envíos con identificador se pueden repetir. Pedir o canjear el código de acceso, no.
+  function seRepite(action, conId) { return conId || (SOLO_LECTURA.test(action) && !/^auth\.(pedir|entrar)/.test(action)) }
+  /* fin:repetir */
   function copia(o) { return o == null ? o : JSON.parse(JSON.stringify(o)) }
   // Todo lo que escribe lleva un identificador: si se repite tras un corte, el servidor no lo duplica.
   // Envíos sin respuesta clara. Se guardan en el móvil (solo una huella, sin datos) para que sobrevivan a cerrar la app.
@@ -544,7 +560,8 @@
   }
   /* idem:fin */
   var pendientes = null
-  AFA.api = function (action, data) {
+  // Con «yo», la petición pregunta además quién es la persona y devuelve eso en vez de los datos.
+  AFA.api = function (action, data, yo) {
     var clave = CACHEABLES[action] && !Object.keys(data || {}).length ? action + AFA.lang : null
     if (clave && action === 'info.publica' && !arranque[clave]) {
       arranque[clave] = true
@@ -553,9 +570,9 @@
       if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); ponerCanal(guardado); cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado) } }
     }
     var previa = clave && cache[clave]
-    if (previa && Date.now() - previa.t < 60000) return previa.p.then(copia)
+    if (!yo && previa && Date.now() - previa.t < 60000) return previa.p.then(copia)
     // Los datos de la familia (cuota, pagos) no se enseñan caducados.
-    var viejo = action === 'info.publica' && previa && Date.now() - previa.t < 600000
+    var viejo = action === 'info.publica' && previa && Date.now() - previa.t < (location.hash.indexOf('#/junta') === 0 ? 600000 : VIGENCIA_PUBLICO)
     var usado = token
     var peticion = { action: action, token: token || undefined, data: Object.assign({}, data, { lang: AFA.lang }) }
     var escribe = !SOLO_LECTURA.test(action)
@@ -566,10 +583,14 @@
       if (!idem) return Promise.reject(fallo('COMPROBAR', AFA.t('L’enviament anterior es va poder guardar. Comprova-ho abans de repetir-lo; si no està, torna a polsar.', 'El envío anterior pudo guardarse. Compruébalo antes de repetirlo; si no está, vuelve a pulsar.')))
       peticion.data.peticion = idem
     }
+    if (yo) peticion.yo = true
+    var quien = null
     if (escribe) enviando++
     var p = conPaciencia(function () { return llamar(peticion) }, function () {
-      avisoFlotante(AFA.t('Hi ha molta gent en l’app. Espera: ho tornem a provar sols.', 'Hay mucha gente en la app. Espera: lo volvemos a intentar solos.'), 'info')
-    }, function (ms) { return new Promise(function (res) { setTimeout(res, ms) }) }).then(function (r) {
+      // Al leer se reintenta en silencio; quien ha pulsado un botón sí debe saberlo.
+      if (escribe) avisoFlotante(AFA.t('El servei tarda a respondre. Espera: ho tornem a provar sols.', 'El servicio tarda en responder. Espera: lo volvemos a intentar solos.'), 'info')
+    }, function (ms) { return new Promise(function (res) { setTimeout(res, ms) }) }, seRepite(action, Boolean(peticion.data.peticion))).then(function (r) {
+      if (yo) quien = r
       if (!SOLO_LECTURA.test(action)) cache = {}
       // Con una respuesta clara el siguiente envío es otro; si no consta qué pasó, se repite el mismo identificador.
       if (huella && r && (r.ok || !/^(OCUPADO|ERROR_INTERNO)$/.test(r.error))) pendientes.hecho(huella)
@@ -588,7 +609,7 @@
         return r.data
       }
       var e = fallo((r && r.error) || 'ERROR', (r && r.mensaje) || AFA.t('No s’ha pogut completar l’operació.', 'No se ha podido completar la operación.'))
-      if (usado && token === usado && /^(SESION|TOKEN|NO_SESION|SIN_SESION|NO_AUTENTICADO)/.test(e.codigo)) cerrarSesion()
+      if (usado && token === usado && SIN_SESION.test(e.codigo)) cerrarSesion()
       throw e
     })
     if (escribe) p.then(function () { enviando-- }, function () { enviando-- })
@@ -601,7 +622,7 @@
         // Si lo nuevo no es lo que se está viendo, se repinta.
         previa.p.then(function (antes) { if (JSON.stringify(antes) !== JSON.stringify(d) && !ocupado()) pintar(true) })
       }, function () { previa.t = t0 })
-      return previa.p.then(copia)
+      return yo ? p.then(function () { return quien }) : previa.p.then(copia)
     }
     if (clave) {
       var entrada = (cache[clave] = { t: Date.now(), p: p })
@@ -619,7 +640,7 @@
           throw e
         })
       }
-      return p.then(copia)
+      return yo ? p.then(function () { return quien }) : p.then(copia)
     }
     return p
   }
@@ -647,12 +668,27 @@
     almacen.poner('sesion', JSON.stringify(respuesta.sesion))
     pintarMarco()
   }
+  function ponerSesion(s) { AFA.sesion = s; almacen.poner('sesion', JSON.stringify(s)); pintarMarco(); return s }
   AFA.refrescarSesion = function () {
     if (!token) return Promise.resolve(null)
     var usado = token
     return AFA.api('auth.yo').then(function (s) {
-      if (token !== usado) return s // se ha salido mientras llegaba
-      AFA.sesion = s; almacen.poner('sesion', JSON.stringify(s)); pintarMarco(); return s
+      return token !== usado ? s : ponerSesion(s) // se ha podido salir mientras llegaba
+    })
+  }
+  // Al abrir, la sesión se confirma en la misma petición que trae lo público: una llamada menos al servidor.
+  function confirmarSesion() {
+    if (!token || DEMO) return AFA.refrescarSesion()
+    var usado = token
+    return AFA.api('info.publica', null, true).then(function (r) {
+      var caducada = SIN_SESION.test((r && r.sesionError) || '')
+      // Otra petición puede haber cerrado ya la sesión caducada: se avisa igual.
+      if (token !== usado && !(caducada && !token)) return
+      if (r && r.sesion) return ponerSesion(r.sesion)
+      if (!r || !r.sesionError) return AFA.refrescarSesion() // un servidor anterior no lo manda
+      if (!caducada) return
+      if (token) cerrarSesion()
+      avisoFlotante(AFA.t('La sessió ha caducat. Torna a entrar.', 'La sesión ha caducado. Vuelve a entrar.'), 'alerta')
     })
   }
   AFA.esSocia = function () {
@@ -676,7 +712,7 @@
   function vueltaDePaypal() {
     var q = new URLSearchParams(location.search)
     if (!q.has('token')) return
-    history.replaceState(null, '', location.pathname + location.hash)
+    history.replaceState(history.state, '', location.pathname + location.hash)
     if (!q.has('PayerID') || !AFA.sesion) return
     avisoFlotante(AFA.t('Comprovant el pagament…', 'Comprobando el pago…'), 'info')
     AFA.comprobarPaypal().then(function (hechos) {
@@ -712,7 +748,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v30'
+  var VERSION = 'v31'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)
@@ -725,6 +761,10 @@
   var oculta = 0
   function ocupado() {
     if (enviando || ruta().id === 'acceso' || document.querySelector('dialog[open]')) return true
+    return escrito()
+  }
+  // Hay algo escrito o elegido que se perdería al repintar.
+  function escrito() {
     return Array.prototype.some.call(document.querySelectorAll('input, textarea, select'), function (e) {
       if (e.type === 'search') return false
       if (e.type === 'checkbox' || e.type === 'radio') return e.checked !== e.defaultChecked
@@ -735,7 +775,11 @@
   function buscarVersion() {
     if (document.visibilityState !== 'visible') { oculta = Date.now(); return }
     // La app instalada puede llevar días en memoria: tras unos minutos fuera se piden los datos otra vez.
-    if (oculta && Date.now() - oculta > 300000 && !ocupado()) { cache = {}; pintar(true) }
+    if (oculta && Date.now() - oculta > 300000 && !ocupado()) {
+      // Lo público se sigue enseñando desde memoria mientras llega lo nuevo.
+      Object.keys(cache).forEach(function (k) { if (k.indexOf('info.publica') !== 0) delete cache[k] })
+      pintar(true)
+    }
     oculta = 0
     fetch('sw.js', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : '' }).then(function (sw) {
       var intentada = null
@@ -800,9 +844,9 @@
   }
   AFA.ponerIdioma = function (l) {
     if (l === AFA.lang) return
-    AFA.lang = l
-    almacen.poner('lang', l)
-    pintar()
+    function cambiar() { AFA.lang = l; almacen.poner('lang', l); pintar() }
+    if (!escrito() && !document.querySelector('#principal input.codigo')) return cambiar()
+    ui.confirmar(AFA.t('Canviar d’idioma', 'Cambiar de idioma'), AFA.t('Es perdrà el que has escrit en esta pantalla.', 'Se perderá lo que has escrito en esta pantalla.'), AFA.t('Canviar', 'Cambiar')).then(function (ok) { if (ok) cambiar() })
   }
 
   function pintarMarco() {
@@ -817,7 +861,7 @@
     cab.replaceChildren(
       BARRA.indexOf(p.id) >= 0
         ? h('a', { class: 'marca', href: '#/inicio', 'aria-label': 'AFA CEIP Mediterráneo' }, AFA.logo(46, true), h('span', {}, h('strong', {}, 'AFA Mediterráneo'), h('small', {}, 'Famílies que fan escola')))
-        : h('button', { type: 'button', class: 'volver', onclick: function () { if (navegado > 0) history.back(); else AFA.ir('inicio') } }, icono('atras'), h('span', {}, AFA.t('Tornar', 'Volver'))),
+        : h('button', { type: 'button', class: 'volver', onclick: function () { if (history.state && history.state.n > 0) history.back(); else AFA.ir('inicio') } }, icono('atras'), h('span', {}, AFA.t('Tornar', 'Volver'))),
       h('div', { class: 'cab-der' }, AFA.selectorIdioma(), h('a', { class: 'btn-icono claro', href: AFA.sesion ? '#/cuenta' : '#/acceso', 'aria-label': AFA.sesion ? AFA.t('El meu compte', 'Mi cuenta') : 'Entrar' }, icono(AFA.sesion ? 'cuenta' : 'entrar'))))
     var abajo = junta ? AFA.menu('junta').slice(0, 4).concat(pantallas.mas || []) : BARRA.map(function (id) { return pantallas[id] }).filter(Boolean)
     barra.replaceChildren.apply(barra, abajo.map(function (x) { return itemNav(x, r.id) }))
@@ -849,7 +893,26 @@
   }
 
   var primera = true
-  var navegado = 0
+  /* ini:historial */
+  // Cada entrada del historial recuerda cuántas hay detrás dentro de la app.
+  var profundidad = -1
+  var visto = ''
+  function anotarProfundidad() {
+    var n = history.state && history.state.n
+    // «de» recuerda la pantalla de la que se viene.
+    if (typeof n !== 'number') { n = profundidad + 1; history.replaceState({ n: n, de: visto }, '') }
+    profundidad = n
+    visto = location.hash
+  }
+  AFA.sustituir = function (destino) {
+    var e = history.state
+    // Si el destino es la pantalla anterior, sustituir la repetiría y el primer «Volver» no haría nada.
+    if (e && e.n > 0 && (e.de || '#/inicio') === (destino || '#/inicio')) return history.back()
+    history.replaceState(history.state, '', destino)
+    visto = destino
+    pintar()
+  }
+  /* fin:historial */
   function pintar(suave) {
     var r = ruta()
     var p = pantallas[r.id]
@@ -907,7 +970,7 @@
     }, { passive: true })
     addEventListener('touchend', function () {
       // Con un formulario en pantalla no se recarga: se perdería lo escrito.
-      if (y0 != null && tirado > 60 && scrollY <= 0 && !document.querySelector('#principal form')) { cache = {}; pintar() }
+      if (y0 != null && tirado > 60 && scrollY <= 0 && !document.querySelector('#principal form') && !ocupado()) { cache = {}; pintar() }
       y0 = null
       marca.style.transform = ''; marca.style.opacity = 0
     })
@@ -923,8 +986,9 @@
   AFA.iniciar = function () {
     if (iniciada) return
     iniciada = true
+    anotarProfundidad()
     addEventListener('hashchange', function () {
-      navegado++
+      anotarProfundidad()
       document.querySelectorAll('dialog[open]').forEach(function (d) { d.close() })
       pintar()
     })
@@ -948,12 +1012,12 @@
     pintarMarco()
     if (guardada) pintar(); else document.getElementById('principal').appendChild(esqueleto())
     var antes = JSON.stringify(guardada)
-    AFA.refrescarSesion().catch(function (e) {
+    confirmarSesion().catch(function (e) {
       // Una sesión caducada o revocada ya la cierra AFA.api; un fallo pasajero del servidor no obliga a pedir otro código.
       avisoFlotante(e.message, 'error')
     }).then(function () {
       // Solo se repinta si algo ha cambiado y no se está rellenando un formulario.
-      if (!guardada || (JSON.stringify(AFA.sesion) !== antes && !document.querySelector('#principal form'))) pintar()
+      if (!guardada || (JSON.stringify(AFA.sesion) !== antes && !document.querySelector('#principal form') && !ocupado())) pintar()
       vueltaDePaypal()
     })
   }

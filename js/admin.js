@@ -406,6 +406,10 @@
     const activas = d.familias.filter((f) => f.estado !== 'BAJA').sort(porNombre);
     const opc = (q) => activas.filter((f) => !q || coincide(q, [f.nombre, f.ref, f.email])).map((f) => [texto(f.id), nombreFam(f)]);
     const aviso = h('div', {});
+    // Lo que la familia tiene pendiente de ese tipo: así el cobro queda enlazado con su pedido, inscripción o papeletas.
+    const CON_DETALLE = ['TIENDA', 'ACTIVIDAD', 'EVENTO', 'LOTERIA'];
+    const zonaCual = h('div', {});
+    let cual = null, turno = 0, puesto = '';
     const f = formulario([
       { n: 'q', t: 'search', et: ['Buscar família', 'Buscar familia'] },
       { n: 'familiaId', t: 'select', req: true, et: ['Família', 'Familia'], op: [['', T('Tria una família', 'Elige una familia')], ...opc('')] },
@@ -415,25 +419,47 @@
     ], { familiaId }, T('Registrar cobrament', 'Registrar cobro'), async (v) => {
       if (v.importe <= 0) falla('L’import ha de ser major que zero.', 'El importe debe ser mayor que cero.');
       const fam = activas.find((x) => texto(x.id) === v.familiaId);
-      await confirmar(T('Registrar cobrament', 'Registrar cobro'), `${nombreFam(fam)}\n${etq(v.tipo)} · ${euros(v.importe)} · ${etq(v.metodo)}`, T('Ja està cobrat', 'Ya está cobrado'), async () => {
-        const p = await AFA.api('junta.pago.registrar', { familiaId: fam.id, tipo: v.tipo, importe: v.importe, metodo: v.metodo });
+      const eleccion = cual ? cual.value : '';
+      if (cual && !eleccion) falla('Tria què paga exactament.', 'Elige qué paga exactamente.');
+      const enlace = eleccion === '-' ? { sinEnlazar: true } : eleccion ? { refId: eleccion } : {};
+      const detalle = eleccion && eleccion !== '-' ? '\n' + cual.options[cual.selectedIndex].text : '';
+      await confirmar(T('Registrar cobrament', 'Registrar cobro'), `${nombreFam(fam)}\n${etq(v.tipo)} · ${euros(v.importe)} · ${etq(v.metodo)}${detalle}`, T('Ja està cobrat', 'Ya está cobrado'), async () => {
+        const p = await AFA.api('junta.pago.registrar', { familiaId: fam.id, tipo: v.tipo, importe: v.importe, metodo: v.metodo, ...enlace });
         avisar(T('Cobrament registrat.', 'Cobro registrado.')); hecho();
-        if (p && p.sinEnlazar) ui.dialogo(T('Cobrat, però sense enllaçar', 'Cobrado, pero sin enlazar'), [h('p', {}, T('El rebut està fet, però no hi ha una única cosa pendent d’eixe import. La comanda, inscripció o papereta de la família seguix com a no pagada.', 'El recibo está hecho, pero no hay una única cosa pendiente de ese importe. El pedido, la inscripción o la papeleta de la familia sigue como no pagada.')), h('p', {}, T('Comprova l’import i què ha pagat la família.', 'Comprueba el importe y qué ha pagado la familia.')), sub(nombreFam(fam), etq(v.tipo), euros(v.importe), p.recibo)]);
+        if (p && p.sinEnlazar && eleccion !== '-') ui.dialogo(T('Cobrat, però sense enllaçar', 'Cobrado, pero sin enlazar'), [h('p', {}, T('El rebut està fet, però no hi ha una única cosa pendent d’eixe import. La comanda, inscripció o papereta de la família seguix com a no pagada.', 'El recibo está hecho, pero no hay una única cosa pendiente de ese importe. El pedido, la inscripción o la papeleta de la familia sigue como no pagada.')), h('p', {}, T('Comprova l’import i què ha pagat la família.', 'Comprueba el importe y qué ha pagado la familia.')), sub(nombreFam(fam), etq(v.tipo), euros(v.importe), p.recibo)]);
       }, 'verde');
-    }, aviso);
+    }, h('div', {}, zonaCual, aviso));
     const c = f.campos;
+    const poneImporte = (v) => { c.importe.value = puesto = coma(v); };
+    async function porCobrar() {
+      const mio = ++turno, familiaId = c.familiaId.value, tipo = c.tipo.value;
+      if (puesto && c.importe.value === puesto) c.importe.value = '';
+      cual = null; puesto = ''; zonaCual.replaceChildren();
+      if (!familiaId || !CON_DETALLE.includes(tipo)) return;
+      const lista = await AFA.api('junta.pago.porcobrar', { familiaId, tipo }).catch(() => []);
+      if (mio !== turno || !lista || !lista.length) return;
+      const n = ui.campo({ etiqueta: T('Què paga exactament', 'Qué paga exactamente'), nombre: 'refId', opciones: [
+        ...(lista.length > 1 ? [['', T('Tria què paga', 'Elige qué paga')]] : []),
+        ...lista.map((x) => [texto(x.refId), `${x.detalle} — ${euros(x.importe)}`]),
+        ['-', T('Una altra cosa (sense enllaçar)', 'Otra cosa (sin enlazar)')]] });
+      cual = n.input;
+      cual.addEventListener('change', () => { const x = lista.find((y) => texto(y.refId) === cual.value); if (x) poneImporte(x.importe); });
+      if (lista.length === 1 && !c.importe.value) poneImporte(lista[0].importe); // lo tecleado no se pisa
+      zonaCual.replaceChildren(n);
+    }
     const revisa = () => aviso.replaceChildren(...(d.pagos.some((p) => p.estado === 'PENDIENTE' && texto(p.familiaId) === c.familiaId.value && p.tipo === c.tipo.value)
       ? [nota(T('Esta família ja té un pagament pendent d’este tipus. Si és el mateix, confirma’l en «Per comprovar» en lloc de registrar-lo ací.', 'Esta familia ya tiene un pago pendiente de este tipo. Si es el mismo, confírmalo en «Por comprobar» en lugar de registrarlo aquí.'))] : []));
     c.q.addEventListener('input', () => {
       const o = opc(c.q.value);
       c.familiaId.replaceChildren(h('option', { value: '' }, o.length ? T('Tria una família', 'Elige una familia') : T('Cap coincidència', 'Sin coincidencias')), ...o.map((x) => h('option', { value: x[0] }, x[1])));
       c.familiaId.value = o.length === 1 ? o[0][0] : ''; if (c.tipo.value === 'CUOTA') pone(); else revisa();
+      porCobrar();
     });
     // La cuota que toca es la de esa familia.
     const suya = () => { const x = activas.find((y) => texto(y.id) === c.familiaId.value); return x && typeof x.importeCuota === 'number' ? x.importeCuota : d.cfg.cuota; };
-    const pone = () => { c.importe.value = c.tipo.value === 'CUOTA' ? coma(suya()) : ''; revisa(); };
-    c.familiaId.addEventListener('change', () => { if (c.tipo.value === 'CUOTA') pone(); else revisa(); });
-    c.tipo.addEventListener('change', pone);
+    const pone = () => { puesto = ''; c.importe.value = c.tipo.value === 'CUOTA' ? coma(suya()) : ''; revisa(); };
+    c.familiaId.addEventListener('change', () => { if (c.tipo.value === 'CUOTA') pone(); else revisa(); porCobrar(); });
+    c.tipo.addEventListener('change', () => { pone(); porCobrar(); });
     if (familiaId) pone();
     revisa();
     z.append(acciones(btn(T('Nova família', 'Nueva familia'), () => nuevaFamilia(recargaCon))));

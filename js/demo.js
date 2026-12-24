@@ -114,7 +114,7 @@
   }
 
   const muchos = {};
-  ['enviosPorCorreo', 'enviosPorCorreoDia', 'enviosDiaDesconocidos', 'accesosDiaDesconocidos', 'consultasDia'].forEach((k) => { muchos[k] = 100000; });
+  ['enviosPorCorreo', 'enviosPorCorreoDia', 'entradasDia', 'enviosDiaDesconocidos', 'accesosDiaDesconocidos', 'consultasDia'].forEach((k) => { muchos[k] = 100000; });
 
   function crear() {
     const estado = cargar();
