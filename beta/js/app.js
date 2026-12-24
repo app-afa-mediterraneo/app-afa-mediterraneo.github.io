@@ -882,7 +882,7 @@
     var cinta = document.getElementById('cinta')
     cinta.hidden = !DEMO
     if (DEMO) {
-      cinta.replaceChildren(h('strong', {}, 'DEMO'), h('span', {}, AFA.t('Dades fictícies', 'Datos ficticios')), h('button', { type: 'button', onclick: function () {
+      cinta.replaceChildren(h('strong', {}, 'PRUEBA'), h('span', {}, AFA.t('Comptes i famílies inventats', 'Cuentas y familias inventadas')), h('button', { type: 'button', onclick: function () {
         AFA.salir().then(function () { window.AFADemo.reiniciar(); demo = null; cache = {}; almacen.poner('leidos', null); AFA.sinLeer = 0; AFA.ir('inicio') })
       } }, 'Reiniciar'))
     }
@@ -999,7 +999,7 @@
     if (/^https?:$/.test(location.protocol)) document.addEventListener('visibilitychange', buscarVersion)
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {})
     // El código de la demo solo se descarga cuando no hay servicio configurado.
-    if (DEMO && !window.AFADemo) return cargar('js/logica.js').then(function () { return cargar('js/demo.js') }).then(arrancar)
+    if (DEMO && !window.AFADemo) return cargar('js/logica.js').then(function () { return cargar('js/demo.js') }).then(function () { return cargar('js/publico.js') }).then(function () { return window.AFAPublico() }).then(arrancar)
     arrancar()
   }
   function cargar(src) {

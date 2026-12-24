@@ -120,6 +120,17 @@
     const estado = cargar();
     Object.keys(L.TABLAS).forEach((t) => { if (!Array.isArray(estado.tablas[t])) estado.tablas[t] = []; });
     const T = estado.tablas;
+    const pub = globalThis.AFA_PUBLICO || {};
+    const real = pub.info;
+    if (real) {
+      const fila = (tabla, o) => { const f = {}; L.TABLAS[tabla].forEach((k) => { f[k] = o[k] === undefined || o[k] === null ? '' : o[k]; }); return f; };
+      // Se quitan los avisos de muestra y se ponen los publicados en la app real.
+      const muestra = ['Bienvenida a la app del AFA', 'Reunión de familias socias'];
+      const mezcla = (tabla, lista) => { const ids = lista.map((x) => x.id); T[tabla] = lista.map((x) => fila(tabla, x)).concat(T[tabla].filter((x) => ids.indexOf(x.id) < 0)); };
+      if ((real.avisos || []).length) { T.avisos = T.avisos.filter((x) => muestra.indexOf(x.titulo_es) < 0); mezcla('avisos', real.avisos); }
+      mezcla('actividades', real.actividades || []);
+      ['cuota', 'objetivo_campana', 'texto_campana_va', 'texto_campana_es'].forEach((k) => { T.config.forEach((c) => { if (c.clave === k && real.config[k] !== undefined) c.valor = real.config[k]; }); });
+    }
     const vistos = {};
     const api = L.crearApi({
       demo: true, limites: muchos, ahora: () => new Date(), aleatorio: aleatorio, firmar: firmar,
@@ -137,7 +148,7 @@
         crear: (p) => ({ ordenId: 'DEMO|' + p.pagoId + '|' + p.importe, url: '' }),
         comprobar: (o) => { const x = o.split('|'); return { estado: 'COMPLETED', moneda: 'EUR', importe: Number(x[2]), pagoId: x[1] }; },
       },
-      panelCampana: () => ({ actualizado: new Date().toISOString().slice(0, 10), html: '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}</style></head><body><h2>Panel de muestra</h2><p>Panel público agregado · Sin datos personales</p><svg viewBox="0 0 42 42" width="140"><circle cx="21" cy="21" r="16" fill="none" stroke="#17647F" stroke-width="7"/></svg><p>Hito de control (muestra)</p></body></html>' }),
+      panelCampana: () => (pub.panel && pub.panel.html ? pub.panel : { actualizado: new Date().toISOString().slice(0, 10), html: '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}</style></head><body><h2>Panel de muestra</h2><p>Panel público agregado · Sin datos personales</p><svg viewBox="0 0 42 42" width="140"><circle cx="21" cy="21" r="16" fill="none" stroke="#17647F" stroke-width="7"/></svg><p>Hito de control (muestra)</p></body></html>' }),
       guardarAdjunto: () => 'demo-' + Date.now(), borrarAdjunto: () => {},
       visto: (k) => { vistos[k] = Date.now(); }, vistos: () => Object.values(vistos),
       carpetas: {
