@@ -1056,6 +1056,7 @@
   pantalla('junta-asambleas', 'secretaria', {
     titulo: { va: 'Convocar assemblees', es: 'Convocar asambleas' }, corto: { va: 'Assemblees', es: 'Asambleas' }, icono: 'asambleas', menu: true, orden: 7,
     render: (cont) => montar(cont, () => Promise.all([listar('asambleas'), listar('puntos'), AFA.api('info.publica', {}).then((i) => i.config || {})]), (r, [asambleas, puntos, d], recargar) => {
+      const seVota = d.votaciones === 'SI';
       const editarA = (a) => {
         const f = formulario(CAMPOS_ASAMBLEA, a, T('Guardar', 'Guardar'), async (v) => {
           if (v.segunda_hora && v.segunda_hora <= v.hora) falla('La segona convocatòria ha de ser posterior a la primera.', 'La segunda convocatoria debe ser posterior a la primera.');
@@ -1133,18 +1134,19 @@
         if (ps.some((p) => p.estado === 'ABIERTA')) falla('Tanca abans les votacions obertes.', 'Cierra antes las votaciones abiertas.');
         await AFA.api('junta.asamblea.guardar', { fila: Object.assign(Object.fromEntries(CAMPOS_ASAMBLEA.map((c) => [c.n, a[c.n] === undefined ? '' : a[c.n]])), { id: a.id, estado: 'CELEBRADA' }) }); recargar();
       });
-      r.append(h('p', {}, T('Crea l’assemblea, afig els punts que es voten i polsa «Convocar».', 'Crea la asamblea, añade los puntos que se votan y pulsa «Convocar».')), acciones(btn(T('Nova assemblea', 'Nueva asamblea'), () => editarA(null), 'primario', 'anadir')));
-      if (d.voto_valido !== 'SI') r.append(nota(T('Les votacions de l’app són una consulta orientativa: els acords es voten en la sala. Es canvia en Configuració, quan els Estatuts amb vot electrònic estiguen inscrits.', 'Las votaciones de la app son una consulta orientativa: los acuerdos se votan en la sala. Se cambia en Configuración, cuando los Estatutos con voto electrónico estén inscritos.')));
+      r.append(h('p', {}, seVota ? T('Crea l’assemblea, afig els punts que es voten i polsa «Convocar».', 'Crea la asamblea, añade los puntos que se votan y pulsa «Convocar».') : T('Crea l’assemblea i polsa «Convocar».', 'Crea la asamblea y pulsa «Convocar».')), acciones(btn(T('Nova assemblea', 'Nueva asamblea'), () => editarA(null), 'primario', 'anadir')));
+      if (seVota && d.voto_valido !== 'SI') r.append(nota(T('Les votacions de l’app són una consulta orientativa: els acords es voten en la sala. Es canvia en Configuració, quan els Estatuts amb vot electrònic estiguen inscrits.', 'Las votaciones de la app son una consulta orientativa: los acuerdos se votan en la sala. Se cambia en Configuración, cuando los Estatutos con voto electrónico estén inscritos.')));
+      if (!seVota) r.append(nota(T('La votació en l’app està desactivada: ací es convoca i es recull l’assistència.', 'La votación en la app está desactivada: aquí se convoca y se recoge la asistencia.')));
       if (!asambleas.length) r.append(ui.vacio(T('Encara no hi ha assemblees.', 'Todavía no hay asambleas.'), 'asambleas'));
       asambleas.slice().sort(porFecha).forEach((a) => {
         const ps = puntos.filter((p) => texto(p.asambleaId) === texto(a.id)).sort((x, y) => num(x.orden) - num(y.orden));
         const viva = a.estado !== 'CELEBRADA', conv = a.estado === 'CONVOCADA';
         r.append(ui.tarjeta(bi(a, 'titulo'), insignia(a.estado), sub(etq(a.tipo), fecha(a.fecha), texto(a.hora), a.segunda_hora && `${T('2a convocatòria', '2.ª convocatoria')} ${a.segunda_hora}`, a.lugar), parrafo(bi(a, 'orden_del_dia')),
-          h('h3', {}, T('Es vota', 'Se vota')), ps.length ? ps.map((p) => itemDe(cab(`${texto(p.orden)}. ${bi(p, 'titulo')}`, insignia(p.estado)), sub(p.opciones ? texto(p.opciones).split(';').join(', ') : etq(p.mayoria), esSi(p.secreto) ? T('Vot secret', 'Voto secreto') : T('Vot obert', 'Voto abierto')), resultado(p), acciones(
+          seVota && h('h3', {}, T('Es vota', 'Se vota')), !seVota ? null : ps.length ? ps.map((p) => itemDe(cab(`${texto(p.orden)}. ${bi(p, 'titulo')}`, insignia(p.estado)), sub(p.opciones ? texto(p.opciones).split(';').join(', ') : etq(p.mayoria), esSi(p.secreto) ? T('Vot secret', 'Voto secreto') : T('Vot obert', 'Voto abierto')), resultado(p), acciones(
             viva && p.estado === 'PENDIENTE' && btn(T('Editar', 'Editar'), () => editarP(a, p)),
             conv && p.estado === 'PENDIENTE' && btn(T('Obrir votació', 'Abrir votación'), () => votacion(p, true), 'verde'),
             p.estado === 'ABIERTA' && btn(T('Tancar votació', 'Cerrar votación'), () => votacion(p, false), 'coral')))) : h('p', {}, T('Cap punt encara.', 'Ningún punto todavía.')),
-          acciones(viva && btn(a.estado === 'BORRADOR' ? T('Convocar', 'Convocar') : T('Difondre', 'Difundir'), () => { convocar(a); }, 'primario'), viva && btn(T('Afegir punt', 'Añadir punto'), () => editarP(a, null, ps.length + 1)), viva && btn(T('Editar', 'Editar'), () => editarA(a)),
+          acciones(viva && btn(a.estado === 'BORRADOR' ? T('Convocar', 'Convocar') : T('Difondre', 'Difundir'), () => { convocar(a); }, 'primario'), seVota && viva && btn(T('Afegir punt', 'Añadir punto'), () => editarP(a, null, ps.length + 1)), viva && btn(T('Editar', 'Editar'), () => editarA(a)),
             conv && btn(T('Marcar com a celebrada', 'Marcar como celebrada'), () => celebrada(a, ps)), a.estado !== 'BORRADOR' && btn(T('Assistència en la sala', 'Asistencia en la sala'), () => sala(a)), a.estado !== 'BORRADOR' && btn('Acta', () => acta(a)))));
       });
     }),
@@ -1227,6 +1229,7 @@
   const CONFIG = [
     { n: 'curso', req: true, et: ['Curs', 'Curso'], ph: '2026-27' }, { n: 'cuota', t: 'euros', req: true, et: ['Quota per família (€)', 'Cuota por familia (€)'] }, { n: 'correo', t: 'email', et: ['Correu de contacte', 'Correo de contacto'] },
     { n: 'gracia_renovacion', max: 5, ph: '31/10', et: ['Últim dia per a renovar sense perdre el carnet (dia/mes)', 'Último día para renovar sin perder el carnet (día/mes)'], ay: ['Buit: sense marge.', 'Vacío: sin margen.'] },
+    { n: 'votaciones', t: 'sino', et: ['Votacions en l’app', 'Votaciones en la app'], ay: ['Desmarcat, l’app només convoca i recull l’assistència.', 'Sin marcar, la app solo convoca y recoge la asistencia.'] },
     { n: 'gracia_voto', t: 'sino', et: ['En eixe marge també es pot votar', 'En ese margen también se puede votar'], ay: ['Sense marcar, només vota qui ha pagat este curs.', 'Sin marcar, solo vota quien ha pagado este curso.'] },
     { n: 'voto_valido', t: 'sino', et: ['El vot en l’app és vot de l’assemblea', 'El voto en la app es voto de la asamblea'], ay: ['No ho marques fins que els Estatuts amb vot electrònic estiguen inscrits. Sense marcar, és una consulta orientativa.', 'No lo marques hasta que los Estatutos con voto electrónico estén inscritos. Sin marcar, es una consulta orientativa.'] },
     { n: 'dias_convocatoria', t: 'number', min: 0, req: true, et: ['Dies d’antelació per a convocar una assemblea', 'Días de antelación para convocar una asamblea'], ay: ['Els que diuen els Estatuts vigents.', 'Los que dicen los Estatutos vigentes.'] },

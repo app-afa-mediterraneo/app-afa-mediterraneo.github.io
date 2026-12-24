@@ -132,6 +132,7 @@
     correo: ['ampa.mediterraneo.pto@gmail.com', 'Correo público del AFA'],
     gracia_renovacion: ['31/10', 'Día y mes hasta los que conserva el carnet la familia que pagó el curso anterior. Vacío: sin margen'],
     gracia_voto: ['NO', 'SI: quien pagó el curso anterior también vota hasta esa fecha. NO: vota quien ha pagado este curso'],
+    votaciones: ['NO', 'SI: se vota y se delega el voto en la app. NO: la app solo convoca y recoge la asistencia'],
     voto_valido: ['NO', 'SI: las votaciones de la app son votos de la asamblea. NO: son una consulta orientativa. No poner SI hasta que los Estatutos con voto electrónico estén inscritos'],
     dias_convocatoria: ['15', 'Días de antelación con que debe llegar la convocatoria de una asamblea'],
     dias_reserva_loteria: ['7', 'Días para pagar una reserva de lotería. Después vuelve a la venta'],
@@ -146,7 +147,7 @@
     comedor_codigo: ['', 'Código de centro en la app de la empresa del comedor'],
     url_extraescolares: ['', 'Página donde se apuntan a las extraescolares. Con ella, la app no inscribe'],
   };
-  const CONFIG_PUBLICA = ['cuota', 'curso', 'paypal_boton_campana', 'paypal_boton_cuota', 'paypal_cuenta', 'correo', 'texto_campana_va', 'texto_campana_es', 'objetivo_campana', 'whatsapp_canal', 'whatsapp_contacto', 'url_app', 'url_blog', 'url_comedor', 'comedor_codigo', 'url_extraescolares', 'dias_reserva_loteria', 'gracia_renovacion', 'voto_valido', 'gracia_voto', 'dias_convocatoria'];
+  const CONFIG_PUBLICA = ['cuota', 'curso', 'paypal_boton_campana', 'paypal_boton_cuota', 'paypal_cuenta', 'correo', 'texto_campana_va', 'texto_campana_es', 'objetivo_campana', 'whatsapp_canal', 'whatsapp_contacto', 'url_app', 'url_blog', 'url_comedor', 'comedor_codigo', 'url_extraescolares', 'dias_reserva_loteria', 'gracia_renovacion', 'voto_valido', 'gracia_voto', 'dias_convocatoria', 'votaciones'];
 
   const MENSAJES = {
     ACCION_DESCONOCIDA: ['Acció desconeguda', 'Acción desconocida'],
@@ -194,6 +195,7 @@
     IBAN_INVALIDO: ['IBAN no vàlid', 'IBAN no válido'],
     CABECERAS_INVALIDAS: ['Falten columnes en el text', 'Faltan columnas en el texto'],
     SIN_CARPETAS: ['Les carpetes de Drive no estan preparades. Executa «Revisar y reparar»', 'Las carpetas de Drive no están preparadas. Ejecuta «Revisar y reparar»'],
+    VOTACIONES_DESACTIVADAS: ['La votació en l’app està desactivada', 'La votación en la app está desactivada'],
     VOTACION_NO_ABIERTA: ['La votació no està oberta', 'La votación no está abierta'],
     YA_VOTO: ['Ja has votat', 'Ya has votado'],
     VOTO_DELEGADO: ['Has delegat el teu vot', 'Has delegado tu voto'],
@@ -690,7 +692,7 @@
       if (clave === 'correo') return correo(s);
       if (clave === 'dias_reserva_loteria') return String(entero(s, clave, 1, 60));
       if (clave === 'dias_convocatoria') return String(entero(s, clave, 0, 60));
-      if (clave === 'voto_valido' || clave === 'gracia_voto') { const x = siNo(s); if (!x) throw fallo('CAMPO_INVALIDO', clave); return x; }
+      if (clave === 'voto_valido' || clave === 'gracia_voto' || clave === 'votaciones') { const x = siNo(s); if (!x) throw fallo('CAMPO_INVALIDO', clave); return x; }
       if (s === '') return '';
       if (clave === 'gracia_renovacion') {
         // «31/10», o la fecha entera si la hoja la ha convertido.
@@ -2128,20 +2130,22 @@
     }];
 
     // ---------- Asambleas ----------
+    function conVotaciones() { if (config().votaciones !== 'SI') throw fallo('VOTACIONES_DESACTIVADAS'); }
     A['asamblea.listar'] = ['fam', (d, s) => {
       socia(s);
       const part = leer('participacion'); const votos = leer('votos');
       const delegaciones = leer('delegaciones'); const asistencias = leer('asistencias');
       const socias = {}; personasSocias().forEach((e) => { socias[e] = true; });
+      const seVota = config().votaciones === 'SI';
       return leer('asambleas').filter((a) => a.estado !== 'BORRADOR').sort((a, b) => asc(b, a)).map((a) => {
         const sala = Object.assign({}, a);
         const del = delegaciones.filter((x) => x.asambleaId === a.id && x.delegante === s.email)[0];
         const asis = asistencias.filter((x) => x.asambleaId === a.id && x.email === s.email)[0];
         delete a.presentes; delete a.representados;
         return Object.assign(a, {
-          faltaCuota: !puedeVotar(s.familia), orientativa: config().voto_valido !== 'SI', miAsistencia: del ? 'DELEGO' : asis ? asis.respuesta : null, miDelegacion: del ? del.representante : null,
+          votaciones: seVota, faltaCuota: seVota && !puedeVotar(s.familia), orientativa: config().voto_valido !== 'SI', miAsistencia: del ? 'DELEGO' : asis ? asis.respuesta : null, miDelegacion: del ? del.representante : null,
           miPeso: del ? 0 : 1 + delegacionesEfectivas(a.id, (e) => socias[e] === true).filter((x) => x.representante === s.email).length,
-          puntos: puntosDe(a.id).map((p) => {
+          puntos: (seVota ? puntosDe(a.id) : []).map((p) => {
             const mio = votos.filter((v) => v.puntoId === p.id && v.votante === s.email)[0];
             const c = p.estado === 'ABIERTA' ? enCenso(p, s.email) : null;
             return Object.assign(p, {
@@ -2161,7 +2165,7 @@
       return { respuesta: respuesta };
     }];
     A['asamblea.delegar'] = ['fam', (d, s) => {
-      socia(s); const a = asambleaVisible(d.asambleaId); asambleaAbierta(a);
+      conVotaciones(); socia(s); const a = asambleaVisible(d.asambleaId); asambleaAbierta(a);
       if (iniciada(a.id)) throw fallo('DELEGACION_FUERA_DE_PLAZO');
       if (!puedeVotar(s.familia)) throw fallo('CUOTA_PARA_VOTAR');
       const rep = correo(d.representanteEmail);
@@ -2175,7 +2179,7 @@
       return { representante: rep };
     }];
     A['asamblea.votar'] = ['fam', (d, s) => {
-      socia(s); const a = asambleaVisible(d.asambleaId); asambleaAbierta(a);
+      conVotaciones(); socia(s); const a = asambleaVisible(d.asambleaId); asambleaAbierta(a);
       const p = porId('puntos', d.puntoId);
       if (p.asambleaId !== a.id) throw fallo('NO_ENCONTRADO');
       if (p.estado !== 'ABIERTA') throw fallo('VOTACION_NO_ABIERTA');
@@ -2870,7 +2874,7 @@
       if (a.estado !== 'CONVOCADA' || estado !== { PENDIENTE: 'ABIERTA', ABIERTA: 'CERRADA' }[p.estado]) throw fallo('ESTADO_INVALIDO');
       auditar(s.email, 'punto.' + estado, p.id);
       borrarSi('censo', (x) => x.id === p.id);
-      if (estado === 'ABIERTA') insertar('censo', censoDeHoy(p));
+      if (estado === 'ABIERTA') { conVotaciones(); insertar('censo', censoDeHoy(p)); }
       return actualizar('puntos', p, { estado: estado });
     }];
     A['junta.asamblea.convocar'] = ['junta', (d, s) => {

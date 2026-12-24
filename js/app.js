@@ -11,9 +11,10 @@
   var demo = null
 
   /* ---------- Almacén local (tolera modo privado) ---------- */
+  // La demo puede publicarse junto a la app (carpeta beta): cada una guarda lo suyo.
   var almacen = {
-    leer: function (k) { try { return localStorage.getItem('afa_app_' + k) } catch (e) { return null } },
-    poner: function (k, v) { try { v == null ? localStorage.removeItem('afa_app_' + k) : localStorage.setItem('afa_app_' + k, v) } catch (e) { /* sin almacenamiento */ } }
+    leer: function (k) { try { return localStorage.getItem((DEMO ? 'afa_demo_' : 'afa_app_') + k) } catch (e) { return null } },
+    poner: function (k, v) { try { var clave = (DEMO ? 'afa_demo_' : 'afa_app_') + k; v == null ? localStorage.removeItem(clave) : localStorage.setItem(clave, v) } catch (e) { /* sin almacenamiento */ } }
   }
   AFA.almacen = almacen
   AFA.demo = DEMO
@@ -748,7 +749,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v31'
+  var VERSION = 'v32'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)

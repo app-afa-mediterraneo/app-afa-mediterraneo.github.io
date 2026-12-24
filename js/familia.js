@@ -389,10 +389,10 @@
   function opcionVoto(o) { return OPCIONES[o] ? t(OPCIONES[o][0], OPCIONES[o][1]) : o }
 
   AFA.pantalla('asambleas', {
-    zona: 'familia', titulo: { va: 'Assemblees i votacions', es: 'Asambleas y votaciones' }, corto: { va: 'Assemblees', es: 'Asambleas' }, icono: 'asambleas', menu: true, orden: 5,
+    zona: 'familia', titulo: { va: 'Assemblees', es: 'Asambleas' }, corto: { va: 'Assemblees', es: 'Asambleas' }, icono: 'asambleas', menu: true, orden: 5,
     render: function (c, params) {
-      if (!AFA.sesion) { c.appendChild(AFA.pideAcceso(t('Les assemblees i el vot són per a les famílies sòcies.', 'Las asambleas y el voto son para las familias socias.'))); return }
-      if (!AFA.esSocia()) { c.appendChild(h('div', { class: 'tarjeta centrado' }, ui.icono('asambleas', 34), h('p', {}, t('Per a participar i votar cal ser persona associada.', 'Para participar y votar hay que ser persona asociada.')), h('a', { class: 'btn btn-primario', href: AFA.sesion.familia ? '#/pagos' : '#/alta' }, h('span', {}, t('Completar l’alta', 'Completar el alta'))))); return }
+      if (!AFA.sesion) { c.appendChild(AFA.pideAcceso(t('Les assemblees són per a les famílies sòcies.', 'Las asambleas son para las familias socias.'))); return }
+      if (!AFA.esSocia()) { c.appendChild(h('div', { class: 'tarjeta centrado' }, ui.icono('asambleas', 34), h('p', {}, t('Per a participar cal ser persona associada.', 'Para participar hay que ser persona asociada.')), h('a', { class: 'btn btn-primario', href: AFA.sesion.familia ? '#/pagos' : '#/alta' }, h('span', {}, t('Completar l’alta', 'Completar el alta'))))); return }
       return AFA.api('asamblea.listar').then(function (as) {
         as = (as || []).slice().sort(function (a, b) { return String(b.fecha).localeCompare(String(a.fecha)) })
         var vivas = as.filter(function (a) { return a.estado !== 'CELEBRADA' })
@@ -430,7 +430,7 @@
     function opcion(r, texto, fn) { var b = ui.boton(texto, fn, mio === r || (r === 'DELEGO' && delegado) ? 'primario' : 'secundario'); b.setAttribute('aria-pressed', mio === r || (r === 'DELEGO' && delegado) ? 'true' : 'false'); return b }
     return h('div', { class: 'bloque' }, a.miPeso > 1 ? h('p', { class: 'nota' }, t('Representes el vot de ', 'Representas el voto de ') + (a.miPeso - 1) + (a.miPeso === 2 ? t(' persona més.', ' persona más.') : t(' persones més.', ' personas más.'))) : null, h('h3', {}, t('Hi assistiràs?', '¿Asistirás?')), h('div', { class: 'acciones' },
       opcion('SI', t('Sí', 'Sí'), responde('SI')), opcion('NO', 'No', responde('NO')),
-      a.faltaCuota ? null : opcion('DELEGO', t('Delegue el vot', 'Delego el voto'), function () {
+      a.faltaCuota || !a.votaciones ? null : opcion('DELEGO', t('Delegue el vot', 'Delego el voto'), function () {
         ui.dialogo(t('Delegar el vot', 'Delegar el voto'), [h('p', {}, t('Una altra persona associada votarà per tu en esta assemblea. Cada persona pot rebre dos delegacions com a màxim (art. 19.2 dels Estatuts).', 'Otra persona asociada votará por ti en esta asamblea. Cada persona puede recibir dos delegaciones como máximo (art. 19.2 de los Estatutos).')),
           h('p', { class: 'nota' }, t('Per privacitat, l’app no diu si eixe correu és d’una persona associada. Demana-li que comprove en l’app que representa el teu vot. Si no pot votar, votaràs tu.', 'Por privacidad, la app no dice si ese correo es de una persona asociada. Pídele que compruebe en la app que representa tu voto. Si no puede votar, votarás tú.')),
           ui.formulario([{ etiqueta: t('Correu de la persona que et representarà', 'Correo de la persona que te representará'), nombre: 'representanteEmail', tipo: 'email', requerido: true }], t('Delegar', 'Delegar'), function (v) {
