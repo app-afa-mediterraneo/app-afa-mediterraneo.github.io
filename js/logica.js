@@ -652,6 +652,13 @@
       delete cache[t];
     }
     function actualizar(t, f, cambios) { env.db.actualizar(t, f.id, cambios); delete cache[t]; return Object.assign({}, f, cambios); }
+    // Varias filas: una sola comprobación en la hoja. `cambios` puede depender de cada fila.
+    function actualizarVarios(t, filas, cambios) {
+      if (!filas.length) return;
+      const lista = filas.map((f, i) => ({ id: f.id, cambios: typeof cambios === 'function' ? cambios(f, i) : cambios }));
+      if (env.db.actualizarVarios) env.db.actualizarVarios(t, lista); else lista.forEach((x) => env.db.actualizar(t, x.id, x.cambios));
+      delete cache[t];
+    }
     function borrar(t, id) { env.db.borrar(t, id); delete cache[t]; }
     function borrarVarios(t, ids) { if (env.db.borrarVarios) env.db.borrarVarios(t, ids); else ids.forEach((id) => env.db.borrar(t, id)); delete cache[t]; }
     const borrarSi = (t, cond) => { const ids = leer(t).filter(cond).map((x) => x.id); if (ids.length) borrarVarios(t, ids); };
@@ -1081,10 +1088,10 @@
       // Solo la caducidad automática puede capturar: quien anula a mano no puede acabar cobrando.
       sinCobrarEnPaypal(pagos, actor !== 'caducidad');
       pagos.forEach((p) => {
-        leer('papeletas').filter((x) => x.pagoId === p.id).forEach((x) => actualizar('papeletas', x, { pagoId: '' }));
+        actualizarVarios('papeletas', leer('papeletas').filter((x) => x.pagoId === p.id), { pagoId: '' });
         actualizar('pagos', p, { estado: 'RECHAZADO', gestor: actor });
       });
-      lista.forEach((x) => actualizar('papeletas', x, { estado: 'ANULADA', pagoId: '' }));
+      actualizarVarios('papeletas', lista, { estado: 'ANULADA', pagoId: '' });
       insertarVarios('auditoria', lista.map((x) => ({ fecha: env.ahora().toISOString(), actor: actor, accion: 'papeleta.anular', objeto: x.id })));
       return { anuladas: lista.length };
     }
@@ -1108,7 +1115,7 @@
     }
     function crearPago(f, tipo, c, metodo) {
       const p = insertar('pagos', { fecha: hoy(), familiaId: f.id, tipo: tipo, refId: c.refId, concepto: c.concepto, importe: c.importe, metodo: metodo, estado: 'PENDIENTE', referencia: nuevaReferencia() });
-      (c.papeletas || []).forEach((x) => actualizar('papeletas', x, { pagoId: p.id }));
+      actualizarVarios('papeletas', (c.papeletas || []), { pagoId: p.id });
       return p;
     }
     function confirmarPago(pago, gestor, extra) {
@@ -1121,7 +1128,7 @@
       } else if (p.tipo === 'TIENDA' && p.refId) {
         leer('pedidos').filter((x) => x.id === p.refId).forEach((x) => actualizar('pedidos', x, { estado: 'PAGADO' }));
       } else if (p.tipo === 'LOTERIA') {
-        leer('papeletas').filter((x) => x.pagoId === p.id).forEach((x) => actualizar('papeletas', x, { estado: 'PAGADA' }));
+        actualizarVarios('papeletas', leer('papeletas').filter((x) => x.pagoId === p.id), { estado: 'PAGADA' });
       }
       return p;
     }
@@ -1137,7 +1144,7 @@
         leer('pedidos').filter((x) => x.id === p.refId && x.estado === 'PAGADO').forEach((x) => actualizar('pedidos', x, { estado: 'PENDIENTE' }));
       } else if (p.tipo === 'LOTERIA') {
         // El plazo para pagarlas vuelve a contar desde hoy.
-        leer('papeletas').filter((x) => x.pagoId === p.id && x.estado === 'PAGADA').forEach((x) => actualizar('papeletas', x, { estado: 'RESERVADA', pagoId: '', fecha: hoy() }));
+        actualizarVarios('papeletas', leer('papeletas').filter((x) => x.pagoId === p.id && x.estado === 'PAGADA'), { estado: 'RESERVADA', pagoId: '', fecha: hoy() });
       }
       if (pago.movimiento) leer('banco').filter((b) => b.id === pago.movimiento && b.estado === 'CONFIRMADO').forEach((b) => actualizar('banco', b, { estado: 'PENDIENTE' }));
       return p;
@@ -2254,7 +2261,7 @@
       // Primero se confirma lo que PayPal ya cobró, antes de anular sus papeletas o pedidos.
       sinCobro(suyo('pagos', 'PENDIENTE'));
       Object.keys(LISTAS).forEach((t) => leer(t).filter((x) => x.familiaId === f.id && x.estado !== 'BAJA').forEach((x) => darDeBaja(t, x, true)));
-      suyo('papeletas', 'RESERVADA').filter((x) => x.entrega !== 'ENTREGADA').forEach((x) => actualizar('papeletas', x, { estado: 'ANULADA', pagoId: '' }));
+      actualizarVarios('papeletas', suyo('papeletas', 'RESERVADA').filter((x) => x.entrega !== 'ENTREGADA'), { estado: 'ANULADA', pagoId: '' });
       suyo('pedidos', 'PENDIENTE').concat(suyo('pedidos', 'SOLICITADO')).forEach((x) => actualizar('pedidos', x, { estado: 'ANULADO' }));
       sinCobro(suyo('pagos', 'PENDIENTE')).forEach((x) => actualizar('pagos', x, { estado: 'RECHAZADO' }));
     }
@@ -2348,7 +2355,8 @@
           // Lo que hay que cobrar por una reserva: su precio o, si ya va en un pago pendiente, el de ese pago entero.
           const precio = {}; leer('sorteos').forEach((x) => { precio[x.id] = x.precio_papeleta; });
           const pago = {}; leer('pagos').forEach((p) => { if (p.estado === 'PENDIENTE') pago[p.id] = p.importe; });
-          filas.forEach((x) => { extra[x.id] = { porCobrar: x.estado !== 'RESERVADA' ? 0 : tiene(pago, x.pagoId) ? pago[x.pagoId] : precio[x.sorteoId] || 0, juntas: x.pagoId ? filas.filter((y) => y.pagoId === x.pagoId).length : 1 }; });
+          const juntas = Object.create(null); filas.forEach((x) => { juntas[x.pagoId] = (juntas[x.pagoId] || 0) + 1; });
+          filas.forEach((x) => { extra[x.id] = { porCobrar: x.estado !== 'RESERVADA' ? 0 : tiene(pago, x.pagoId) ? pago[x.pagoId] : precio[x.sorteoId] || 0, juntas: x.pagoId ? juntas[x.pagoId] : 1 }; });
         }
         return filas.map((x) => Object.assign(x, { familiaNombre: (fams[x.familiaId] || {}).nombre || '' }, extra[x.id], t === 'inscripciones' ? { alumnoNombre: als[x.alumnoId] || '' } : {}));
       }
@@ -2397,7 +2405,7 @@
       if (!conBloque(x)) return;
       const sin = activas(x).filter((p) => vacio(p.participacion));
       const libres = numerosLibres(x, leer('papeletas'), sin.length);
-      sin.forEach((p, i) => { if (i < libres.length) actualizar('papeletas', p, { participacion: libres[i] }); });
+      actualizarVarios('papeletas', sin.slice(0, libres.length), (p, i) => ({ participacion: libres[i] }));
     }
     A['junta.guardar'] = ['junta', (d, s) => {
       const t = String(d.tabla);
@@ -2490,7 +2498,7 @@
       const p = porId('pagos', d.id);
       if (p.estado !== 'PENDIENTE') throw fallo('PAGO_CERRADO');
       sinCobrarEnPaypal([p], true);
-      leer('papeletas').filter((x) => x.pagoId === p.id).forEach((x) => actualizar('papeletas', x, { pagoId: '' }));
+      actualizarVarios('papeletas', leer('papeletas').filter((x) => x.pagoId === p.id), { pagoId: '' });
       auditar(s.email, 'pago.rechazar', p.id);
       return actualizar('pagos', p, { estado: 'RECHAZADO', gestor: s.email });
     }];
@@ -2808,7 +2816,7 @@
       const x = porId('sorteos', d.sorteoId); const f = porId('familias', d.familiaId);
       const l = leer('papeletas').filter((p) => p.sorteoId === x.id && p.familiaId === f.id && p.estado === 'PAGADA' && p.entrega === 'RECOGER');
       if (!l.length) throw fallo('NO_ENCONTRADO');
-      l.forEach((p) => actualizar('papeletas', p, { entrega: 'ENTREGADA' }));
+      actualizarVarios('papeletas', l, { entrega: 'ENTREGADA' });
       auditar(s.email, 'loteria.entregada', f.id);
       return { entregadas: l.length };
     }];

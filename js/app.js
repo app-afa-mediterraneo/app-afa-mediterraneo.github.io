@@ -607,7 +607,7 @@
     if (!tocado && !ocupado()) pintar(true)
   })
   // El carnet que se comprueba en la puerta y lo previo a un pago se piden siempre en el momento.
-  var SIN_VISTA = /^(lote$|auth\.|info\.publica|familia\.mia|campana\.|datos\.exportar|pago\.previo|junta\.carnet\.|junta\.banco\.)/
+  var SIN_VISTA = /^(lote$|auth\.|info\.publica|familia\.mia|campana\.|datos\.exportar|pago\.(datos|previo)|junta\.carnet\.|junta\.banco\.)/
   // Todo lo que escribe lleva un identificador: si se repite tras un corte, el servidor no lo duplica.
   // Envíos sin respuesta clara. Se guardan en el móvil (solo una huella, sin datos) para que sobrevivan a cerrar la app.
   /* idem:inicio */
@@ -635,6 +635,27 @@
     }
   }
   /* idem:fin */
+  /* ini:memoria */
+  // Lo visto se sigue enseñando, pero se vuelve a pedir por detrás. Lo de la familia (cuota, pagos) no se enseña caducado.
+  function envejecer(cache, ahora) {
+    var nueva = {}
+    Object.keys(cache).forEach(function (k) {
+      var v = cache[k]
+      // Se conserva la edad real: los plazos de caducidad siguen contando desde que llegó.
+      if (k.indexOf('info.publica') === 0) { if (v.ok) nueva[k] = { t: Math.min(v.t, ahora - 61000), p: v.p, ok: true } }
+      else if (k.indexOf('v:') === 0) nueva[k] = { t: Math.min(v.t, ahora - 6000), d: v.d }
+    })
+    return nueva
+  }
+  // Qué queda después de un envío. Si el servidor dice que no, no se ha guardado nada. Si una familia guarda algo,
+  // lo público apenas cambia. Con la Junta, al entrar o salir, o sin saber qué pasó, se pide todo de nuevo.
+  function trasEscribir(cache, action, r, ahora) {
+    if (/^(junta\.|auth\.)/.test(action) || !r || (!r.ok && /^(OCUPADO|ERROR_INTERNO|COMPROBAR)$/.test(r.error))) return {}
+    var vieja = envejecer(cache, ahora)
+    if (r.ok) Object.keys(vieja).forEach(function (k) { if (k.indexOf('info.publica') !== 0) delete vieja[k] })
+    return vieja
+  }
+  /* fin:memoria */
   var pendientes = null
   // Con «yo», la petición pregunta además quién es la persona y devuelve eso en vez de los datos.
   AFA.api = function (action, data, yo) {
@@ -649,7 +670,7 @@
       arranque[clave] = true
       var guardado = null
       try { var copiaLocal = JSON.parse(almacen.leer(clave)); if (copiaLocal && Date.now() - copiaLocal.t < VIGENCIA_PUBLICO) guardado = copiaLocal.d } catch (e) { /* copia ilegible */ }
-      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); ponerCanal(guardado); AFA.beta = !!guardado.beta; cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado) } }
+      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); ponerCanal(guardado); AFA.beta = !!guardado.beta; cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado), ok: true } }
     }
     var previa = clave && cache[clave]
     if (!yo && previa && Date.now() - previa.t < 60000) return previa.p.then(copia)
@@ -673,7 +694,7 @@
       if (escribe) avisoFlotante(AFA.t('El servei tarda a respondre. Espera: ho tornem a provar sols.', 'El servicio tarda en responder. Espera: lo volvemos a intentar solos.'), 'info')
     }, function (ms) { return new Promise(function (res) { setTimeout(res, ms) }) }, seRepite(action, Boolean(peticion.data.peticion))).then(function (r) {
       if (yo) quien = r
-      if (!SOLO_LECTURA.test(action)) cache = {}
+      if (!SOLO_LECTURA.test(action)) cache = trasEscribir(cache, action, r, Date.now())
       // Con una respuesta clara el siguiente envío es otro; si no consta qué pasó, se repite el mismo identificador.
       if (huella && r && (r.ok || !/^(OCUPADO|ERROR_INTERNO)$/.test(r.error))) pendientes.hecho(huella)
       if (r && r.ok) {
@@ -692,6 +713,7 @@
         return r.data
       }
       var e = fallo((r && r.error) || 'ERROR', (r && r.mensaje) || AFA.t('No s’ha pogut completar l’operació.', 'No se ha podido completar la operación.'))
+      e.contestado = true
       if (usado && token === usado && SIN_SESION.test(e.codigo)) {
         cerrarSesion()
         if (e.codigo === 'BETA_CERRADA') ponerBeta({ beta: true }, true)
@@ -699,13 +721,13 @@
       throw e
     })
     // Un envío sin respuesta pudo guardarse: lo guardado tampoco vale.
-    if (escribe) p.then(function () { enviando-- }, function () { enviando--; cache = {} })
+    if (escribe) p.then(function () { enviando-- }, function (e) { enviando--; if (!e.contestado) cache = {} })
     if (clave && viejo) {
       // Mientras llega lo nuevo no se vuelve a pedir; si falla, se sigue con lo que había.
       var t0 = previa.t; previa.t = Date.now()
       p.then(function (d) {
         if (cache[clave] !== previa) return
-        cache[clave] = { t: Date.now(), p: Promise.resolve(d) }
+        cache[clave] = { t: Date.now(), p: Promise.resolve(d), ok: true }
         // Si lo nuevo no es lo que se está viendo, se repinta.
         previa.p.then(function (antes) { if (JSON.stringify(antes) !== JSON.stringify(d) && !ocupado()) pintar(true) })
       }, function () { previa.t = t0 })
@@ -713,7 +735,7 @@
     }
     if (clave) {
       var entrada = (cache[clave] = { t: Date.now(), p: p })
-      p.catch(function () { if (cache[clave] === entrada) delete cache[clave] })
+      p.then(function () { entrada.ok = true }, function () { if (cache[clave] === entrada) delete cache[clave] })
       if (action === 'familia.mia') {
         return p.then(copia, function (e) {
           if (e.codigo === 'SIN_CONEXION' && token === usado && location.hash.indexOf('#/carnet') === 0) {
@@ -838,7 +860,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v35'
+  var VERSION = 'v36'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)
@@ -865,9 +887,9 @@
   function buscarVersion() {
     if (document.visibilityState !== 'visible') { oculta = Date.now(); return }
     // La app instalada puede llevar días en memoria: tras unos minutos fuera se piden los datos otra vez.
-    if (oculta && Date.now() - oculta > 300000 && !ocupado()) {
-      // Lo público se sigue enseñando desde memoria mientras llega lo nuevo.
-      Object.keys(cache).forEach(function (k) { if (k.indexOf('info.publica') !== 0) delete cache[k] })
+    if (oculta && Date.now() - oculta > 300000 && !ocupado() && !tocado && ruta().id !== 'pago') {
+      // Lo ya visto se sigue enseñando mientras llega lo nuevo.
+      cache = envejecer(cache, Date.now())
       pintar(true)
     }
     oculta = 0
@@ -1067,7 +1089,7 @@
     }, { passive: true })
     addEventListener('touchend', function () {
       // Con un formulario en pantalla no se recarga: se perdería lo escrito.
-      if (y0 != null && tirado > 60 && scrollY <= 0 && !document.querySelector('#principal form') && !ocupado()) { cache = {}; pintar() }
+      if (y0 != null && tirado > 60 && scrollY <= 0 && !document.querySelector('#principal form') && !ocupado()) { cache = envejecer(cache, Date.now()); pintar() }
       y0 = null
       marca.style.transform = ''; marca.style.opacity = 0
     })
@@ -1089,6 +1111,7 @@
       document.querySelectorAll('dialog[open]').forEach(function (d) { d.close() })
       pintar()
     })
+    addEventListener('online', function () { if (!ocupado() && !tocado && ruta().id !== 'pago') { cache = envejecer(cache, Date.now()); pintar(true) } })
     addEventListener('offline', function () { avisoFlotante(AFA.t('Sense connexió', 'Sin conexión'), 'alerta') })
     document.getElementById('saltar').addEventListener('click', function (e) { e.preventDefault(); document.querySelector('#principal h1').focus() })
     tirarParaActualizar()

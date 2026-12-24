@@ -46,7 +46,7 @@ function doPost(e) {
       candado = LockService.getScriptLock();
       if (!candado.tryLock(20000)) { candado = null; return fallo_('OCUPADO', p.data && p.data.lang === 'va' ? 'Hi ha molta gent usant l’app. Prova-ho d’ací a un moment' : 'Hay mucha gente usando la app. Inténtalo en un momento'); }
     }
-    var api = AFALogica.crearApi(crearEnv_(lectura));
+    var env = crearEnv_(lectura); var api = AFALogica.crearApi(env);
     // Al abrir, la app pide de paso quién es: se añade a la respuesta, nunca a la caché, que comparten varias personas.
     var quien = p.action === 'info.publica' && p.yo === true && p.token ? api.vistaSesion(p.token) : null;
     var nivelInfo = null;
@@ -67,7 +67,7 @@ function doPost(e) {
     // Con un fallo a medias no consta qué se llegó a escribir: el reintento avisa en vez de repetirlo (un cobro no se anota dos veces).
     if (repetible && r.error === 'ERROR_INTERNO') cache.put(repetible, JSON.stringify({ ok: false, error: 'COMPROBAR', mensaje: p.data.lang === 'va' ? 'L’enviament anterior es va poder guardar en part. Comprova-ho abans de repetir-lo' : 'El envío anterior pudo guardarse en parte. Compruébalo antes de repetirlo' }), 600);
     if (!lectura) {
-      SpreadsheetApp.flush(); limpiarCacheInfo_(cache);
+      SpreadsheetApp.flush(); if (env.db.cambiaLoPublico()) limpiarCacheInfo_(cache);
       // La beta se enciende en Configuración: el panel guardado para todo el mundo deja de valer.
       if (p.action === 'junta.config.guardar') cache.put('panel_v', String(Date.now()), 21600);
       // Los correos salen con el candado ya suelto: mientras tanto la app sigue atendiendo.
@@ -299,7 +299,11 @@ function deCelda_(v, zona) {
   return v == null ? '' : v;
 }
 
+// Pestañas cuyo contenido sale en la información pública que se guarda unos minutos.
+var EN_LO_PUBLICO = ['config', 'avisos', 'eventos', 'asistentes', 'comedor', 'actividades', 'inscripciones', 'comercios', 'documentos', 'contactos', 'productos', 'turnos', 'apuntados', 'sorteos', 'papeletas', 'pagos', 'asambleas', 'encuestas'];
 function crearDb_(ss, soloLectura, conTurno) {
+  var cambiaPublico = false;
+  function cambia(t) { if (EN_LO_PUBLICO.indexOf(t) >= 0) cambiaPublico = true; }
   var zona = ss.getSpreadsheetTimeZone() || 'Europe/Madrid';
   var memoria = {}; var indice = null; var marcados = undefined;
   function pestana(t) {
@@ -386,6 +390,21 @@ function crearDb_(ss, soloLectura, conTurno) {
     }
     throw new Error('No se encuentra la fila ' + id + ' en ' + t);
   }
+  function escribirFila(t, d, f, cambios) {
+    var cols = d.mapa.cols;
+    var ks = Object.keys(cambios).filter(function (k) { return AFALogica.TABLAS[t].indexOf(k) >= 0 && k !== 'id'; }).sort(function (a, b) { return cols[a] - cols[b]; });
+    // Las columnas seguidas se escriben de una vez.
+    for (var i = 0; i < ks.length;) {
+      var j = i;
+      while (j + 1 < ks.length && cols[ks[j + 1]] === cols[ks[j]] + 1) j++;
+      var tramo = ks.slice(i, j + 1);
+      d.hoja.getRange(f._fila, cols[tramo[0]], 1, tramo.length)
+        .setNumberFormats([tramo.map(function (k) { return numerica_(k) ? 'General' : '@'; })])
+        .setValues([tramo.map(function (k) { return aCelda_(cambios[k]); })]);
+      i = j + 1;
+    }
+    ks.forEach(function (k) { f[k] = cambios[k]; });
+  }
   function insertarVarios(t, lista) {
     if (!lista.length) return;
     if (soloLectura) {
@@ -398,6 +417,7 @@ function crearDb_(ss, soloLectura, conTurno) {
     escribir(t, lista);
   }
   function escribir(t, lista) {
+    cambia(t);
     var d = paraAnadir(t);
     conDatos(t);
     var inicio = Math.max(d.hoja.getLastRow(), d.mapa.fila) + 1;
@@ -427,23 +447,30 @@ function crearDb_(ss, soloLectura, conTurno) {
     leer: function (t) { return cargar(t).filas.map(function (f) { return Object.assign({}, f); }); },
     insertar: function (t, o) { insertarVarios(t, [o]); },
     insertarVarios: insertarVarios,
-    actualizar: function (t, id, cambios) {
-      var s = situar(t, id); var cols = s.d.mapa.cols;
-      var ks = Object.keys(cambios).filter(function (k) { return AFALogica.TABLAS[t].indexOf(k) >= 0 && k !== 'id'; }).sort(function (a, b) { return cols[a] - cols[b]; });
-      // Las columnas seguidas se escriben de una vez.
-      for (var i = 0; i < ks.length;) {
-        var j = i;
-        while (j + 1 < ks.length && cols[ks[j + 1]] === cols[ks[j]] + 1) j++;
-        var tramo = ks.slice(i, j + 1);
-        s.d.hoja.getRange(s.f._fila, cols[tramo[0]], 1, tramo.length)
-          .setNumberFormats([tramo.map(function (k) { return numerica_(k) ? 'General' : '@'; })])
-          .setValues([tramo.map(function (k) { return aCelda_(cambios[k]); })]);
-        i = j + 1;
+    cambiaLoPublico: function () { return cambiaPublico; },
+    actualizar: function (t, id, cambios) { cambia(t); var s = situar(t, id); escribirFila(t, s.d, s.f, cambios); },
+    // Varias filas a la vez: la columna de identificadores se comprueba una sola vez, sin leer entre escritura y escritura.
+    actualizarVarios: function (t, lista) {
+      if (!lista.length) return;
+      cambia(t);
+      for (var intento = 0; intento < 2; intento++) {
+        var d = paraEscribir(t); var porId = Object.create(null); d.filas.forEach(function (f) { porId[f.id] = f; });
+        var filas = lista.map(function (x) { return porId[String(x.id)]; });
+        if (filas.every(Boolean)) {
+          var numeros = filas.map(function (f) { return f._fila; }); var primera = Math.min.apply(null, numeros);
+          var ids = d.hoja.getRange(primera, d.mapa.cols.id, Math.max.apply(null, numeros) - primera + 1, 1).getValues();
+          if (filas.every(function (f) { return String(deCelda_(ids[f._fila - primera][0], zona)).trim() === f.id; })) {
+            filas.forEach(function (f, i) { escribirFila(t, d, f, lista[i].cambios); });
+            return;
+          }
+        }
+        delete memoria[t];
       }
-      ks.forEach(function (k) { s.f[k] = cambios[k]; });
+      throw new Error('No se encuentran las filas en ' + t);
     },
     borrarVarios: function (t, ids) {
       if (!ids.length) return;
+      cambia(t);
       delete memoria[t];
       var d = paraEscribir(t); var quita = Object.create(null); ids.forEach(function (x) { quita[String(x)] = true; });
       var fs = d.filas.filter(function (f) { return quita[f.id]; }).map(function (f) { return f._fila; }).sort(function (a, b) { return b - a; });
@@ -459,6 +486,7 @@ function crearDb_(ss, soloLectura, conTurno) {
       delete memoria[t];
     },
     borrar: function (t, id) {
+      cambia(t);
       var s = situar(t, id);
       // Google no deja borrar la última fila que queda bajo la cabecera: se vacía.
       if (s.d.hoja.getMaxRows() <= s.d.mapa.fila + 1) s.d.hoja.getRange(s.f._fila, 1, 1, s.d.hoja.getMaxColumns()).clearContent();
