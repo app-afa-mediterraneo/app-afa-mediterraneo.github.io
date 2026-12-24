@@ -29,7 +29,8 @@ function doPost(e) {
     var anonima = p.action === 'info.publica' && !p.token;
     var cache = CacheService.getScriptCache();
     // La versión se lee antes que la hoja: si algo cambia entretanto, lo que se guarde ya nace caducado.
-    var version = cache.get('info_v') || '0';
+    // Lleva también el día: avisos, eventos y sorteos cambian solos al pasar la medianoche.
+    var version = (cache.get('info_v') || '0') + '.' + Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyyMMdd');
     if (anonima) {
       var guardada = leerTrozos_(cache, 'info', version);
       if (guardada) return ContentService.createTextOutput(guardada).setMimeType(ContentService.MimeType.JSON);
@@ -76,7 +77,8 @@ function doPost(e) {
     }
     if (r.error === 'PESTANA_PERDIDA' || (p.action === 'lote' && r.ok && r.data.some(function (x) { return x.error === 'PESTANA_PERDIDA'; }))) avisarPerdida_();
     var salida = JSON.stringify(r);
-    if (nivelInfo && r.ok && !(r.data && r.data.incompleto)) { try { guardarTrozos_(cache, nivelInfo, version, salida, 300); } catch (x) { /* sin caché */ } }
+    // La copia pública dura una hora. La app la borra al escribir y la hoja al cambiarla a mano; lo que no avisa (otro programa, las claves de PayPal) tarda como mucho eso.
+    if (nivelInfo && r.ok && !(r.data && r.data.incompleto)) { try { guardarTrozos_(cache, nivelInfo, version, salida, 3600); } catch (x) { /* sin caché */ } }
     return ContentService.createTextOutput(conQuien_(salida, quien)).setMimeType(ContentService.MimeType.JSON);
   } catch (x) {
     console.error(x && x.stack ? x.stack : x);
@@ -819,6 +821,7 @@ function preparar_() {
     ScriptApp.newTrigger('tareaDiaria').timeBased().everyDays(1).atHour(5).create();
     hecho.push('Tarea diaria activada (hacia las 5 de la mañana)');
   });
+  paso('Cambios a mano', function () { if (avisarCambios_(ss)) hecho.push('Los cambios a mano en la hoja se ven al momento'); });
   SpreadsheetApp.flush();
   var revisar = [];
   paso('Datos de cada pestaña', function () { apuntarConDatos_(ss); });
@@ -896,6 +899,18 @@ function valores_(t, k) {
 }
 
 // ==================== Menú y tarea diaria ====================
+// Lo que la Junta cambia a mano en la hoja se ve al momento. onEdit avisa solo; borrar o insertar filas, con el activador.
+function onEdit() { olvidarPublico_(); }
+function alCambiarHoja() { olvidarPublico_(); }
+function olvidarPublico_() {
+  var c = CacheService.getScriptCache();
+  limpiarCacheInfo_(c); c.put('panel_v', String(Date.now()), 21600);
+}
+function avisarCambios_(ss) {
+  if (ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'alCambiarHoja'; })) return false;
+  ScriptApp.newTrigger('alCambiarHoja').forSpreadsheet(ss).onChange().create();
+  return true;
+}
 function sincronizar() {
   return conTurno_('Sincronizar', function () {
     var r = AFALogica.crearApi(crearEnv_(false)).tareas.sincronizar('hoja');
@@ -927,7 +942,7 @@ function tareaDiaria() {
   try {
     api = AFALogica.crearApi(crearEnv_(false)); var tareas = api.tareas;
     // Cada tarea va aparte: si una falla, las demás se hacen igual.
-    [copiaDiaria_, podarVistos_, function () { apuntarConDatos_(abrirHoja_()); }, tareas.revisar, function () { tareas.sincronizar('tarea diaria'); }, tareas.cobrarPaypal, tareas.caducarReservas].forEach(bien);
+    [copiaDiaria_, podarVistos_, function () { apuntarConDatos_(abrirHoja_()); }, tareas.revisar, function () { tareas.sincronizar('tarea diaria'); }, tareas.cobrarPaypal, tareas.caducarReservas, tareas.recordarTurnos, function () { avisarCambios_(abrirHoja_()); }].forEach(bien);
     limpiarCacheInfo_(CacheService.getScriptCache());
   } finally { c.releaseLock(); }
   // Los correos, con el candado suelto.

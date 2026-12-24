@@ -906,6 +906,26 @@
       return r;
     }
     const seguido = (f) => f();
+    // Lo llama el activador diario: la víspera de un turno de voluntariado, un recordatorio a quien tiene plaza.
+    // La clave lleva turno y fecha: no se repite, y en la cola caduca con el turno.
+    const claveTurno = (t) => 'turno:' + t.id + ':' + t.fecha;
+    function apuntadosA(t) {
+      const ids = leer('apuntados').filter((x) => x.turnoId === t.id && x.estado === 'APUNTADO').map((x) => x.familiaId);
+      return [].concat(...leer('familias').filter((f) => f.estado !== 'BAJA' && ids.indexOf(f.id) >= 0).map(correosDe));
+    }
+    function recordarTurnos() {
+      cache = {}; cfg = null;
+      // También los de hoy: si ayer no corrió la tarea, aún se llega.
+      const desde = hoy(); const manana = sumarDias(desde, 1);
+      const envios = leer('turnos').filter((t) => t.fecha === desde || t.fecha === manana).map((t) => {
+        const datos = (titulo) => titulo + ' · ' + t.fecha.split('-').reverse().join('/') + (t.hora ? ' · ' + t.hora : '') + (t.lugar ? ' · ' + t.lugar : '');
+        return { correos: apuntadosA(t), clave: claveTurno(t), texto: 'Recordatorio: tienes un turno de voluntariado.\n' + datos(t.titulo_es || t.titulo_va) + '\nSi no puedes ir, date de baja en la app.\n\n—\n\nRecordatori: tens un torn de voluntariat.\n' + datos(t.titulo_va || t.titulo_es) + '\nSi no pots anar, dona’t de baixa en l’app.' + pie('#/voluntariado') };
+      });
+      const r = repartirCada(envios, 'AFA: recordatorio de turno / recordatori de torn');
+      guardarNotas();
+      if (!env.diferir) terminar({}, seguido);
+      return r;
+    }
     // Lo llama el activador diario: sigue con lo que quedó en cola.
     function procesarCola(turno) {
       turno = turno || seguido;
@@ -922,9 +942,13 @@
         });
         // Quien haya retirado el permiso o pagado la cuota mientras tanto ya no lo recibe.
         const sobra = (e) => !bienEscrito(e.email) || (/^(aviso|texto|evento|sorteo|encuesta):/.test(e.clave) && !quiere[e.email]) || (/^cuota:/.test(e.clave) && !debe[e.email]);
-        borrarVarios('cola_correos', leer('cola_correos').filter(sobra).map((e) => e.id));
+        const turnos = {}; leer('turnos').filter((t) => !(t.fecha < hoy())).forEach((t) => { turnos[claveTurno(t)] = apuntadosA(t); });
+        const pasado = (e) => /^turno:/.test(e.clave) && !(turnos[e.clave] || []).includes(e.email);
+        borrarVarios('cola_correos', leer('cola_correos').filter((e) => sobra(e) || pasado(e)).map((e) => e.id));
         const cola = leer('cola_correos').filter((e) => !enCurso(e) && recibe(e.email));
-        lote = cola.filter(urge).concat(cola.filter((e) => !urge(e))).slice(0, cupoCorreo(L.correosPorDia));
+        // Primero las convocatorias, luego los turnos, que caducan, y después lo demás.
+        const orden = (e) => (urge(e) ? 0 : /^turno:/.test(e.clave) ? 1 : 2);
+        lote = cola.slice().sort((a, b) => orden(a) - orden(b)).slice(0, cupoCorreo(L.correosPorDia));
       });
       const n = despachar(lote);
       turno(() => { limpiar(); anotarEnvios(lote, n); r = { enviados: n, pendientes: leer('cola_correos').length }; guardarNotas(); });
@@ -3167,7 +3191,7 @@
         return { sesionError: e.codigo };
       }
     }
-    return { tipo: (a) => (a === 'lote' ? 'opc' : typeof a === 'string' && tiene(A, a) ? A[a][0] : null), nivelInfo: nivelInfo, vistaSesion: vistaSesion, ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
+    return { tipo: (a) => (a === 'lote' ? 'opc' : typeof a === 'string' && tiene(A, a) ? A[a][0] : null), nivelInfo: nivelInfo, vistaSesion: vistaSesion, ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, recordarTurnos: recordarTurnos, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
   }
 
   // Acciones que no escriben: Codigo.gs las atiende sin esperar turno.
