@@ -1261,7 +1261,10 @@
       r.append(ui.tarjeta(null, formulario(camposConfig(CONFIG, cfg), cfg, T('Guardar canvis', 'Guardar cambios'), async (v) => {
         const cambios = Object.keys(v).filter((k) => (['cuota', 'dias_reserva_loteria', 'dias_convocatoria'].includes(k) ? num(cfg[k]) !== v[k] : k === 'objetivo_campana' ? (texto(cfg[k]) === '' && texto(v[k]) === '' ? false : texto(cfg[k]) === '' || texto(v[k]) === '' || num(cfg[k]) !== num(v[k])) : texto(cfg[k]) !== texto(v[k])));
         if (!cambios.length) falla('No has canviat res.', 'No has cambiado nada.');
-        for (const clave of cambios) { await AFA.api('junta.config.guardar', { clave, valor: texto(v[clave]) }); cfg[clave] = v[clave]; }
+        // Un servidor actualizado guarda todo de una vez; el anterior, campo a campo.
+        if (cfg.config_varios) await AFA.api('junta.config.guardar', { cambios: cambios.reduce((o, k) => Object.assign(o, { [k]: texto(v[k]) }), {}) });
+        else for (const clave of cambios) await AFA.api('junta.config.guardar', { clave, valor: texto(v[clave]) });
+        cambios.forEach((k) => { cfg[k] = v[k]; });
         avisar(T('Configuració guardada.', 'Configuración guardada.')); recargar();
       }).nodo, nota(T('Per seguretat, el compte bancari només es canvia en el full de càlcul (pestanya «config»).', 'Por seguridad, la cuenta bancaria solo se cambia en la hoja de cálculo (pestaña «config»).'))));
     }),
@@ -1276,11 +1279,11 @@
       const editarJ = (j) => {
         const f = formulario([{ n: 'nombre', req: true, max: 100, et: ['Nom', 'Nombre'] }, { n: 'email', t: 'email', req: true, et: ['Correu amb què entra', 'Correo con el que entra'] }, { n: 'cargo', t: 'select', req: true, et: ['Càrrec', 'Cargo'], op: CARGOS.map((k) => [k[0], T(k[1], k[0])]), def: 'Vocal' }], j, T('Guardar', 'Guardar'), async (v) => {
           await AFA.api('junta.cargo.guardar', Object.assign(v, j ? { id: j.id } : null));
-          dlg.close(); avisar(T('Guardat.', 'Guardado.')); await AFA.refrescarSesion(); recargar();
+          dlg.close(); avisar(T('Guardat.', 'Guardado.')); await Promise.all([AFA.refrescarSesion(), recargar()]);
         });
         const dlg = ui.dialogo(j ? T('Canviar el càrrec', 'Cambiar el cargo') : T('Afegir a la Junta', 'Añadir a la Junta'), [f.nodo, nota(T('Un vicecàrrec pot fer el mateix que el seu titular. S’avisa per correu a l’AFA de cada canvi.', 'Un vicecargo puede hacer lo mismo que su titular. Se avisa por correo al AFA de cada cambio.'))]);
       };
-      const quitar = (j) => confirmar(T('Llevar de la Junta', 'Quitar de la Junta'), `${texto(j.nombre) || j.email} · ${nombre(j.cargo)}\n\n${T('Deixa de vore les dades de la Junta ara mateix. Si té família en l’app, la conserva.', 'Deja de ver los datos de la Junta ahora mismo. Si tiene familia en la app, la conserva.')}`, T('Llevar', 'Quitar'), async () => { await AFA.api('junta.cargo.quitar', { id: j.id }); avisar(T('Fet.', 'Hecho.')); await AFA.refrescarSesion(); recargar(); }, 'coral');
+      const quitar = (j) => confirmar(T('Llevar de la Junta', 'Quitar de la Junta'), `${texto(j.nombre) || j.email} · ${nombre(j.cargo)}\n\n${T('Deixa de vore les dades de la Junta ara mateix. Si té família en l’app, la conserva.', 'Deja de ver los datos de la Junta ahora mismo. Si tiene familia en la app, la conserva.')}`, T('Llevar', 'Quitar'), async () => { await AFA.api('junta.cargo.quitar', { id: j.id }); avisar(T('Fet.', 'Hecho.')); await Promise.all([AFA.refrescarSesion(), recargar()]); }, 'coral');
       r.append(h('p', {}, T('Relleu: afig primer les persones noves, comprova que entren i lleva després les que se’n van.', 'Relevo: añade primero a las personas nuevas, comprueba que entran y quita después a las que se van.')), acciones(btn(T('Afegir una persona', 'Añadir una persona'), () => editarJ(null), 'primario', 'anadir')),
         ...filas.map((j) => itemDe(cab(texto(j.nombre) || texto(j.email), insigniaCargo(nombre(j.cargo))), sub(j.email), acciones(btn(T('Canviar', 'Cambiar'), () => editarJ(j)), btn(T('Llevar', 'Quitar'), () => quitar(j), 'secundario', 'papelera')))),
         nota(T('Qui tinga accés al Drive de l’AFA també veu el full. En un relleu, canvia també la contrasenya del compte de Google.', 'Quien tenga acceso al Drive del AFA también ve la hoja. En un relevo, cambia también la contraseña de la cuenta de Google.')));

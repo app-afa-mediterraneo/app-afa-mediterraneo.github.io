@@ -682,6 +682,7 @@
           anotar('Pestaña config', 'El valor de «' + k + '» no es válido'); if (k === 'iban') c[k] = '';
           // Ante la duda, la beta se queda cerrada: un «Activada» escrito a mano no la abre a todos.
           if (k === 'beta_cerrada' && String(v).trim()) c[k] = 'SI';
+          if (k === 'beta_probadores') c[k] = String(v).split(/[\s,;]+/).map((x) => { try { return correo(x); } catch (y) { return ''; } }).filter(Boolean).join(', ');
         }
       });
       c.cuota = num(c.cuota);
@@ -801,12 +802,14 @@
       // El rol se lee de la hoja en cada petición: quitar a alguien de la pestaña Junta tiene efecto inmediato.
       const j = cargoDe(email);
       // Beta cerrada: se comprueba en cada petición, así que también corta las sesiones ya abiertas.
-      if (!j && betaCerrada() && config().beta_probadores.split(', ').indexOf(email) < 0) throw fallo('BETA_CERRADA');
+      if (!recibe(email)) throw fallo('BETA_CERRADA');
       if (j && ms() - Number(m[3]) > L.sesionJunta) throw fallo('SESION_CADUCADA');
       const f = familiaDe(email);
       return { email: email, rol: j ? 'junta' : 'familia', cargo: j ? j.cargo : '', familia: f, principal: Boolean(f && f.email === email) };
     }
     const betaCerrada = () => config().beta_cerrada === 'SI';
+    // En beta solo entran, y solo reciben correo, la Junta y los probadores.
+    const recibe = (email) => !betaCerrada() || Boolean(cargoDe(email)) || config().beta_probadores.split(', ').indexOf(email) >= 0;
     function miFamilia(s) {
       if (!s.familia || s.familia.estado === 'BAJA') throw fallo('SIN_FAMILIA');
       if (!s.familia.consentimiento) throw fallo('CONSENTIMIENTO_REQUERIDO'); // importada por la Junta: antes debe aceptar
@@ -841,7 +844,7 @@
     }
     function cupoPara(clave) {
       // Con una convocatoria en cola, los demás correos esperan detrás.
-      return !urge({ clave: clave }) && leer('cola_correos').some((e) => urge(e) && !enCurso(e)) ? 0 : cupoCorreo(L.correosPorTanda);
+      return !urge({ clave: clave }) && leer('cola_correos').some((e) => urge(e) && !enCurso(e) && recibe(e.email)) ? 0 : cupoCorreo(L.correosPorTanda);
     }
     // Los enviados quedan delante (anotarEnvios cuenta con ello). El que falla pasa al final y se sigue con los demás; sin cupo, se para.
     function despachar(lote) {
@@ -871,7 +874,7 @@
     function repartirCada(envios, asunto) {
       if (!envios.length) return { enviados: 0, pendientes: 0 };
       const cupo = cupoPara(envios[0].clave); const ahora = env.ahora().toISOString(); const claves = envios.map((e) => e.clave);
-      const filas = [].concat(...envios.map((e) => sinEnviar(e.correos, e.clave).map((c) => ({ id: nuevoId(), fecha: ahora, clave: e.clave, email: c, asunto: asunto, texto: e.texto }))));
+      const filas = [].concat(...envios.map((e) => sinEnviar(e.correos.filter(recibe), e.clave).map((c) => ({ id: nuevoId(), fecha: ahora, clave: e.clave, email: c, asunto: asunto, texto: e.texto }))));
       filas.forEach((f, i) => { f.enviando = i < cupo ? ahora : ''; });
       insertarVarios('cola_correos', filas);
       const lote = filas.slice(0, cupo);
@@ -913,7 +916,7 @@
         // Quien haya retirado el permiso o pagado la cuota mientras tanto ya no lo recibe.
         const sobra = (e) => !bienEscrito(e.email) || (/^(aviso|texto|evento|sorteo|encuesta):/.test(e.clave) && !quiere[e.email]) || (/^cuota:/.test(e.clave) && !debe[e.email]);
         borrarVarios('cola_correos', leer('cola_correos').filter(sobra).map((e) => e.id));
-        const cola = leer('cola_correos').filter((e) => !enCurso(e));
+        const cola = leer('cola_correos').filter((e) => !enCurso(e) && recibe(e.email));
         lote = cola.filter(urge).concat(cola.filter((e) => !urge(e))).slice(0, cupoCorreo(L.correosPorDia));
       });
       const n = despachar(lote);
@@ -1686,7 +1689,7 @@
       const codigo = codigoNuevo(); const dura = muchos ? L.caducidadLarga : L.ventanaEnvios; const horas = Math.round(dura / (60 * MIN));
       const id = nuevoId();
       const fila = insertar('accesos', { id: id, creado: env.ahora().toISOString(), email: email, tipo: tipo, huella: env.firmar('CODIGO|' + id + '|' + email + '|' + codigoLimpio(codigo)), caduca: String(t + dura) });
-      if (!cabe) return { enviado: true };
+      if (!cabe || !recibe(email)) return { enviado: true }; // misma respuesta: no dice quién está en la lista
       const va = 'El teu codi per a entrar en l’app de l’AFA és ' + codigo + '. Caduca en ' + (horas === 1 ? '1 hora' : horas + ' hores') + ' i val una sola vegada. Si no l’has demanat, ignora este correu.';
       const es = 'Tu código para entrar en la app del AFA es ' + codigo + '. Caduca en ' + (horas === 1 ? '1 hora' : horas + ' horas') + ' y vale una sola vez. Si no lo has pedido, ignora este correo.';
       salida.push({
@@ -1722,7 +1725,7 @@
       CONFIG_PUBLICA.forEach((k) => { pub[k] = c[k]; });
       // Quien tiene el enlace de un grupo entra y ve los teléfonos: solo socias y Junta. Un canal no los enseña.
       if (/^https:\/\/chat\.whatsapp\.com(?![\w.-])/i.test(pub.whatsapp_canal) && !conSocios(s)) pub.whatsapp_canal = '';
-      if (s && s.rol === 'junta') { pub.beta_cerrada = c.beta_cerrada; pub.beta_probadores = c.beta_probadores; }
+      if (s && s.rol === 'junta') { pub.config_varios = true; pub.beta_cerrada = c.beta_cerrada; pub.beta_probadores = c.beta_probadores; }
       pub.paypal_automatico = Boolean(env.paypal);
       pub.paypal_sandbox = Boolean(env.paypal && env.paypal.sandbox); // entorno de pruebas de PayPal
       const ver = (nombre, fn) => seccion(nombre, fn, []);
@@ -1904,7 +1907,7 @@
     // Otro progenitor que no consta: pide unirse diciendo quién es su hijo. La respuesta es siempre la misma, para no revelar quién está.
     const unPrimero = (x) => sinTildes(x).trim().split(/\s+/)[0];
     const clavePeticion = (a) => [unPrimero(a.nombre), unPrimero(a.apellidos), a.etapa, Number(a.nivel)].join('|');
-    const avisarPersona = (email, asunto, cuerpo) => salida.push({ enviar: () => { try { env.enviarCorreo(email, asunto, cuerpo); return false; } catch (e) { anotar('Correo', 'No se ha podido avisar de una petición para unirse a una familia'); return true; } }, cerrar: () => {} });
+    const avisarPersona = (email, asunto, cuerpo) => recibe(email) && salida.push({ enviar: () => { try { env.enviarCorreo(email, asunto, cuerpo); return false; } catch (e) { anotar('Correo', 'No se ha podido avisar de una petición para unirse a una familia'); return true; } }, cerrar: () => {} });
     // Tope de avisos en 24 h, por destino y en total, sin gastar el cupo reservado a los códigos de entrada. Se cuenta en la auditoría, que no se borra al suprimir datos.
     function cabeAviso(ref, maximo) {
       const hechos = leer('auditoria').filter((x) => x.accion === 'union.aviso' && Date.parse(x.fecha) > ms() - DIA);
@@ -2096,12 +2099,14 @@
     // El panel de la campaña es un HTML que genera la tesorería. Se enseña sin programas ni fuentes incrustadas,
     // y solo si lleva su propia marca de «sin datos personales»: otro fichero con ese nombre no se publica.
     const huellaVisto = (email) => env.firmar('VISTO|' + email).slice(0, 20);
-    A['campana.panel'] = ['pub', () => {
+    A['campana.panel'] = ['opc', (d, s) => {
+      if (betaCerrada() && !s) return { html: '', actualizado: '', privado: true };
       const x = env.panelCampana ? env.panelCampana() : null;
       if (!x || !/sin datos personales/i.test(x.html)) return { html: '', actualizado: '' };
       const html = String(x.html).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/@font-face\s*\{[^}]*\}/gi, '')
         .replace('</head>', '<style>.pay-card,.toast,.no-print,button{display:none!important}body{overflow:hidden}.wrap{padding-left:0!important;padding-right:0!important}.grid-2{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))!important}table{table-layout:auto;word-break:break-word}</style></head>');
-      return { html: html, actualizado: x.actualizado };
+      // «privado»: en beta no se guarda en la copia que comparte todo el mundo.
+      return Object.assign({ html: html, actualizado: x.actualizado }, betaCerrada() ? { privado: true } : null);
     }];
     A['consulta.enviar'] = ['fam', (d, s) => {
       if (leer('consultas').filter((c) => c.email === s.email && c.fecha === hoy()).length >= L.consultasDia) throw fallo('LIMITE');
@@ -2661,20 +2666,31 @@
       return { descartado: true };
     }];
     A['junta.config.guardar'] = ['junta', (d, s) => {
-      const clave = String(d.clave);
-      // El IBAN solo se escribe en la hoja: desde la app no se puede desviar el cobro.
-      if (!tiene(CONFIG_INICIAL, clave) || clave === 'iban' || clave === 'junta_todos') throw fallo('CAMPO_INVALIDO', 'clave');
-      const valor = validarConfig(clave, d.valor);
-      const antes = config()[clave];
-      const filas = leer('config').filter((f) => sinTildes(f.clave || f.id).replace(/\s+/g, '_') === clave);
-      if (filas.length) filas.forEach((f) => actualizar('config', f, { valor: valor })); else insertar('config', { id: clave, clave: clave, valor: valor, nota: CONFIG_INICIAL[clave][1] });
+      const varios = Boolean(d.cambios && typeof d.cambios === 'object');
+      const pedidos = varios ? d.cambios : { [String(d.clave)]: d.valor };
+      const claves = Object.keys(pedidos);
+      if (!claves.length || claves.length > 40) throw fallo('CAMPO_INVALIDO', 'clave');
+      // Primero se comprueban todos: si uno está mal no se guarda ninguno.
+      const valores = claves.map((clave) => {
+        // El IBAN solo se escribe en la hoja: desde la app no se puede desviar el cobro.
+        if (!tiene(CONFIG_INICIAL, clave) || clave === 'iban' || clave === 'junta_todos') throw fallo('CAMPO_INVALIDO', 'clave');
+        return validarConfig(clave, pedidos[clave]);
+      });
+      const antes = Object.assign({}, config());
+      claves.forEach((clave, n) => {
+        const valor = valores[n];
+        const filas = leer('config').filter((f) => sinTildes(f.clave || f.id).replace(/\s+/g, '_') === clave);
+        if (filas.length) filas.forEach((f) => actualizar('config', f, { valor: valor })); else insertar('config', { id: clave, clave: clave, valor: valor, nota: CONFIG_INICIAL[clave][1] });
+        auditar(s.email, 'config.guardar', clave);
+        cfg = null; // el aviso de un cambio de correo va ya a la dirección nueva
+        if (antes[clave] !== valor && (clave === 'correo' || /^(url_|paypal_|whatsapp_)|^comedor_codigo$/.test(clave))) {
+          // Cambiar dónde se cobra o a quién se avisa es la vía típica de estafa.
+          avisarAfa('AFA: ha cambiado un dato de cobro, de aviso o un enlace de la app', 'Se ha cambiado «' + clave + '» en Configuración. Lo ha hecho: ' + s.email + '.\nSi nadie de la Junta lo ha pedido, revisadlo ya.', 'No se ha podido avisar del cambio de ' + clave, clave === 'correo' ? antes[clave] : '');
+        }
+      });
       cfg = null;
-      auditar(s.email, 'config.guardar', clave);
-      if (antes !== valor && (clave === 'correo' || /^(url_|paypal_|whatsapp_)|^comedor_codigo$/.test(clave))) {
-        // Cambiar dónde se cobra o a quién se avisa es la vía típica de estafa.
-        avisarAfa('AFA: ha cambiado un dato de cobro, de aviso o un enlace de la app', 'Se ha cambiado «' + clave + '» en Configuración. Lo ha hecho: ' + s.email + '.\nSi nadie de la Junta lo ha pedido, revisadlo ya.', 'No se ha podido avisar del cambio de ' + clave, clave === 'correo' ? antes : '');
-      }
-      return { clave: clave, valor: valor };
+      if (!varios) return { clave: claves[0], valor: valores[0] };
+      return { cambios: claves.reduce((o, clave, n) => Object.assign(o, { [clave]: valores[n] }), {}) };
     }];
 
     // ---------- La Junta y las familias ----------
@@ -3074,6 +3090,38 @@
       }
       return { ok: false, error: codigo, mensaje: MENSAJES[codigo][i] + (detalle ? ' (' + detalle + ')' : '') };
     }
+    function correr(accion, d, token) {
+      const def = typeof accion === 'string' && tiene(A, accion) ? A[accion] : null;
+      if (!def) throw fallo('ACCION_DESCONOCIDA');
+      let s = null;
+      if (def[0] === 'opc') { if (token) { try { s = sesionDe(token); } catch (e) { if (!e.codigo) throw e; } } } else if (def[0] !== 'pub') s = sesionDe(token);
+      if (def[0] === 'junta') {
+        if (s.rol !== 'junta') throw fallo('SIN_PERMISO');
+        exigirCargo(s, tiene(CARGO_ACCION, accion) ? CARGO_ACCION[accion] : null);
+      }
+      // Para que la Junta sepa cuánta gente usa la app: una huella por persona, sin correo ni nombre.
+      if (s && env.visto) env.visto(huellaVisto(s.email));
+      return def[1](d, s);
+    }
+    // Varias lecturas en una sola petición: cada una con su permiso, y cada pestaña se lee una vez.
+    function lote(d, token) {
+      const lista = d.peticiones;
+      if (!Array.isArray(lista) || !lista.length || lista.length > 12) throw fallo('CAMPO_INVALIDO', 'peticiones');
+      const i = d.lang === 'va' ? 0 : 1;
+      return lista.map((x) => {
+        const accion = x && x.action;
+        try {
+          if (accion === 'lote' || (typeof accion === 'string' && tiene(A, accion) && LECTURAS.indexOf(accion) < 0)) throw fallo('SIN_PERMISO');
+          const datos = x && x.data && typeof x.data === 'object' && !Array.isArray(x.data) ? x.data : {};
+          return { ok: true, data: correr(accion, Object.assign({}, datos, { lang: d.lang }), token) };
+        } catch (e) {
+          const r = respuestaDe(e, i);
+          if (r.error === 'ERROR_INTERNO') anotar('Acción ' + String(accion).slice(0, 60), e && e.message);
+          if (r.error === 'PESTANA_PERDIDA') anotar('Pestaña ' + e.detalle, e.message);
+          return r;
+        }
+      });
+    }
     function ejecutar(peticion) {
       const p = peticion && typeof peticion === 'object' ? peticion : {};
       const d = p.data && typeof p.data === 'object' && !Array.isArray(p.data) ? p.data : {};
@@ -3081,17 +3129,7 @@
       cache = {}; cfg = null; salida = [];
       let r;
       try {
-        const def = typeof p.action === 'string' && tiene(A, p.action) ? A[p.action] : null;
-        if (!def) throw fallo('ACCION_DESCONOCIDA');
-        let s = null;
-        if (def[0] === 'opc') { if (p.token) { try { s = sesionDe(p.token); } catch (e) { if (!e.codigo) throw e; } } } else if (def[0] !== 'pub') s = sesionDe(p.token);
-        if (def[0] === 'junta') {
-          if (s.rol !== 'junta') throw fallo('SIN_PERMISO');
-          exigirCargo(s, tiene(CARGO_ACCION, p.action) ? CARGO_ACCION[p.action] : null);
-        }
-        // Para que la Junta sepa cuánta gente usa la app: una huella por persona, sin correo ni nombre.
-        if (s && env.visto) env.visto(huellaVisto(s.email));
-        r = { ok: true, data: def[1](d, s) };
+        r = { ok: true, data: p.action === 'lote' ? lote(d, p.token) : correr(p.action, d, p.token) };
       } catch (e) {
         r = respuestaDe(e, i);
         if (r.error === 'ERROR_INTERNO') anotar('Acción ' + String(p.action).slice(0, 60), e && e.message);
@@ -3121,11 +3159,11 @@
         return { sesionError: e.codigo };
       }
     }
-    return { tipo: (a) => (typeof a === 'string' && tiene(A, a) ? A[a][0] : null), nivelInfo: nivelInfo, vistaSesion: vistaSesion, ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
+    return { tipo: (a) => (a === 'lote' ? 'opc' : typeof a === 'string' && tiene(A, a) ? A[a][0] : null), nivelInfo: nivelInfo, vistaSesion: vistaSesion, ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
   }
 
   // Acciones que no escriben: Codigo.gs las atiende sin esperar turno.
-  const LECTURAS = ['info.publica', 'campana.panel', 'auth.yo', 'pago.datos', 'pago.previo', 'familia.mia', 'turno.listar', 'consulta.mias', 'encuesta.listar', 'escritos.listar', 'cuentas.resumen', 'asamblea.listar', 'datos.exportar',
+  const LECTURAS = ['lote', 'info.publica', 'campana.panel', 'auth.yo', 'pago.datos', 'pago.previo', 'familia.mia', 'turno.listar', 'consulta.mias', 'encuesta.listar', 'escritos.listar', 'cuentas.resumen', 'asamblea.listar', 'datos.exportar',
     'junta.resumen', 'junta.loteria.titulares', 'junta.pago.porcobrar', 'junta.listar', 'junta.banco.cruzar', 'junta.turno.apuntados', 'junta.evento.asistentes', 'junta.carnet.verificar', 'junta.asamblea.acta', 'junta.pendientes', 'junta.union.listar', 'junta.cargo.listar'];
 
   globalThis.AFALogica = { crearApi: crearApi, TABLAS: TABLAS, CONTENIDO: CONTENIDO, ESQUEMAS: ESQUEMAS, ESTADOS: ESTADOS, SINO: SINO, NUMERICAS: NUMERICAS, CONFIG_INICIAL: CONFIG_INICIAL, MENSAJES: MENSAJES, LECTURAS: LECTURAS, LIMITES: LIMITES, CARGOS_JUNTA: CARGOS_JUNTA };

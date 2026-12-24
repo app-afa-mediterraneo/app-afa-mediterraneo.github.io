@@ -35,7 +35,8 @@ function doPost(e) {
       if (guardada) return ContentService.createTextOutput(guardada).setMimeType(ContentService.MimeType.JSON);
     }
     // El panel de la campaña pesa: se guarda diez minutos para no leer el Drive en cada visita.
-    if (p.action === 'campana.panel') { var panel = leerTrozos_(cache, 'panel', 'p'); if (panel) return ContentService.createTextOutput(panel).setMimeType(ContentService.MimeType.JSON); }
+    var versionPanel = cache.get('panel_v') || 'p'; // se lee antes que el panel, como la de la información
+    if (p.action === 'campana.panel') { var panel = leerTrozos_(cache, 'panel', versionPanel); if (panel) return ContentService.createTextOutput(panel).setMimeType(ContentService.MimeType.JSON); }
     var lectura = AFALogica.LECTURAS.indexOf(p.action) >= 0;
     // Lo inventado o sin sesión se rechaza sin ocupar el turno de escritura.
     var tipo = AFALogica.crearApi({}).tipo(p.action);
@@ -61,17 +62,19 @@ function doPost(e) {
     var repetible = !lectura && p.token && p.data && typeof p.data.peticion === 'string' && /^[a-z0-9]{8,40}$/.test(p.data.peticion) ? 'pet_' + p.data.peticion + '_' + String(p.token).slice(-24) : '';
     if (repetible) { var hecha = cache.get(repetible); if (hecha) return ContentService.createTextOutput(hecha).setMimeType(ContentService.MimeType.JSON); }
     var r = api.ejecutar(p);
-    if (p.action === 'campana.panel' && r.ok) { try { guardarTrozos_(cache, 'panel', 'p', JSON.stringify(r), 600); } catch (x) { /* sin caché */ } }
+    if (p.action === 'campana.panel' && r.ok && !r.data.privado) { try { guardarTrozos_(cache, 'panel', versionPanel, JSON.stringify(r), 600); } catch (x) { /* sin caché */ } }
     if (repetible && r.ok) { try { cache.put(repetible, JSON.stringify(r), 600); } catch (x) { /* demasiado grande: no se guarda */ } }
     // Con un fallo a medias no consta qué se llegó a escribir: el reintento avisa en vez de repetirlo (un cobro no se anota dos veces).
     if (repetible && r.error === 'ERROR_INTERNO') cache.put(repetible, JSON.stringify({ ok: false, error: 'COMPROBAR', mensaje: p.data.lang === 'va' ? 'L’enviament anterior es va poder guardar en part. Comprova-ho abans de repetir-lo' : 'El envío anterior pudo guardarse en parte. Compruébalo antes de repetirlo' }), 600);
     if (!lectura) {
       SpreadsheetApp.flush(); limpiarCacheInfo_(cache);
+      // La beta se enciende en Configuración: el panel guardado para todo el mundo deja de valer.
+      if (p.action === 'junta.config.guardar') cache.put('panel_v', String(Date.now()), 21600);
       // Los correos salen con el candado ya suelto: mientras tanto la app sigue atendiendo.
       candado.releaseLock(); candado = null;
       r = api.terminar(r, turno_);
     }
-    if (r.error === 'PESTANA_PERDIDA') avisarPerdida_();
+    if (r.error === 'PESTANA_PERDIDA' || (p.action === 'lote' && r.ok && r.data.some(function (x) { return x.error === 'PESTANA_PERDIDA'; }))) avisarPerdida_();
     var salida = JSON.stringify(r);
     if (nivelInfo && r.ok && !(r.data && r.data.incompleto)) { try { guardarTrozos_(cache, nivelInfo, version, salida, 60); } catch (x) { /* sin caché */ } }
     return ContentService.createTextOutput(conQuien_(salida, quien)).setMimeType(ContentService.MimeType.JSON);
@@ -214,7 +217,7 @@ function sinTitulos_(ss) {
 }
 // Apunta qué pestañas tienen datos, para saber si una que falta se puede crear vacía.
 function apuntarConDatos_(ss) {
-  var db = crearDb_(ss, true); var c = leerJson_('CON_DATOS');
+  var db = crearDb_(ss, true, true); var c = leerJson_('CON_DATOS');
   Object.keys(AFALogica.TABLAS).forEach(function (t) { if (DE_PASO.indexOf(t) < 0 && !c[t]) { try { if (db.leer(t).length) c[t] = 1; } catch (e) { c[t] = 1; } } });
   props_().setProperty('CON_DATOS', JSON.stringify(c));
 }
@@ -286,7 +289,7 @@ function deCelda_(v, zona) {
   return v == null ? '' : v;
 }
 
-function crearDb_(ss, soloLectura) {
+function crearDb_(ss, soloLectura, conTurno) {
   var zona = ss.getSpreadsheetTimeZone() || 'Europe/Madrid';
   var memoria = {}; var indice = null; var marcados = undefined;
   function pestana(t) {
@@ -303,7 +306,13 @@ function crearDb_(ss, soloLectura) {
     if (DE_PASO.indexOf(t) >= 0) return;
     if (marcados === undefined) marcados = conDatos_();
     if (!marcados || marcados[t]) return;
-    marcados[t] = 1; props_().setProperty('CON_DATOS', JSON.stringify(marcados));
+    // Quien solo lee no tiene el turno: sin él, dos a la vez se pisarían la marca.
+    var candado = soloLectura && !conTurno ? LockService.getScriptLock() : null;
+    if (candado && !candado.tryLock(50)) return;
+    try {
+      if (candado) marcados = conDatos_() || marcados;
+      marcados[t] = 1; props_().setProperty('CON_DATOS', JSON.stringify(marcados));
+    } finally { if (candado) candado.releaseLock(); }
   }
   function cargar(t) {
     if (memoria[t]) return memoria[t];

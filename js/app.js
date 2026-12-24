@@ -489,7 +489,7 @@
     AFA.beta = hay
     if (yaMismo || !ocupado()) pintar()
   }
-  var SOLO_LECTURA = /^(info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|loteria\.titulares|pago\.porcobrar|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
+  var SOLO_LECTURA = /^(lote$|info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|loteria\.titulares|pago\.porcobrar|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
 
   function fallo(codigo, mensaje) { var e = new Error(mensaje); e.codigo = codigo; return e }
 
@@ -544,6 +544,70 @@
   function seRepite(action, conId) { return conId || (SOLO_LECTURA.test(action) && !/^auth\.(pedir|entrar)/.test(action)) }
   /* fin:repetir */
   function copia(o) { return o == null ? o : JSON.parse(JSON.stringify(o)) }
+  /* ini:lote */
+  // Las lecturas que una pantalla pide a la vez salen en una sola petición: el servidor tarda lo mismo en contestar una que cinco.
+  function agrupador(enviar, luego) {
+    var cola = []; var sinLote = false
+    function suelta(x) { enviar(x.p).then(x.ok, x.mal) }
+    function mandar(g) {
+      if (g.length === 1) return suelta(g[0])
+      var primera = g[0].p
+      enviar({ action: 'lote', token: primera.token, data: { lang: primera.data.lang, peticiones: g.map(function (x) { return { action: x.p.action, data: x.p.data } }) } }).then(function (r) {
+        if (r && r.ok) return g.forEach(function (x, i) { x.ok(r.data[i]) })
+        // Un servidor anterior no conoce el lote.
+        if (r && r.error === 'ACCION_DESCONOCIDA') { sinLote = true; return g.forEach(suelta) }
+        g.forEach(function (x) { x.ok(r) })
+      }, function (e) { g.forEach(function (x) { x.mal(e) }) })
+    }
+    function vaciar() {
+      var grupos = {}
+      cola.forEach(function (x) { var k = (x.p.token || '') + '|' + x.p.data.lang; (grupos[k] = grupos[k] || []).push(x) })
+      cola = []
+      Object.keys(grupos).forEach(function (k) { for (var i = 0; i < grupos[k].length; i += 12) mandar(grupos[k].slice(i, i + 12)) })
+    }
+    return function (p) {
+      if (sinLote) return enviar(p)
+      return new Promise(function (ok, mal) { if (!cola.length) luego(vaciar); cola.push({ p: p, ok: ok, mal: mal }) })
+    }
+  }
+  /* fin:lote */
+  var agrupar = agrupador(llamar, function (f) { setTimeout(f, 0) })
+  // Van sueltas las que tienen su propia copia en el servidor, las pesadas y las de entrar.
+  var SUELTAS = /^(auth\.|info\.publica|campana\.panel|datos\.exportar|junta\.banco\.)/
+  /* ini:vistas */
+  // Lo ya visto se enseña al momento y se vuelve a pedir por detrás. Solo en memoria: se borra al escribir, al salir y al cambiar de usuario.
+  function vistas(donde, ahora, cambiado) {
+    return function (clave, pedir) {
+      // Solo se guarda en la memoria que había al pedir: si entretanto se escribe o cambia el usuario, hay otra.
+      var cache = donde(); var v = cache[clave]
+      if (!v || ahora() - v.t > 600000) return pedir().then(function (d) { if (donde() === cache) cache[clave] = { t: ahora(), d: d }; return d })
+      if (ahora() - v.t > 5000 && !v.pidiendo) {
+        v.pidiendo = true
+        pedir().then(function (d) {
+          if (donde() !== cache || cache[clave] !== v) return
+          var igual = JSON.stringify(d) === JSON.stringify(v.d)
+          cache[clave] = { t: ahora(), d: d }
+          if (!igual) cambiado()
+        }, function (e) {
+          v.pidiendo = false
+          // Sin conexión se conserva lo visto. Con un «no» del servidor (ya no hay permiso, se borró) deja de enseñarse.
+          if (/^(SIN_CONEXION|OCUPADO|ERROR_INTERNO)$/.test((e && e.codigo) || '') || donde() !== cache || cache[clave] !== v) return
+          delete cache[clave]; cambiado(true)
+        })
+      }
+      return Promise.resolve(v.d)
+    }
+  }
+  /* fin:vistas */
+  // Si la pantalla ya se está usando (una pestaña, un filtro), no se rehace: lo nuevo saldrá la próxima vez.
+  var tocado = false
+  if (typeof document !== 'undefined') ['click', 'input'].forEach(function (que) { document.addEventListener(que, function (e) { if (e.target && e.target.closest && e.target.closest('#principal')) tocado = true }, true) })
+  var ver = vistas(function () { return cache }, Date.now, function (retirado) {
+    if (retirado) return pintar(true) // lo que se veía ya no se puede ver
+    if (!tocado && !ocupado()) pintar(true)
+  })
+  // El carnet que se comprueba en la puerta y lo previo a un pago se piden siempre en el momento.
+  var SIN_VISTA = /^(lote$|auth\.|info\.publica|familia\.mia|campana\.|datos\.exportar|pago\.previo|junta\.carnet\.|junta\.banco\.)/
   // Todo lo que escribe lleva un identificador: si se repite tras un corte, el servidor no lo duplica.
   // Envíos sin respuesta clara. Se guardan en el móvil (solo una huella, sin datos) para que sobrevivan a cerrar la app.
   /* idem:inicio */
@@ -574,6 +638,12 @@
   var pendientes = null
   // Con «yo», la petición pregunta además quién es la persona y devuelve eso en vez de los datos.
   AFA.api = function (action, data, yo) {
+    if (!yo && SOLO_LECTURA.test(action) && !SIN_VISTA.test(action)) {
+      return ver('v:' + action + AFA.lang + JSON.stringify(data || {}), function () { return pedirApi(action, data) }).then(copia)
+    }
+    return pedirApi(action, data, yo)
+  }
+  function pedirApi(action, data, yo) {
     var clave = CACHEABLES[action] && !Object.keys(data || {}).length ? action + AFA.lang : null
     if (clave && action === 'info.publica' && !arranque[clave]) {
       arranque[clave] = true
@@ -598,7 +668,7 @@
     if (yo) peticion.yo = true
     var quien = null
     if (escribe) enviando++
-    var p = conPaciencia(function () { return llamar(peticion) }, function () {
+    var p = conPaciencia(function () { return !yo && !escribe && !SUELTAS.test(action) ? agrupar(peticion) : llamar(peticion) }, function () {
       // Al leer se reintenta en silencio; quien ha pulsado un botón sí debe saberlo.
       if (escribe) avisoFlotante(AFA.t('El servei tarda a respondre. Espera: ho tornem a provar sols.', 'El servicio tarda en responder. Espera: lo volvemos a intentar solos.'), 'info')
     }, function (ms) { return new Promise(function (res) { setTimeout(res, ms) }) }, seRepite(action, Boolean(peticion.data.peticion))).then(function (r) {
@@ -628,7 +698,8 @@
       }
       throw e
     })
-    if (escribe) p.then(function () { enviando-- }, function () { enviando-- })
+    // Un envío sin respuesta pudo guardarse: lo guardado tampoco vale.
+    if (escribe) p.then(function () { enviando-- }, function () { enviando--; cache = {} })
     if (clave && viejo) {
       // Mientras llega lo nuevo no se vuelve a pedir; si falla, se sigue con lo que había.
       var t0 = previa.t; previa.t = Date.now()
@@ -767,7 +838,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v33'
+  var VERSION = 'v34'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)
@@ -937,6 +1008,7 @@
     var p = pantallas[r.id]
     if (!p) return
     var mio = ++turno
+    tocado = false
     var principal = document.getElementById('principal')
     pintarMarco()
     document.title = (r.id === 'inicio' ? '' : titulo(p) + ' · ') + 'AFA CEIP Mediterráneo'

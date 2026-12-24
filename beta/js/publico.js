@@ -6,7 +6,7 @@
     const corte = new AbortController();
     const reloj = setTimeout(() => corte.abort(), 12000);
     return fetch(URL_REAL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, data: {} }), redirect: 'follow', credentials: 'omit', cache: 'no-store', signal: corte.signal })
-      .then((r) => r.json()).then((r) => (r.ok ? r.data : null)).catch(() => null).finally(() => clearTimeout(reloj));
+      .then((r) => r.json()).then((r) => (r.ok && !r.data.beta && r.data.html !== '' ? r.data : null)).catch(() => null).finally(() => clearTimeout(reloj));
   }
   globalThis.AFAPublico = () => {
     // El servidor tarda unos segundos: se avisa para que no parezca una página en blanco.
