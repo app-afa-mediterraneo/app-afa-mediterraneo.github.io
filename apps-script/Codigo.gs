@@ -63,6 +63,8 @@ function doPost(e) {
     var r = api.ejecutar(p);
     if (p.action === 'campana.panel' && r.ok) { try { guardarTrozos_(cache, 'panel', 'p', JSON.stringify(r), 600); } catch (x) { /* sin caché */ } }
     if (repetible && r.ok) { try { cache.put(repetible, JSON.stringify(r), 600); } catch (x) { /* demasiado grande: no se guarda */ } }
+    // Con un fallo a medias no consta qué se llegó a escribir: el reintento avisa en vez de repetirlo (un cobro no se anota dos veces).
+    if (repetible && r.error === 'ERROR_INTERNO') cache.put(repetible, JSON.stringify({ ok: false, error: 'COMPROBAR', mensaje: p.data.lang === 'va' ? 'L’enviament anterior es va poder guardar en part. Comprova-ho abans de repetir-lo' : 'El envío anterior pudo guardarse en parte. Compruébalo antes de repetirlo' }), 600);
     if (!lectura) {
       SpreadsheetApp.flush(); limpiarCacheInfo_(cache);
       // Los correos salen con el candado ya suelto: mientras tanto la app sigue atendiendo.
@@ -266,11 +268,13 @@ function completarColumnas_(hoja, t, m) {
 }
 function numerica_(k) { return AFALogica.NUMERICAS.indexOf(k) >= 0; }
 // Un texto que empieza por = + - @ se escribe como texto, para que la hoja no lo ejecute como fórmula.
+// También con espacios o saltos delante y con los signos de ancho completo, que otros programas entienden igual.
+var FORMULA = /^(\s*[=+\-@\uff1d\uff0b\uff0d\uff20]|[\t\r\n])/;
 function aCelda_(v) {
   if (v == null) return '';
   if (typeof v === 'number') return v;
   var s = String(v);
-  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  return FORMULA.test(s) ? "'" + s : s;
 }
 function deCelda_(v, zona) {
   if (v instanceof Date) {
@@ -278,7 +282,7 @@ function deCelda_(v, zona) {
     var anyo = Number(Utilities.formatDate(v, zona, 'yyyy'));
     return Utilities.formatDate(v, zona, anyo < 1901 ? 'HH:mm' : 'yyyy-MM-dd');
   }
-  if (typeof v === 'string') return v.replace(/^'(?=[=+\-@\t\r])/, '');
+  if (typeof v === 'string') return v.charAt(0) === "'" && FORMULA.test(v.slice(1)) ? v.slice(1) : v;
   return v == null ? '' : v;
 }
 

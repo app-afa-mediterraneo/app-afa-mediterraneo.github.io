@@ -66,13 +66,15 @@
   }
   const SI_NO = () => [['SI', t('Sí', 'Sí')], ['NO', 'No']]
 
+  /* ini:csv */
+  function celdaCsv(v) {
+    let s = String(v == null ? '' : v)
+    if (typeof v !== 'number' && /^(\s*[=+\-@\uff1d\uff0b\uff0d\uff20]|[\t\r\n])/.test(s)) s = "'" + s // evita fórmulas al abrirlo
+    return '"' + s.replace(/"/g, '""') + '"'
+  }
+  /* fin:csv */
   function descargarCsv(nombre, cabecera, datos) {
-    const celda = (v) => {
-      let s = String(v == null ? '' : v)
-      if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s // evita fórmulas al abrirlo
-      return '"' + s.replace(/"/g, '""') + '"'
-    }
-    ui.descargar(nombre, '\ufeff' + [cabecera].concat(datos).map((f) => f.map(celda).join(';')).join('\r\n'), 'text/csv;charset=utf-8')
+    ui.descargar(nombre, '\ufeff' + [cabecera].concat(datos).map((f) => f.map(celdaCsv).join(';')).join('\r\n'), 'text/csv;charset=utf-8')
   }
 
   /* ---------- Calendario (.ics) ---------- */

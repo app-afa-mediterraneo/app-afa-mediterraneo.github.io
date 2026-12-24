@@ -146,6 +146,8 @@
     url_comedor: ['', 'Página donde se publica el menú del comedor'],
     comedor_codigo: ['', 'Código de centro en la app de la empresa del comedor'],
     url_extraescolares: ['', 'Página donde se apuntan a las extraescolares. Con ella, la app no inscribe'],
+    beta_cerrada: ['NO', 'SI: app en pruebas, solo entran la Junta y los correos de beta_probadores'],
+    beta_probadores: ['', 'Correos que pueden probar la app además de la Junta, separados por comas'],
   };
   const CONFIG_PUBLICA = ['cuota', 'curso', 'paypal_boton_campana', 'paypal_boton_cuota', 'paypal_cuenta', 'correo', 'texto_campana_va', 'texto_campana_es', 'objetivo_campana', 'whatsapp_canal', 'whatsapp_contacto', 'url_app', 'url_blog', 'url_comedor', 'comedor_codigo', 'url_extraescolares', 'dias_reserva_loteria', 'gracia_renovacion', 'voto_valido', 'gracia_voto', 'dias_convocatoria', 'votaciones'];
 
@@ -154,6 +156,7 @@
     ERROR_INTERNO: ['Hi ha hagut un error. Torna-ho a provar', 'Ha habido un error. Inténtalo de nuevo'],
     SESION_REQUERIDA: ['Has d’iniciar sessió', 'Debes iniciar sesión'],
     SESION_CADUCADA: ['La sessió ha caducat. Torna a entrar', 'La sesión ha caducado. Vuelve a entrar'],
+    BETA_CERRADA: ['L’app està en proves: de moment només poden entrar la Junta i les persones convidades a provar-la', 'La app está en pruebas: de momento solo pueden entrar la Junta y las personas invitadas a probarla'],
     SIN_PERMISO: ['No tens permís per a fer açò', 'No tienes permiso para hacer esto'],
     CARGO_REQUERIDO: ['El teu càrrec no permet fer açò', 'Tu cargo no permite hacer esto'],
     SOLO_SOCIAS: ['Només per a famílies sòcies', 'Solo para familias socias'],
@@ -675,7 +678,11 @@
         if (!tiene(c, k)) return;
         const v = f.valor;
         // Un valor mal escrito no se usa: se queda el de fábrica y se anota.
-        try { c[k] = validarConfig(k, v); } catch (e) { anotar('Pestaña config', 'El valor de «' + k + '» no es válido'); if (k === 'iban') c[k] = ''; }
+        try { c[k] = validarConfig(k, v); } catch (e) {
+          anotar('Pestaña config', 'El valor de «' + k + '» no es válido'); if (k === 'iban') c[k] = '';
+          // Ante la duda, la beta se queda cerrada: un «Activada» escrito a mano no la abre a todos.
+          if (k === 'beta_cerrada' && String(v).trim()) c[k] = 'SI';
+        }
       });
       c.cuota = num(c.cuota);
       cfg = c;
@@ -692,8 +699,13 @@
       if (clave === 'correo') return correo(s);
       if (clave === 'dias_reserva_loteria') return String(entero(s, clave, 1, 60));
       if (clave === 'dias_convocatoria') return String(entero(s, clave, 0, 60));
-      if (clave === 'voto_valido' || clave === 'gracia_voto' || clave === 'votaciones') { const x = siNo(s); if (!x) throw fallo('CAMPO_INVALIDO', clave); return x; }
+      if (clave === 'voto_valido' || clave === 'gracia_voto' || clave === 'votaciones' || clave === 'beta_cerrada') { const x = siNo(s); if (!x) throw fallo('CAMPO_INVALIDO', clave); return x; }
       if (s === '') return '';
+      if (clave === 'beta_probadores') {
+        const lista = s.split(/[\s,;]+/).filter(Boolean).map(correo);
+        if (lista.length > 50) throw fallo('CAMPO_INVALIDO', clave);
+        return lista.join(', ');
+      }
       if (clave === 'gracia_renovacion') {
         // «31/10», o la fecha entera si la hoja la ha convertido.
         const f = fechaIso(s) || fechaIso(s + '/2028');
@@ -788,10 +800,13 @@
       if (Number(m[5]) !== versionSesion(email)) throw fallo('SESION_CADUCADA');
       // El rol se lee de la hoja en cada petición: quitar a alguien de la pestaña Junta tiene efecto inmediato.
       const j = cargoDe(email);
+      // Beta cerrada: se comprueba en cada petición, así que también corta las sesiones ya abiertas.
+      if (!j && betaCerrada() && config().beta_probadores.split(', ').indexOf(email) < 0) throw fallo('BETA_CERRADA');
       if (j && ms() - Number(m[3]) > L.sesionJunta) throw fallo('SESION_CADUCADA');
       const f = familiaDe(email);
       return { email: email, rol: j ? 'junta' : 'familia', cargo: j ? j.cargo : '', familia: f, principal: Boolean(f && f.email === email) };
     }
+    const betaCerrada = () => config().beta_cerrada === 'SI';
     function miFamilia(s) {
       if (!s.familia || s.familia.estado === 'BAJA') throw fallo('SIN_FAMILIA');
       if (!s.familia.consentimiento) throw fallo('CONSENTIMIENTO_REQUERIDO'); // importada por la Junta: antes debe aceptar
@@ -1697,9 +1712,17 @@
     // ---------- Información pública ----------
     A['info.publica'] = ['opc', (d, s) => {
       const c = config(); const pub = {};
+      // En beta, a quien no puede entrar no se le enseña nada de lo que la Junta está probando.
+      if (betaCerrada() && !s) {
+        return {
+          beta: true, config: { cuota: c.cuota, curso: c.curso, correo: c.correo }, avisosPrivados: false, avisos: [], eventos: [], comedor: [], actividades: [], comercios: [], documentos: [], contactos: [], productos: [], turnos: [], sorteos: [],
+          campana: { recaudado: 0, aportaciones: 0, objetivo: 0, texto_va: '', texto_es: '' },
+        };
+      }
       CONFIG_PUBLICA.forEach((k) => { pub[k] = c[k]; });
       // Quien tiene el enlace de un grupo entra y ve los teléfonos: solo socias y Junta. Un canal no los enseña.
       if (/^https:\/\/chat\.whatsapp\.com(?![\w.-])/i.test(pub.whatsapp_canal) && !conSocios(s)) pub.whatsapp_canal = '';
+      if (s && s.rol === 'junta') { pub.beta_cerrada = c.beta_cerrada; pub.beta_probadores = c.beta_probadores; }
       pub.paypal_automatico = Boolean(env.paypal);
       pub.paypal_sandbox = Boolean(env.paypal && env.paypal.sandbox); // entorno de pruebas de PayPal
       const ver = (nombre, fn) => seccion(nombre, fn, []);
@@ -2108,6 +2131,7 @@
 
     // ---------- Escritos y cuentas ----------
     A['escritos.listar'] = ['opc', (d, s) => {
+      if (betaCerrada() && !s) return [];
       const frente = sinTildes(d.frente); const estado = sinTildes(d.estado);
       const pasa = (x) => visible(s, x.audiencia) && (!frente || sinTildes(x.frente) === frente);
       return {
@@ -3082,6 +3106,7 @@
         const s = sesionDe(token);
         if (s.rol === 'junta') return 'info_jun';
         if (conSocios(s)) return 'info_soc';
+        if (betaCerrada()) return null; // un probador no comparte la copia que se sirve a los de fuera
       } catch (e) { if (!e.codigo) throw e; }
       return 'info';
     }

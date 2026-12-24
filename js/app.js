@@ -477,7 +477,18 @@
     return d && d.carnet ? { familia: d.familia ? { ref: d.familia.ref, estado: d.familia.estado } : null, carnet: d.carnet } : null
   }
   /* fin:carnet */
-  var SIN_SESION = /^(SESION|TOKEN|NO_SESION|SIN_SESION|NO_AUTENTICADO)/
+  var SIN_SESION = /^(SESION|TOKEN|NO_SESION|SIN_SESION|NO_AUTENTICADO|BETA_CERRADA)/
+  /* ini:beta */
+  // Beta cerrada: sin sesión solo quedan la entrada y la privacidad. Quién puede entrar lo decide el servidor.
+  function hayMuro(beta, sesion, ruta) { return !!beta && !sesion && ruta !== 'acceso' && ruta !== 'privacidad' }
+  /* fin:beta */
+  // No repinta encima de quien escribe, salvo que se le acabe de cerrar la sesión.
+  function ponerBeta(d, yaMismo) {
+    var hay = !!(d && d.beta)
+    if (hay === !!AFA.beta) return
+    AFA.beta = hay
+    if (yaMismo || !ocupado()) pintar()
+  }
   var SOLO_LECTURA = /^(info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|loteria\.titulares|pago\.porcobrar|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
 
   function fallo(codigo, mensaje) { var e = new Error(mensaje); e.codigo = codigo; return e }
@@ -568,7 +579,7 @@
       arranque[clave] = true
       var guardado = null
       try { var copiaLocal = JSON.parse(almacen.leer(clave)); if (copiaLocal && Date.now() - copiaLocal.t < VIGENCIA_PUBLICO) guardado = copiaLocal.d } catch (e) { /* copia ilegible */ }
-      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); ponerCanal(guardado); cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado) } }
+      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); ponerCanal(guardado); AFA.beta = !!guardado.beta; cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado) } }
     }
     var previa = clave && cache[clave]
     if (!yo && previa && Date.now() - previa.t < 60000) return previa.p.then(copia)
@@ -601,6 +612,7 @@
           ponerLoteria(r.data && r.data.sorteos)
           ponerBlog(r.data)
           ponerCanal(r.data)
+          ponerBeta(r.data)
           if (clave && token === usado) almacen.poner(clave, JSON.stringify({ t: Date.now(), d: r.data }))
         }
         if (action === 'familia.mia' && clave && token === usado) {
@@ -610,7 +622,10 @@
         return r.data
       }
       var e = fallo((r && r.error) || 'ERROR', (r && r.mensaje) || AFA.t('No s’ha pogut completar l’operació.', 'No se ha podido completar la operación.'))
-      if (usado && token === usado && SIN_SESION.test(e.codigo)) cerrarSesion()
+      if (usado && token === usado && SIN_SESION.test(e.codigo)) {
+        cerrarSesion()
+        if (e.codigo === 'BETA_CERRADA') ponerBeta({ beta: true }, true)
+      }
       throw e
     })
     if (escribe) p.then(function () { enviando-- }, function () { enviando-- })
@@ -664,6 +679,7 @@
     token = respuesta.token
     almacen.poner('token', token)
     AFA.sesion = respuesta.sesion
+    AFA.beta = false
     cache = {}
     olvidarGuardado()
     almacen.poner('sesion', JSON.stringify(respuesta.sesion))
@@ -689,9 +705,11 @@
       if (!r || !r.sesionError) return AFA.refrescarSesion() // un servidor anterior no lo manda
       if (!caducada) return
       if (token) cerrarSesion()
-      avisoFlotante(AFA.t('La sessió ha caducat. Torna a entrar.', 'La sesión ha caducado. Vuelve a entrar.'), 'alerta')
+      avisoFlotante(r.sesionError === 'BETA_CERRADA' ? textoBeta() : AFA.t('La sessió ha caducat. Torna a entrar.', 'La sesión ha caducado. Vuelve a entrar.'), 'alerta')
     })
   }
+  function textoBeta() { return AFA.t('L’app està en proves: de moment només poden entrar la Junta i les persones convidades a provar-la.', 'La app está en pruebas: de momento solo pueden entrar la Junta y las personas invitadas a probarla.') }
+  AFA.textoBeta = textoBeta
   AFA.esSocia = function () {
     var f = AFA.sesion && AFA.sesion.familia
     return !!(f && f.socia) // lo decide el servidor: cuota del curso o plazo de renovación
@@ -749,7 +767,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v32'
+  var VERSION = 'v33'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)
@@ -930,6 +948,12 @@
       if (!primera) h1.focus({ preventScroll: true })
     }
     primera = false
+    if (hayMuro(AFA.beta, AFA.sesion, r.id)) {
+      cuerpo.appendChild(AFA.pideAcceso(textoBeta()))
+      // Se vuelve a preguntar, por si ya se ha abierto a todos.
+      AFA.api('info.publica').catch(function () {})
+      return
+    }
     if (p.zona === 'junta' && !AFA.esJunta()) {
       cuerpo.appendChild(AFA.sesion
         ? ui.aviso(AFA.t('Aquesta part és només per a la Junta.', 'Esta parte es solo para la Junta.'), 'alerta')

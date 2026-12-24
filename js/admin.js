@@ -1227,6 +1227,8 @@
 
   // ---------- Configuración ----------
   const CONFIG = [
+    { n: 'beta_probadores', t: 'textarea', et: ['Correus que poden provar l’app, a més de la Junta', 'Correos que pueden probar la app, además de la Junta'], ay: ['Separats per comes.', 'Separados por comas.'] },
+    { n: 'beta_cerrada', t: 'sino', et: ['App en proves (beta tancada)', 'App en pruebas (beta cerrada)'], ay: ['Marcat, només entren la Junta i els correus de dalt. També talla les sessions ja obertes. No atura els correus que envie l’app a les famílies.', 'Marcado, solo entran la Junta y los correos de arriba. También corta las sesiones ya abiertas. No para los correos que la app envíe a las familias.'] },
     { n: 'curso', req: true, et: ['Curs', 'Curso'], ph: '2026-27' }, { n: 'cuota', t: 'euros', req: true, et: ['Quota per família (€)', 'Cuota por familia (€)'] }, { n: 'correo', t: 'email', et: ['Correu de contacte', 'Correo de contacto'] },
     { n: 'gracia_renovacion', max: 5, ph: '31/10', et: ['Últim dia per a renovar sense perdre el carnet (dia/mes)', 'Último día para renovar sin perder el carnet (día/mes)'], ay: ['Buit: sense marge.', 'Vacío: sin margen.'] },
     { n: 'votaciones', t: 'sino', et: ['Votacions en l’app', 'Votaciones en la app'], ay: ['Desmarcat, l’app només convoca i recull l’assistència.', 'Sin marcar, la app solo convoca y recoge la asistencia.'] },
@@ -1242,6 +1244,10 @@
     { n: 'objetivo_campana', t: 'euros', et: ['Objectiu de la campanya (€)', 'Objetivo de la campaña (€)'] },
     { n: 'texto_campana_va', t: 'textarea', et: ['Text de la campanya (valencià)', 'Texto de la campaña (valenciano)'] }, { n: 'texto_campana_es', t: 'textarea', et: ['Text de la campanya (castellà)', 'Texto de la campaña (castellano)'] },
   ];
+  /* ini:campos */
+  // Un servidor sin actualizar no manda los ajustes de la beta: no se enseñan, para que guardar no dé error.
+  function camposConfig(campos, cfg) { return campos.filter((c) => !/^beta_/.test(c.n) || cfg.beta_cerrada !== undefined) }
+  /* fin:campos */
   pantalla('junta-config', 'dinero', {
     titulo: { va: 'Configuració', es: 'Configuración' }, icono: 'ajustes', menu: true, orden: 98,
     render: (cont) => montar(cont, () => { AFA.limpiarCache(); return Promise.all([AFA.api('info.publica', {}), AFA.api('pago.datos', {}).catch(() => ({}))]); }, (r, [info, cuenta], recargar) => {
@@ -1252,7 +1258,7 @@
         !puesto && h('p', {}, T('Sense l’IBAN les famílies no poden pagar per transferència.', 'Sin el IBAN las familias no pueden pagar por transferencia.')),
         h('p', {}, T('Per seguretat no s’escriu ací, sinó en el full de càlcul de l’AFA:', 'Por seguridad no se escribe aquí, sino en la hoja de cálculo del AFA:')),
         h('ol', {}, h('li', {}, T('En el Drive de l’AFA, obri el full «AFA App».', 'En el Drive del AFA, abre la hoja «AFA App».')), h('li', {}, T('Tria la pestanya «config», baix.', 'Elige la pestaña «config», abajo.')), h('li', {}, T('En la fila «iban», escriu el número en la columna «valor».', 'En la fila «iban», escribe el número en la columna «valor».')), h('li', {}, T('Torna ací i recarrega: ha d’eixir «Posat». Si no, el número té algun error.', 'Vuelve aquí y recarga: debe salir «Puesto». Si no, el número tiene algún error.')))));
-      r.append(ui.tarjeta(null, formulario(CONFIG, cfg, T('Guardar canvis', 'Guardar cambios'), async (v) => {
+      r.append(ui.tarjeta(null, formulario(camposConfig(CONFIG, cfg), cfg, T('Guardar canvis', 'Guardar cambios'), async (v) => {
         const cambios = Object.keys(v).filter((k) => (['cuota', 'dias_reserva_loteria', 'dias_convocatoria'].includes(k) ? num(cfg[k]) !== v[k] : k === 'objetivo_campana' ? (texto(cfg[k]) === '' && texto(v[k]) === '' ? false : texto(cfg[k]) === '' || texto(v[k]) === '' || num(cfg[k]) !== num(v[k])) : texto(cfg[k]) !== texto(v[k])));
         if (!cambios.length) falla('No has canviat res.', 'No has cambiado nada.');
         for (const clave of cambios) { await AFA.api('junta.config.guardar', { clave, valor: texto(v[clave]) }); cfg[clave] = v[clave]; }

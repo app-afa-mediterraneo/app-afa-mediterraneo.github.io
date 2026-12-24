@@ -1050,7 +1050,7 @@
               if (e.codigo !== 'DEMASIADOS_ENVIOS') throw e
               pasoCodigo(v.email); ui.aviso(e.message, 'info')
             })
-          }), (AFA.demo && cuentasDemo()) || '', h('p', { class: 'nota' }, enlacePrivacidad(t('Com tractem les teues dades', 'Cómo tratamos tus datos'))))
+          }), AFA.beta ? ui.aviso(AFA.textoBeta(), 'info') : '', (AFA.demo && cuentasDemo()) || '', h('p', { class: 'nota' }, enlacePrivacidad(t('Com tractem les teues dades', 'Cómo tratamos tus datos'))))
       }
       function cuentasDemo() {
         var cuentas = window.AFADemo && window.AFADemo.cuentas
