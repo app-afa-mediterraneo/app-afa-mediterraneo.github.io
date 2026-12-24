@@ -838,7 +838,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v34'
+  var VERSION = 'v35'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)

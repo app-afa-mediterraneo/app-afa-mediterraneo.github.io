@@ -76,7 +76,7 @@ function doPost(e) {
     }
     if (r.error === 'PESTANA_PERDIDA' || (p.action === 'lote' && r.ok && r.data.some(function (x) { return x.error === 'PESTANA_PERDIDA'; }))) avisarPerdida_();
     var salida = JSON.stringify(r);
-    if (nivelInfo && r.ok && !(r.data && r.data.incompleto)) { try { guardarTrozos_(cache, nivelInfo, version, salida, 60); } catch (x) { /* sin caché */ } }
+    if (nivelInfo && r.ok && !(r.data && r.data.incompleto)) { try { guardarTrozos_(cache, nivelInfo, version, salida, 300); } catch (x) { /* sin caché */ } }
     return ContentService.createTextOutput(conQuien_(salida, quien)).setMimeType(ContentService.MimeType.JSON);
   } catch (x) {
     console.error(x && x.stack ? x.stack : x);
@@ -156,12 +156,22 @@ function crearEnv_(soloLectura) {
     borrarAdjunto: borrarAdjunto_,
     // Última vez que se ha visto a cada persona (huella), para el recuento de la Junta. Se anota como mucho cada 5 minutos.
     visto: function (huella) {
-      try { var p = props_(); if (Date.now() - (Number(p.getProperty('visto_' + huella)) || 0) > 300000) p.setProperty('visto_' + huella, String(Date.now())); } catch (e) { /* el recuento no puede romper la app */ }
+      try {
+        var c = CacheService.getScriptCache(); var k = 'visto_' + huella;
+        if (c.get(k)) return;
+        c.put(k, '1', 300);
+        var p = props_();
+        if (Date.now() - (Number(p.getProperty(k)) || 0) > 300000) p.setProperty(k, String(Date.now()));
+      } catch (e) { /* el recuento no puede romper la app */ }
     },
     vistos: function () {
       try { var t = props_().getProperties(); return Object.keys(t).filter(function (k) { return k.indexOf('visto_') === 0; }).map(function (k) { return Number(t[k]); }); } catch (e) { return []; }
     },
-    olvidarVisto: function (huella) { try { props_().deleteProperty('visto_' + huella); } catch (e) { /* solo es el recuento */ } },
+    olvidarVisto: function (huella) {
+      var k = 'visto_' + huella;
+      try { props_().deleteProperty(k); } catch (e) { /* solo es el recuento */ }
+      try { CacheService.getScriptCache().remove(k); } catch (e) { /* solo es el recuento */ }
+    },
     compartir: compartir_,
     carpetas: crearCarpetas_(),
   };
@@ -889,13 +899,21 @@ function tareaDiaria() {
   try {
     api = AFALogica.crearApi(crearEnv_(false)); var tareas = api.tareas;
     // Cada tarea va aparte: si una falla, las demás se hacen igual.
-    [copiaDiaria_, function () { apuntarConDatos_(abrirHoja_()); }, tareas.revisar, function () { tareas.sincronizar('tarea diaria'); }, tareas.cobrarPaypal, tareas.caducarReservas].forEach(bien);
+    [copiaDiaria_, podarVistos_, function () { apuntarConDatos_(abrirHoja_()); }, tareas.revisar, function () { tareas.sincronizar('tarea diaria'); }, tareas.cobrarPaypal, tareas.caducarReservas].forEach(bien);
     limpiarCacheInfo_(CacheService.getScriptCache());
   } finally { c.releaseLock(); }
   // Los correos, con el candado suelto.
   bien(function () { api.terminar({}, turno_); });
   bien(function () { api.tareas.procesarCola(turno_); });
   avisarPerdida_();
+}
+function podarVistos_() {
+  var p = props_(); var todas = p.getProperties(); var limite = Date.now() - 180 * 86400000;
+  Object.keys(todas).forEach(function (k) {
+    if (k.indexOf('visto_') !== 0) return;
+    var ts = Number(todas[k]);
+    if (!ts || isNaN(ts) || ts < limite) p.deleteProperty(k);
+  });
 }
 function copiaDiaria_() {
   // Con una pestaña perdida no se copia ni se retira ninguna copia: la buena es la de antes.
