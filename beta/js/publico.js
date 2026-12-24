@@ -8,5 +8,12 @@
     return fetch(URL_REAL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, data: {} }), redirect: 'follow', credentials: 'omit', cache: 'no-store', signal: corte.signal })
       .then((r) => r.json()).then((r) => (r.ok ? r.data : null)).catch(() => null).finally(() => clearTimeout(reloj));
   }
-  globalThis.AFAPublico = () => Promise.all([leer('info.publica'), leer('campana.panel')]).then((r) => { globalThis.AFA_PUBLICO = { info: r[0], panel: r[1] }; });
+  globalThis.AFAPublico = () => {
+    // El servidor tarda unos segundos: se avisa para que no parezca una página en blanco.
+    const espera = document.createElement('p');
+    espera.textContent = 'Cargando las cifras reales… / Carregant les xifres reals…';
+    espera.setAttribute('style', 'position:fixed;top:45%;left:0;right:0;margin:0;padding:0 24px;text-align:center;color:#17647F;font-family:sans-serif;z-index:99');
+    document.body.appendChild(espera);
+    return Promise.all([leer('info.publica'), leer('campana.panel')]).then((r) => { globalThis.AFA_PUBLICO = { info: r[0], panel: r[1] }; espera.remove(); });
+  };
 })();
