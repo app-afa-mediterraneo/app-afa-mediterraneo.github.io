@@ -481,7 +481,6 @@
   /* ini:beta */
   // Beta cerrada: sin sesión solo quedan la entrada y la privacidad. Quién puede entrar lo decide el servidor.
   function hayMuro(beta, sesion, ruta) { return !!beta && !sesion && ruta !== 'acceso' && ruta !== 'privacidad' }
-  /* fin:beta */
   // No repinta encima de quien escribe, salvo que se le acabe de cerrar la sesión.
   function ponerBeta(d, yaMismo) {
     var hay = !!(d && d.beta)
@@ -489,6 +488,9 @@
     AFA.beta = hay
     if (yaMismo || !ocupado()) pintar()
   }
+  // La copia del móvil llega mientras se pinta la pantalla: el muro se pone justo después.
+  function betaDeCopia(d) { Promise.resolve(d).then(ponerBeta) }
+  /* fin:beta */
   var SOLO_LECTURA = /^(lote$|info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|loteria\.titulares|pago\.porcobrar|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
 
   function fallo(codigo, mensaje) { var e = new Error(mensaje); e.codigo = codigo; return e }
@@ -670,7 +672,7 @@
       arranque[clave] = true
       var guardado = null
       try { var copiaLocal = JSON.parse(almacen.leer(clave)); if (copiaLocal && Date.now() - copiaLocal.t < VIGENCIA_PUBLICO) guardado = copiaLocal.d } catch (e) { /* copia ilegible */ }
-      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); ponerCanal(guardado); AFA.beta = !!guardado.beta; cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado), ok: true } }
+      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); ponerCanal(guardado); betaDeCopia(guardado); cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado), ok: true } }
     }
     var previa = clave && cache[clave]
     if (!yo && previa && Date.now() - previa.t < 60000) return previa.p.then(copia)
@@ -860,7 +862,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v37'
+  var VERSION = 'v38'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)
