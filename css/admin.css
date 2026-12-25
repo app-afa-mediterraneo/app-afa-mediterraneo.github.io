@@ -7,7 +7,7 @@
 .adm-pestanas { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; padding: .2rem .2rem .4rem; }
 .adm-pestana { flex: none; min-height: 44px; padding: .5rem 1rem; border: 1px solid #E9DCC6; border-radius: 999px; background: #fff; color: #0F485C; font: inherit; font-weight: 700; cursor: pointer; }
 .adm-pestana[aria-pressed="true"] { background: #17647F; border-color: #17647F; color: #fff; }
-.adm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.adm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }
 .adm-kpi { display: flex; flex-direction: column; gap: .2rem; text-align: left; text-decoration: none; padding: .9rem 1rem; background: #fff; border: 1px solid #E9DCC6; border-left: 5px solid #17647F; border-radius: 14px; font: inherit; color: #2E2E2E; }
 .adm-kpi.atencion { border-left-color: #B94F3E; }
 .adm-kpi.bien { border-left-color: #3F7E64; }

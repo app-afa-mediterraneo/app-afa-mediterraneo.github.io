@@ -1254,10 +1254,12 @@
       const cfg = Object.assign({}, info.config || {});
       if (cfg.objetivo_campana === undefined && info.campana && info.campana.objetivo) cfg.objetivo_campana = info.campana.objetivo;
       const puesto = Boolean(texto(cuenta && cuenta.iban).trim());
+      const comoPonerlo = (plegado, ...partes) => plegado ? h('details', { class: 'plegable' }, h('summary', {}, T('Com canviar-lo', 'Cómo cambiarlo')), ...partes) : h('div', {}, ...partes);
       r.append(ui.tarjeta(T('Compte bancari de l’AFA (IBAN)', 'Cuenta bancaria del AFA (IBAN)'), acciones(puesto ? ui.insignia(T('Posat', 'Puesto'), 'verde') : ui.insignia(T('Falta posar-lo', 'Falta ponerlo'), 'coral')),
         !puesto && h('p', {}, T('Sense l’IBAN les famílies no poden pagar per transferència.', 'Sin el IBAN las familias no pueden pagar por transferencia.')),
-        h('p', {}, T('Per seguretat no s’escriu ací, sinó en el full de càlcul de l’AFA:', 'Por seguridad no se escribe aquí, sino en la hoja de cálculo del AFA:')),
-        h('ol', {}, h('li', {}, T('En el Drive de l’AFA, obri el full «AFA App».', 'En el Drive del AFA, abre la hoja «AFA App».')), h('li', {}, T('Tria la pestanya «config», baix.', 'Elige la pestaña «config», abajo.')), h('li', {}, T('En la fila «iban», escriu el número en la columna «valor».', 'En la fila «iban», escribe el número en la columna «valor».')), h('li', {}, T('Torna ací i recarrega: ha d’eixir «Posat». Si no, el número té algun error.', 'Vuelve aquí y recarga: debe salir «Puesto». Si no, el número tiene algún error.')))));
+        comoPonerlo(puesto,
+          h('p', {}, T('Per seguretat no s’escriu ací, sinó en el full de càlcul de l’AFA:', 'Por seguridad no se escribe aquí, sino en la hoja de cálculo del AFA:')),
+          h('ol', {}, h('li', {}, T('En el Drive de l’AFA, obri el full «AFA App».', 'En el Drive del AFA, abre la hoja «AFA App».')), h('li', {}, T('Tria la pestanya «config», baix.', 'Elige la pestaña «config», abajo.')), h('li', {}, T('En la fila «iban», escriu el número en la columna «valor».', 'En la fila «iban», escribe el número en la columna «valor».')), h('li', {}, T('Torna ací i recarrega: ha d’eixir «Posat». Si no, el número té algun error.', 'Vuelve aquí y recarga: debe salir «Puesto». Si no, el número tiene algún error.'))))));
       r.append(ui.tarjeta(null, formulario(camposConfig(CONFIG, cfg), cfg, T('Guardar canvis', 'Guardar cambios'), async (v) => {
         const cambios = Object.keys(v).filter((k) => (['cuota', 'dias_reserva_loteria', 'dias_convocatoria'].includes(k) ? num(cfg[k]) !== v[k] : k === 'objetivo_campana' ? (texto(cfg[k]) === '' && texto(v[k]) === '' ? false : texto(cfg[k]) === '' || texto(v[k]) === '' || num(cfg[k]) !== num(v[k])) : texto(cfg[k]) !== texto(v[k])));
         if (!cambios.length) falla('No has canviat res.', 'No has cambiado nada.');

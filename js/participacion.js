@@ -642,7 +642,7 @@
 
   /* ---------- Junta: pendientes ---------- */
   AFA.pantalla('junta-pendientes', {
-    zona: 'junta', titulo: { va: 'Tasques pendents', es: 'Tareas pendientes' }, icono: 'ok', menu: true, orden: 2,
+    zona: 'junta', titulo: { va: 'Tasques pendents', es: 'Tareas pendientes' }, corto: { va: 'Tasques', es: 'Tareas' }, icono: 'ok', menu: true, orden: 2,
     async render(caja) {
       const r = await AFA.api('junta.pendientes')
       const tareas = filas(r, 'tareas', 'pendientes').filter((x) => typeof x === 'string' || x.n == null || num(x.n) > 0)
