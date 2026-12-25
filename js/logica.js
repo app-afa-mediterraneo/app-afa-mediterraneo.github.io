@@ -66,7 +66,7 @@
   // Valores cerrados de las tablas que rellena la app (los de contenido están en ESQUEMAS).
   const ESTADOS = {
     familias: ['PENDIENTE_PAGO', 'SOCIA', 'NO_SOCIA', 'BAJA'], tutores: ['ACTIVO', 'INVITADO', 'SOLICITADO'], pagos: ['PENDIENTE', 'CONFIRMADO', 'RECHAZADO', 'ANULADO'],
-    pedidos: ['SOLICITADO', 'PENDIENTE', 'PAGADO', 'ENTREGADO', 'ANULADO'], inscripciones: ['ACTIVA', 'ESPERA', 'BAJA'], apuntados: ['APUNTADO', 'ESPERA', 'BAJA'],
+    pedidos: ['SOLICITADO', 'PENDIENTE', 'PAGADO', 'ENCARGADO', 'LISTO', 'ENTREGADO', 'ANULADO'], inscripciones: ['ACTIVA', 'ESPERA', 'BAJA'], apuntados: ['APUNTADO', 'ESPERA', 'BAJA'],
     asistentes: ['APUNTADO', 'ESPERA', 'BAJA'], papeletas: ['RESERVADA', 'PAGADA', 'ANULADA'], ventas_loteria: ['VALIDA', 'ANULADA'], consultas: ['ABIERTA', 'RESPONDIDA'],
     asambleas: ['BORRADOR', 'CONVOCADA', 'CELEBRADA'], puntos: ['PENDIENTE', 'ABIERTA', 'CERRADA'], banco: ['PENDIENTE', 'CONFIRMADO', 'DESCARTADO'],
   };
@@ -83,7 +83,7 @@
     'junta.banco.cruzar': TESORERIA, 'junta.banco.confirmar': TESORERIA, 'junta.banco.descartar': TESORERIA, 'junta.config.guardar': TESORERIA,
     'junta.asamblea.guardar': SECRETARIA, 'junta.asamblea.convocar': SECRETARIA, 'junta.asamblea.acta': SECRETARIA, 'junta.asamblea.sala': SECRETARIA, 'junta.familia.baja': SECRETARIA,
     'junta.punto.guardar': SECRETARIA, 'junta.punto.estado': SECRETARIA, 'junta.socios.importar': SECRETARIA, 'junta.union.listar': SECRETARIA, 'junta.union.responder': SECRETARIA, 'junta.escritos.importar': SECRETARIA,
-    'junta.recordatorio.cuota': TESORERIA, 'junta.tienda.cobrar': TESORERIA, 'junta.loteria.avisar': GESTION, 'junta.sincronizar': GESTION, 'junta.difundir': GESTION, 'junta.consulta.responder': GESTION,
+    'junta.recordatorio.cuota': TESORERIA, 'junta.tienda.cobrar': TESORERIA, 'junta.tienda.encargar': GESTION, 'junta.tienda.listo': GESTION, 'junta.loteria.avisar': GESTION, 'junta.sincronizar': GESTION, 'junta.difundir': GESTION, 'junta.consulta.responder': GESTION,
     'junta.cargo.listar': PRESIDENCIA, 'junta.cargo.guardar': PRESIDENCIA, 'junta.cargo.quitar': PRESIDENCIA,
   };
   const CARGO_ESCRIBIR = { sorteos: GESTION, movimientos: TESORERIA, documentos: SECRETARIA, escritos: SECRETARIA, reclamaciones: SECRETARIA };
@@ -2410,7 +2410,7 @@
         familiasSocias: n('familias', esSocia), pendientesPago: n('familias', debeCuota), cuotasPagadas: n('familias', (f) => f.estado === 'SOCIA' && !debeCuota(f)),
         pagosPendientes: n('pagos', (p) => p.estado === 'PENDIENTE'),
         recaudado: centimos(leer('pagos').filter((p) => p.estado === 'CONFIRMADO').reduce((x, p) => x + p.importe, 0)),
-        consultasAbiertas: n('consultas', (c) => c.estado !== 'RESPONDIDA'), pedidosPendientes: n('pedidos', (p) => p.estado === 'PENDIENTE' || p.estado === 'PAGADO'),
+        consultasAbiertas: n('consultas', (c) => c.estado !== 'RESPONDIDA'), pedidosPendientes: n('pedidos', (p) => ['PENDIENTE', 'PAGADO', 'ENCARGADO', 'LISTO'].indexOf(p.estado) >= 0),
         inscripciones: n('inscripciones', (i) => i.estado === 'ACTIVA'), ingresosBanco: bancoPendiente().length, correosEnCola: leer('cola_correos').length,
       };
       // Las cifras de dinero, solo para quien lleva los pagos.
@@ -2853,9 +2853,93 @@
     A['junta.pedido.entregar'] = ['junta', (d, s) => {
       const p = porId('pedidos', d.id);
       if (p.estado === 'PENDIENTE') throw fallo('SIN_COBRAR');
-      if (p.estado !== 'PAGADO') throw fallo('ESTADO_INVALIDO');
+      if (['PAGADO', 'ENCARGADO', 'LISTO'].indexOf(p.estado) < 0) throw fallo('ESTADO_INVALIDO');
       auditar(s.email, 'pedido.entregar', p.id);
       return actualizar('pedidos', p, { estado: 'ENTREGADO' });
+    }];
+    // Agrupa pedidos por familia y prepara líneas en valencià y castellano para los correos de seguimiento.
+    function agruparPedidosCorreo(lista, prods, fams) {
+      const porFamilia = {};
+      lista.forEach((ped) => { if (fams[ped.familiaId]) (porFamilia[ped.familiaId] = porFamilia[ped.familiaId] || []).push(ped); });
+      return Object.keys(porFamilia).map((fid) => {
+        const fam = fams[fid];
+        const suyos = porFamilia[fid];
+        const desc = (ped, es) => {
+          const pr = prods[ped.productoId] || {};
+          const nom = (es ? pr.nombre_es || pr.nombre_va : pr.nombre_va || pr.nombre_es) || 'Producto';
+          return '• ' + ped.cantidad + ' × ' + nom + (ped.talla ? ' (' + ped.talla + ')' : '');
+        };
+        return {
+          fam: fam,
+          lista: suyos,
+          va: suyos.map((ped) => desc(ped, false)).join('\n'),
+          es: suyos.map((ped) => desc(ped, true)).join('\n'),
+        };
+      });
+    }
+    // Etapa 1 tras el pago: la Junta confirma que el pedido pagado queda encargado al proveedor.
+    A['junta.tienda.encargar'] = ['junta', (d, s) => {
+      const prodFiltro = !d.id && d.productoId ? porId('productos', d.productoId) : null;
+      let candidatos;
+      if (d.id) {
+        const p = porId('pedidos', d.id);
+        if (p.estado !== 'PAGADO') throw fallo('ESTADO_INVALIDO');
+        candidatos = [p];
+      } else {
+        candidatos = leer('pedidos').filter((ped) => ped.estado === 'PAGADO' && (!prodFiltro || ped.productoId === prodFiltro.id));
+        if (!candidatos.length) throw fallo('NO_ENCONTRADO');
+      }
+      actualizarVarios('pedidos', candidatos, { estado: 'ENCARGADO' });
+      const prods = {}; leer('productos').forEach((x) => { prods[x.id] = x; });
+      const fams = {}; leer('familias').forEach((x) => { if (x.estado !== 'BAJA') fams[x.id] = x; });
+      const grupos = agruparPedidosCorreo(candidatos, prods, fams);
+      let r = { enviados: 0, pendientes: 0 };
+      if (d.enviarCorreo === true && grupos.length) {
+        const envios = grupos.map((g) => ({
+          correos: correosDe(g.fam),
+          clave: 'tiendaencargado:' + g.fam.id + ':' + g.lista[0].id + ':' + hoy(),
+          texto: 'La teua comanda de la botiga de l’AFA està confirmada i encarregada al proveïdor:\n\n' + g.va + '\n\nT’avisarem per correu quan arribe al local de l’AFA per a passar a recollir-la.'
+            + '\n\n—\n\nTu pedido de la tienda del AFA está confirmado y encargado al proveedor:\n\n' + g.es + '\n\nTe avisaremos por correo cuando llegue al local del AFA para pasar a recogerlo.' + pie('#/tienda'),
+        }));
+        r = repartirCada(envios, 'AFA: comanda confirmada / pedido confirmado');
+      }
+      auditar(s.email, 'tienda.encargar', d.id || (prodFiltro ? prodFiltro.id : 'todos') + ' (' + candidatos.length + ')');
+      return { pedidos: candidatos.length, familias: grupos.length, enviados: r.enviados, pendientes: r.pendientes };
+    }];
+    // Etapa 2 tras el pago: la Junta marca que el pedido ya está listo para recoger en el local del AFA y avisa a cada familia.
+    A['junta.tienda.listo'] = ['junta', (d, s) => {
+      const prodFiltro = !d.id && d.productoId ? porId('productos', d.productoId) : null;
+      const horario = d.horario ? linea(d.horario, 'horario', 300, true) : '';
+      let candidatos;
+      if (d.id) {
+        const p = porId('pedidos', d.id);
+        if (p.estado !== 'ENCARGADO' && p.estado !== 'PAGADO') throw fallo('ESTADO_INVALIDO');
+        candidatos = [p];
+      } else {
+        candidatos = leer('pedidos').filter((ped) => {
+          const okEst = ped.estado === 'ENCARGADO' || (d.incluirPagados === true && ped.estado === 'PAGADO');
+          return okEst && (!prodFiltro || ped.productoId === prodFiltro.id);
+        });
+        if (!candidatos.length) throw fallo('NO_ENCONTRADO');
+      }
+      actualizarVarios('pedidos', candidatos, { estado: 'LISTO' });
+      const prods = {}; leer('productos').forEach((x) => { prods[x.id] = x; });
+      const fams = {}; leer('familias').forEach((x) => { if (x.estado !== 'BAJA') fams[x.id] = x; });
+      const grupos = agruparPedidosCorreo(candidatos, prods, fams);
+      let r = { enviados: 0, pendientes: 0 };
+      if (d.enviarCorreo !== false && grupos.length) {
+        const extraVa = horario ? '\n' + horario : '';
+        const extraEs = horario ? '\n' + horario : '';
+        const envios = grupos.map((g) => ({
+          correos: correosDe(g.fam),
+          clave: 'tiendalisto:' + g.fam.id + ':' + g.lista[0].id + ':' + hoy(),
+          texto: 'La teua comanda de la botiga de l’AFA ja està llesta per a recollir al local de l’AFA:\n\n' + g.va + extraVa
+            + '\n\n—\n\nTu pedido de la tienda del AFA ya está listo para recoger en el local del AFA:\n\n' + g.es + extraEs + pie('#/tienda'),
+        }));
+        r = repartirCada(envios, 'AFA: comanda llesta per a recollir / pedido listo para recoger');
+      }
+      auditar(s.email, 'tienda.listo', d.id || (prodFiltro ? prodFiltro.id : 'todos') + ' (' + candidatos.length + ')');
+      return { pedidos: candidatos.length, familias: grupos.length, enviados: r.enviados, pendientes: r.pendientes };
     }];
     // Cierra las solicitudes pendientes (todas o las de un producto) al precio anunciado,
     // crea el pago PENDIENTE y envía a cada familia un correo con el desglose y su enlace directo de pago por PayPal.
@@ -3248,7 +3332,8 @@
       const dias = Number(config().dias_reserva_loteria);
       pon(TESORERIA, 'Loteria per transferència a punt de caducar: creua el banc', 'Lotería por transferencia a punto de caducar: cruza el banco', n('pagos', (p) => p.tipo === 'LOTERIA' && p.estado === 'PENDIENTE' && p.metodo === 'TRANSFERENCIA' && !enBanco[p.referencia] && p.fecha && sumarDias(p.fecha, dias - 3) < hoy()), 'junta-tesoreria');
       pon(GESTION, 'Consultes sense respondre', 'Consultas sin responder', n('consultas', (c) => c.estado !== 'RESPONDIDA'), 'junta-consultas');
-      pon(null, 'Comandes pagades per entregar', 'Pedidos pagados por entregar', n('pedidos', (p) => p.estado === 'PAGADO'), 'junta-tienda');
+      pon(null, 'Comandes pagades per confirmar al proveïdor', 'Pedidos pagados por confirmar al proveedor', n('pedidos', (p) => p.estado === 'PAGADO'), 'junta-tienda');
+      pon(null, 'Comandes llestes per a entregar', 'Pedidos listos para entregar', n('pedidos', (p) => p.estado === 'LISTO'), 'junta-tienda');
       pon(SECRETARIA, 'Peticions per a unir-se a una família', 'Peticiones para unirse a una familia', n('tutores', (t) => t.estado === 'SOLICITADO' && (!t.familiaId || peticionViva(t))), 'junta-uniones');
       pon(SECRETARIA, 'Documents sense publicar', 'Documentos sin publicar', n('documentos', (x) => x.publicado !== 'SI'), 'junta-documentos');
       pon(SECRETARIA, 'Votacions obertes', 'Votaciones abiertas', n('puntos', (p) => p.estado === 'ABIERTA'), 'junta-asambleas');

@@ -84,7 +84,7 @@
   var ESTADOS = {
     PENDIENTE_PAGO: ['Pendent de pagament', 'Pendiente de pago', 'coral'], SOCIA: ['Família sòcia', 'Familia socia', 'verde'], NO_SOCIA: ['No sòcia', 'No socia', 'gris'], BAJA: ['Baixa', 'Baja', 'gris'],
     PENDIENTE: ['Pendent', 'Pendiente', 'arena'], CONFIRMADO: ['Confirmat', 'Confirmado', 'verde'], CONFIRMADA: ['Confirmada', 'Confirmada', 'verde'], RECHAZADO: ['Rebutjat', 'Rechazado', 'coral'], ANULADO: ['Anul·lat', 'Anulado', 'gris'],
-    PAGADO: ['Pagat', 'Pagado', 'verde'], PAGADA: ['Pagada', 'Pagada', 'verde'], ENTREGADO: ['Entregat', 'Entregado', 'verde'], RESERVADA: ['Reservada', 'Reservada', 'arena'], ESPERA: ['Llista d’espera', 'Lista de espera', 'arena'],
+    PAGADO: ['Pagat', 'Pagado', 'verde'], ENCARGADO: ['Comanda confirmada', 'Pedido confirmado', 'azul'], LISTO: ['Llest per a recollir a l’AFA', 'Listo para recoger en el AFA', 'verde'], PAGADA: ['Pagada', 'Pagada', 'verde'], ENTREGADO: ['Entregat', 'Entregado', 'verde'], RESERVADA: ['Reservada', 'Reservada', 'arena'], ESPERA: ['Llista d’espera', 'Lista de espera', 'arena'],
     ALTA: ['Inscrit/a', 'Inscrito/a', 'verde'], ACTIVA: ['Activa', 'Activa', 'verde'], INSCRITO: ['Inscrit/a', 'Inscrito/a', 'verde'], ANULADA: ['Anul·lada', 'Anulada', 'gris'], ABIERTA: ['Oberta', 'Abierta', 'arena'], RESPONDIDA: ['Contestada', 'Respondida', 'verde'], CERRADA: ['Tancada', 'Cerrada', 'gris'],
     CONVOCADA: ['Convocada', 'Convocada', 'azul'], CELEBRADA: ['Celebrada', 'Celebrada', 'gris'], ACTIVO: ['Actiu', 'Activo', 'verde'], INVITADO: ['Convidat', 'Invitado', 'arena']
   }
@@ -177,6 +177,7 @@
     if (invitaciones().length) tarea('familia', t('T’han convidat a una família', 'Te han invitado a una familia'), t('Accepta o rebutja la invitació', 'Acepta o rechaza la invitación'), '#/invitacion')
     if (f && f.estado === 'SOCIA' && !f.consentimiento) tarea('familia', t('Revisa la teua fitxa', 'Revisa tu ficha'), t('La quota ja consta. Falta que acceptes la privacitat.', 'La cuota ya consta. Falta que aceptes la privacidad.'), '#/alta')
     if (m && (m.tutores || []).some(function (x) { return x.estado === 'SOLICITADO' })) tarea('familia', t('Algú demana unir-se a la teua família', 'Alguien pide unirse a tu familia'), t('Aprova-ho o rebutja-ho', 'Apruébalo o recházalo'), '#/cuenta')
+    if (m && (m.pedidos || []).some(function (x) { return x.estado === 'LISTO' })) tarea('tienda', t('Tens una comanda llesta per a recollir', 'Tienes un pedido listo para recoger'), t('Passa pel local de l’AFA a arreplegar-la', 'Pasa por el local del AFA a recogerlo'), '#/tienda')
     if (f && debeRenovar(f, i.config)) tarea('actualizar', t('Renova per al curs ', 'Renueva para el curso ') + i.config.curso, t('Les dades ja estan posades: només cal revisar-les', 'Los datos ya están puestos: solo hay que revisarlos'), '#/renovar')
     else if (f && f.estado === 'PENDIENTE_PAGO') {
       var esperando = m.pagos.some(function (p) { return p.tipo === 'CUOTA' && p.estado === 'PENDIENTE' })
@@ -930,7 +931,7 @@
         }
         pieza(c, function () { return tarjetaAgenda(i, m) })
         if (i.productos.some(function (p) { return p.venta === 'SOLICITUD' && si(p.disponible) })) {
-          c.appendChild(ui.aviso(t('Com funciona: 1. Reserva sense pagament fins a la data límit · 2. En tancar el termini, la Junta confirma i t’envia per correu l’enllaç de pagament amb data límit · 3. Només s’encarrega al proveïdor el que s’ha pagat.', 'Cómo funciona: 1. Reserva sin pago hasta la fecha límite · 2. Al cerrar el plazo, la Junta confirma y te envía por correo el enlace de pago con fecha límite · 3. Solo se encarga al proveedor lo pagado.'), 'info'))
+          c.appendChild(ui.aviso(t('Com funciona: 1. Reserva sense pagament fins a la data límit · 2. En tancar el termini, la Junta confirma i t’envia per correu l’enllaç de pagament · 3. Només s’encarrega al proveïdor el que s’ha pagat · 4. Quan arribe, t’avisarem per a recollir-ho al local de l’AFA.', 'Cómo funciona: 1. Reserva sin pago hasta la fecha límite · 2. Al cerrar el plazo, la Junta confirma y te envía por correo el enlace de pago · 3. Solo se encarga al proveedor lo pagado · 4. Cuando llegue, te avisaremos para recogerlo en el local del AFA.'), 'info'))
         }
         c.appendChild(zonaCesta)
         pintaCesta()
@@ -950,8 +951,8 @@
           if (vivos.length) c.appendChild(subtitulo(t('Les meues comandes i sol·licituds', 'Mis pedidos y solicitudes')))
           if (vivos.length) c.appendChild(ui.lista(vivos, function (x) {
             var p = busca(i.productos, x.productoId)
-            var estado = x.estado === 'SOLICITADO' ? t('Sol·licitat', 'Solicitado') : x.estado === 'PENDIENTE' ? t('Pendent de pagament', 'Pendiente de pago') : x.estado === 'PAGADO' ? t('Pagat', 'Pagado') : t('Entregat', 'Entregado')
-            return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + (p ? tr(p, 'nombre') : '')), h('small', {}, [x.talla, ui.fecha(x.fecha), Number(x.importe) ? ui.euros(x.importe) : '', x.estado === 'PENDIENTE' && x.limite_pago ? t('paga fins al ', 'paga hasta el ') + ui.fecha(x.limite_pago) : ''].filter(Boolean).join(' · '))), ui.insignia(estado, x.estado === 'PENDIENTE' ? 'coral' : 'azul')),
+            var estado = x.estado === 'SOLICITADO' ? t('Sol·licitat', 'Solicitado') : x.estado === 'PENDIENTE' ? t('Pendent de pagament', 'Pendiente de pago') : x.estado === 'PAGADO' ? t('Pagat', 'Pagado') : x.estado === 'ENCARGADO' ? t('Comanda confirmada', 'Pedido confirmado') : x.estado === 'LISTO' ? t('Llest per a recollir al local de l’AFA', 'Listo para recoger en el local del AFA') : t('Entregat', 'Entregado')
+            return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + (p ? tr(p, 'nombre') : '')), h('small', {}, [x.talla, ui.fecha(x.fecha), Number(x.importe) ? ui.euros(x.importe) : '', x.estado === 'PENDIENTE' && x.limite_pago ? t('paga fins al ', 'paga hasta el ') + ui.fecha(x.limite_pago) : ''].filter(Boolean).join(' · '))), ui.insignia(estado, x.estado === 'PENDIENTE' ? 'coral' : x.estado === 'LISTO' || x.estado === 'ENTREGADO' ? 'verde' : 'azul')),
               x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' }, ui.boton('Pagar', ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: p ? tr(p, 'nombre') : '' }), 'secundario')) : null,
               x.estado === 'SOLICITADO' || x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' }, ui.boton(x.estado === 'PENDIENTE' ? t('Anul·lar la comanda', 'Anular el pedido') : t('Retirar', 'Retirar'), function () { return (x.estado === 'PENDIENTE' ? ui.confirmar(t('Anul·lar la comanda', 'Anular el pedido'), t('S’anul·larà la comanda i el seu pagament pendent.', 'Se anulará el pedido y su pago pendiente.'), t('Anul·lar', 'Anular'), 'coral') : Promise.resolve(true)).then(function (ok) { if (ok) return AFA.api('tienda.retirar', { id: x.id }).then(function () { AFA.ir('tienda') }) }) }, 'secundario')) : null)
           }))

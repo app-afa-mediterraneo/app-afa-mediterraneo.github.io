@@ -332,3 +332,107 @@ test('tienda: familia.js explica el procedimiento completo cuando hay productos 
   assert.match(fam, /Reserva sin pago hasta la fecha límite/);
   assert.match(fam, /Solo se encarga al proveedor lo pagado/);
 });
+
+test('tienda: etapas post-pago de la Junta (PAGADO -> ENCARGADO -> LISTO -> ENTREGADO) con permisos y correos', () => {
+  const m = mundo();
+  const a = m.familia('ana');
+  const b = m.familia('bea');
+  const c = m.familia('cris');
+  const prod1 = m.ok('junta.guardar', { tabla: 'productos', fila: { nombre_va: 'Xandall AFA', nombre_es: 'Chándal AFA', precio: 30, tallas: '6, 8', disponible: 'SI', venta: 'SOLICITUD' } }, m.teso());
+  const prod2 = m.ok('junta.guardar', { tabla: 'productos', fila: { nombre_va: 'Samarreta AFA', nombre_es: 'Camiseta AFA', precio: 10, tallas: '8', disponible: 'SI', venta: 'SOLICITUD' } }, m.teso());
+
+  m.ok('tienda.solicitar', { items: [{ productoId: prod1.id, talla: '6', cantidad: 1 }, { productoId: prod2.id, talla: '8', cantidad: 2 }] }, a.token);
+  m.ok('tienda.solicitar', { items: [{ productoId: prod1.id, talla: '8', cantidad: 1 }] }, b.token);
+  m.ok('tienda.solicitar', { items: [{ productoId: prod1.id, talla: '6', cantidad: 1 }] }, c.token);
+  m.ok('junta.tienda.cobrar', {}, m.teso());
+
+  // Pagan A y B; C se queda en PENDIENTE.
+  m.T.pagos.filter((p) => p.tipo === 'TIENDA' && (p.familiaId === a.f.id || p.familiaId === b.f.id)).forEach((p) => {
+    m.ok('junta.pago.confirmar', { id: p.id }, m.teso());
+  });
+  const pedA1 = m.T.pedidos.find((p) => p.familiaId === a.f.id && p.productoId === prod1.id);
+  const pedA2 = m.T.pedidos.find((p) => p.familiaId === a.f.id && p.productoId === prod2.id);
+  const pedB1 = m.T.pedidos.find((p) => p.familiaId === b.f.id);
+  const pedC1 = m.T.pedidos.find((p) => p.familiaId === c.f.id);
+
+  // Permisos: Vocal y familia no pueden confirmar ni avisar recogida.
+  m.mal('CARGO_REQUERIDO', 'junta.tienda.encargar', {}, m.vocal());
+  m.mal('SIN_PERMISO', 'junta.tienda.encargar', {}, a.token);
+  m.mal('CARGO_REQUERIDO', 'junta.tienda.listo', {}, m.vocal());
+  m.mal('SIN_PERMISO', 'junta.tienda.listo', {}, a.token);
+
+  // Confirmar pedido al proveedor (sin correo por defecto, solo PAGADO).
+  const secreToken = m.secre();
+  const correosAntesEnc = m.correos.length;
+  const rEnc = m.ok('junta.tienda.encargar', { productoId: prod1.id }, secreToken);
+  assert.equal(rEnc.pedidos, 2);
+  assert.equal(rEnc.familias, 2);
+  assert.equal(rEnc.enviados, 0);
+  assert.equal(m.correos.length, correosAntesEnc);
+  assert.equal(m.T.pedidos.find((x) => x.id === pedA1.id).estado, 'ENCARGADO');
+  assert.equal(m.T.pedidos.find((x) => x.id === pedB1.id).estado, 'ENCARGADO');
+  assert.equal(m.T.pedidos.find((x) => x.id === pedA2.id).estado, 'PAGADO', 'prod2 no se toca aún');
+  assert.equal(m.T.pedidos.find((x) => x.id === pedC1.id).estado, 'PENDIENTE', 'pendiente de pago no se toca');
+  assert.ok(m.T.auditoria.some((x) => x.accion === 'tienda.encargar'));
+
+  // Confirmar individual con envío de correo opcional.
+  const correosAntesA2 = m.correos.length;
+  const rEncA2 = m.ok('junta.tienda.encargar', { id: pedA2.id, enviarCorreo: true }, m.teso());
+  assert.equal(rEncA2.pedidos, 1);
+  assert.equal(rEncA2.enviados, 1);
+  assert.equal(m.T.pedidos.find((x) => x.id === pedA2.id).estado, 'ENCARGADO');
+  assert.match(m.correos[correosAntesA2].texto, /local de[l ]AFA|local de l’AFA/i);
+  // No se puede volver a confirmar algo que ya está ENCARGADO.
+  m.mal('ESTADO_INVALIDO', 'junta.tienda.encargar', { id: pedA2.id }, m.teso());
+
+  // Dejar un pedido PAGADO extra para comprobar que el lote de listo solo toca ENCARGADO salvo incluirPagados:true.
+  const d = m.familia('dani');
+  m.ok('tienda.solicitar', { items: [{ productoId: prod1.id, talla: '8', cantidad: 1 }] }, d.token);
+  m.ok('junta.tienda.cobrar', {}, m.teso());
+  const pD = m.T.pagos.find((p) => p.tipo === 'TIENDA' && p.familiaId === d.f.id);
+  m.ok('junta.pago.confirmar', { id: pD.id }, m.teso());
+  const pedD = m.T.pedidos.find((p) => p.familiaId === d.f.id);
+
+  // Avisar recogida en el local del AFA: 1 correo agrupado por familia (A recibe 1 con sus 2 prendas, B recibe 1), D sigue PAGADO.
+  const correosAntesListo = m.correos.length;
+  const rListo = m.ok('junta.tienda.listo', { horario: 'Martes y jueves de 16:30 a 17:30' }, m.secre());
+  assert.equal(rListo.pedidos, 3);
+  assert.equal(rListo.familias, 2);
+  assert.equal(rListo.enviados, 2);
+  const mailsListo = m.correos.slice(correosAntesListo);
+  assert.equal(mailsListo.length, 2);
+  const mailA = mailsListo.find((x) => x.a === a.email);
+  assert.ok(mailA);
+  assert.match(mailA.texto, /Chándal AFA/);
+  assert.match(mailA.texto, /Camiseta AFA/);
+  assert.match(mailA.texto, /local del AFA/i);
+  assert.match(mailA.texto, /Martes y jueves de 16:30 a 17:30/);
+  assert.equal(m.T.pedidos.find((x) => x.id === pedD.id).estado, 'PAGADO', 'no toca PAGADO en lote sin incluirPagados');
+  assert.ok(m.T.auditoria.some((x) => x.accion === 'tienda.listo'));
+
+  // resumen y pendientes reflejan ambas etapas.
+  const res = m.ok('junta.resumen', {}, m.teso());
+  assert.equal(res.pedidosPendientes, 5, 'C pendiente + D pagado + A1/A2/B1 listos');
+  const pend = m.ok('junta.pendientes', {}, m.teso());
+  assert.ok(pend.some((x) => /confirmar al proveedor/i.test(x.titulo_es) && x.n === 1));
+  assert.ok(pend.some((x) => /listos para entregar/i.test(x.titulo_es) && x.n === 3));
+
+  // Entregar acepta LISTO (y también PAGADO directo para compatibilidad).
+  assert.equal(m.ok('junta.pedido.entregar', { id: pedA1.id }, m.vocal()).estado, 'ENTREGADO');
+  assert.equal(m.ok('junta.pedido.entregar', { id: pedD.id }, m.vocal()).estado, 'ENTREGADO');
+});
+
+test('tienda: admin.js y familia.js muestran las etapas ENCARGADO y LISTO en el local del AFA', () => {
+  const admin = readFileSync(new URL('../js/admin.js', import.meta.url), 'utf8');
+  const fam = readFileSync(new URL('../js/familia.js', import.meta.url), 'utf8');
+  assert.match(admin, /ENCARGADO:/);
+  assert.match(admin, /LISTO:/);
+  assert.match(admin, /junta\.tienda\.encargar/);
+  assert.match(admin, /junta\.tienda\.listo/);
+  assert.match(admin, /Confirmar pedido al proveedor/);
+  assert.match(admin, /listo para recoger en el local del AFA/i);
+  assert.match(fam, /ENCARGADO:/);
+  assert.match(fam, /LISTO:/);
+  assert.match(fam, /Tienes un pedido listo para recoger/);
+  assert.match(fam, /Pasa por el local del AFA a recogerlo/);
+});

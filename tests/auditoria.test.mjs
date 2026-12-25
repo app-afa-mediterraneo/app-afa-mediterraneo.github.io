@@ -220,8 +220,8 @@ test('PWA: sw.js sin logica/demo, OpenGraph presente, cero innerHTML y config.js
   const sw = leerWeb('sw.js');
   const app = leerWeb('js/app.js');
   const html = leerWeb('index.html');
-  assert.equal(/afa-app-(v\d+)/.exec(sw)?.[1], 'v43');
-  assert.equal(/var VERSION = '(v\d+)'/.exec(app)?.[1], 'v43');
+  assert.equal(/afa-app-(v\d+)/.exec(sw)?.[1], 'v44');
+  assert.equal(/var VERSION = '(v\d+)'/.exec(app)?.[1], 'v44');
   assert.doesNotMatch(sw, /js\/(logica|demo)\.js/);
   assert.match(html, /property="og:image" content="https:\/\/app-afa-mediterraneo\.github\.io\/img\/icon-512\.png"/);
   assert.match(html, /property="og:title" content="AFA CEIP Mediterráneo"/);

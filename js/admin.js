@@ -63,12 +63,12 @@
     ESTATUTOS: ['Estatuts', 'Estatutos'], REGLAMENTO: ['Reglament', 'Reglamento'], FORMULARIO: ['Formularis', 'Formularios'], ACTA: ['Actes', 'Actas'],
     CUENTAS: ['Comptes', 'Cuentas'], PRIVACIDAD: ['Privacitat', 'Privacidad'], OTRO: ['Altres', 'Otros'],
     AFA: ['AFA', 'AFA'], CENTRO: ['Centre', 'Centro'], AYUNTAMIENTO: ['Ajuntament', 'Ayuntamiento'], URGENCIAS: ['Urgències', 'Urgencias'],
-    ENTREGADO: ['Entregat', 'Entregado'], VALIDA: ['Vàlida', 'Válida'], SOLICITADO: ['Sol·licitat', 'Solicitado'], PAGADO: ['Pagat', 'Pagado'], PAGADA: ['Pagada', 'Pagada'], RESERVADA: ['Reservada', 'Reservada'],
+    ENTREGADO: ['Entregat', 'Entregado'], VALIDA: ['Vàlida', 'Válida'], SOLICITADO: ['Sol·licitat', 'Solicitado'], PAGADO: ['Pagat', 'Pagado'], ENCARGADO: ['Confirmat al proveïdor', 'Confirmado al proveedor'], LISTO: ['Llest per a recollir', 'Listo para recoger'], PAGADA: ['Pagada', 'Pagada'], RESERVADA: ['Reservada', 'Reservada'],
     INSCRITA: ['Inscrita', 'Inscrita'], ACTIVA: ['Activa', 'Activa'], ACTIVO: ['Actiu', 'Activo'], INVITADO: ['Convidat', 'Invitado'],
     ESPERA: ['Llista d’espera', 'Lista de espera'], ANULADA: ['Anul·lada', 'Anulada'],
   };
   const etq = (c) => (ETIQ[c] ? T(ETIQ[c][0], ETIQ[c][1]) : texto(c).replace(/_/g, ' ').toLowerCase());
-  const VERDES = ['SOCIA', 'CONFIRMADO', 'PAGADA', 'PAGADO', 'ENTREGADO', 'ABIERTA', 'RESPONDIDA', 'CONVOCADA', 'INSCRITA', 'ACTIVA', 'ACTIVO'];
+  const VERDES = ['SOCIA', 'CONFIRMADO', 'PAGADA', 'PAGADO', 'LISTO', 'ENTREGADO', 'ABIERTA', 'RESPONDIDA', 'CONVOCADA', 'INSCRITA', 'ACTIVA', 'ACTIVO'];
   const CORALES = ['RECHAZADO', 'ANULADO', 'BAJA', 'ANULADA', 'PENDIENTE', 'PENDIENTE_PAGO', 'ESPERA'];
   const insignia = (c) => (c ? ui.insignia(etq(c), VERDES.includes(c) ? 'verde' : CORALES.includes(c) ? 'coral' : 'azul') : null);
   const ops = (...cs) => cs.map((c) => [c, etq(c)]);
@@ -809,7 +809,7 @@
         filas: ped.slice().sort(porFecha), filtros: [{ n: 'prod', et: ['Producte', 'Producto'], op: prods.map((x) => [texto(x.id), bi(x, 'nombre')]) }, { n: 'estado', et: ['Estat', 'Estado'], op: opsDe(ped, 'estado') }],
         busca: (p) => [famDe(fam(p), p), que(p)], pasa: (p, e) => (!e.prod || texto(p.productoId) === e.prod) && (!e.estado || p.estado === e.estado), vacio: T('Encara no hi ha comandes.', 'Todavía no hay pedidos.'),
         pie: (v) => { const m = new Map(); v.forEach((p) => m.set(que(p), (m.get(que(p)) || 0) + num(p.cantidad))); return nota(`${T('Total', 'Total')}: ${[...m].map(([k, n]) => `${n} × ${k}`).join(' · ')}`); },
-        item: (p) => itemDe(cab(`${num(p.cantidad)} × ${que(p)}`, num(p.importe) ? h('strong', {}, euros(p.importe)) : null), sub(famDe(fam(p), p), fecha(p.fecha)), acciones(insignia(p.estado), (p.estado === 'SOLICITADO' || (p.estado === 'PENDIENTE' && PERMISO.dinero())) && btn(p.estado === 'PENDIENTE' ? T('Anul·lar la comanda', 'Anular el pedido') : T('Tancar la sol·licitud', 'Cerrar la solicitud'), async () => { if (p.estado === 'PENDIENTE' && !await ui.confirmar(T('Anul·lar la comanda', 'Anular el pedido'), T('S’anul·larà la comanda i el seu pagament pendent.', 'Se anulará el pedido y su pago pendiente.'), T('Anul·lar', 'Anular'), 'coral')) return; await AFA.api('junta.pedido.anular', { id: p.id }); recargar(); }, 'secundario'), p.estado === 'PAGADO' && btn(T('Entregat', 'Entregado'), () => confirmar(T('Marcar com a entregat', 'Marcar como entregado'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Ja està entregat', 'Ya está entregado'), async () => { await AFA.api('junta.pedido.entregar', { id: p.id }); avisar(T('Comanda entregada.', 'Pedido entregado.')); recargar(); }, 'verde'), 'verde', 'ok'))),
+        item: (p) => itemDe(cab(`${num(p.cantidad)} × ${que(p)}`, num(p.importe) ? h('strong', {}, euros(p.importe)) : null), sub(famDe(fam(p), p), fecha(p.fecha)), acciones(insignia(p.estado), (p.estado === 'SOLICITADO' || (p.estado === 'PENDIENTE' && PERMISO.dinero())) && btn(p.estado === 'PENDIENTE' ? T('Anul·lar la comanda', 'Anular el pedido') : T('Tancar la sol·licitud', 'Cerrar la solicitud'), async () => { if (p.estado === 'PENDIENTE' && !await ui.confirmar(T('Anul·lar la comanda', 'Anular el pedido'), T('S’anul·larà la comanda i el seu pagament pendent.', 'Se anulará el pedido y su pago pendiente.'), T('Anul·lar', 'Anular'), 'coral')) return; await AFA.api('junta.pedido.anular', { id: p.id }); recargar(); }, 'secundario'), p.estado === 'PAGADO' && PERMISO.familias() && btn(T('Confirmar comanda', 'Confirmar pedido'), () => confirmar(T('Confirmar comanda al proveïdor', 'Confirmar pedido al proveedor'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Confirmar', 'Confirmar'), async () => { await AFA.api('junta.tienda.encargar', { id: p.id, enviarCorreo: false }); avisar(T('Comanda confirmada al proveïdor.', 'Pedido confirmado al proveedor.')); recargar(); }, 'primario'), 'primario', 'ok'), p.estado === 'ENCARGADO' && PERMISO.familias() && btn(T('Llest per a recollir', 'Listo para recoger'), () => confirmar(T('Avisar: llest per a recollir', 'Avisar: listo para recoger'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}\n\n${T('S’enviarà un correu avisant que pot recollir-ho al local de l’AFA.', 'Se enviará un correo avisando de que puede recogerlo en el local del AFA.')}`, T('Avisar', 'Avisar'), async () => { await AFA.api('junta.tienda.listo', { id: p.id, enviarCorreo: true }); avisar(T('Família avisada per a recollir.', 'Familia avisada para recoger.')); recargar(); }, 'verde'), 'secundario', 'correo'), (p.estado === 'PAGADO' || p.estado === 'ENCARGADO' || p.estado === 'LISTO') && btn(T('Entregat', 'Entregado'), () => confirmar(T('Marcar com a entregat', 'Marcar como entregado'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Ja està entregat', 'Ya está entregado'), async () => { await AFA.api('junta.pedido.entregar', { id: p.id }); avisar(T('Comanda entregada.', 'Pedido entregado.')); recargar(); }, 'verde'), p.estado === 'LISTO' ? 'verde' : 'secundario', 'ok'))),
       });
       // Cuántas unidades se han pedido de cada cosa y talla, para decidir si se encarga.
       const solicitados = ped.filter((x) => x.estado === 'SOLICITADO');
@@ -832,10 +832,53 @@
         ]);
       };
       if (total.size) r.append(ui.tarjeta(T('Sol·licituds per producte', 'Solicitudes por producto'), ...[...total].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), PERMISO.dinero() && acciones(btn(T('Tancar i confirmar la comanda', 'Cerrar y confirmar el pedido'), abrirCobro, 'paypal', 'pagos'))));
-      // Lo pagado es lo que se encarga al proveedor.
+      // Lo pagado es lo que se encarga al proveedor (etapa 1 post-pago).
+      const pagadosLista = ped.filter((x) => x.estado === 'PAGADO');
       const pagados = new Map();
-      for (const p of ped.filter((x) => x.estado === 'PAGADO')) pagados.set(que(p), (pagados.get(que(p)) || 0) + num(p.cantidad));
-      if (pagados.size) r.append(ui.tarjeta(T('Pagat: per a encarregar al proveïdor', 'Pagado: para encargar al proveedor'), ...[...pagados].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), acciones(btnCsv('Encargo proveedor', ['Producto y talla', 'Unidades'], () => [...pagados].sort()))));
+      for (const p of pagadosLista) pagados.set(que(p), (pagados.get(que(p)) || 0) + num(p.cantidad));
+      const abrirEncargar = () => {
+        const prodsConPag = [...new Set(pagadosLista.map((x) => texto(x.productoId)))].map((id) => pr.get(id)).filter(Boolean);
+        const f = formulario([
+          { n: 'productoId', t: 'select', et: ['Producte', 'Producto'], op: [['', T('Tots els productes pagats', 'Todos los productos pagados')]].concat(prodsConPag.map((x) => [texto(x.id), bi(x, 'nombre')])) },
+          { n: 'enviarCorreo', t: 'sino', def: 'NO', et: ['Avisar per correu a les famílies', 'Avisar por correo a las familias'], ay: ['Opcional: confirma que la comanda ja s’ha encarregat al proveïdor.', 'Opcional: confirma que el pedido ya se ha encargado al proveedor.'] },
+        ], {}, T('Confirmar comanda al proveïdor', 'Confirmar pedido al proveedor'), async (v) => {
+          const res = await AFA.api('junta.tienda.encargar', { productoId: v.productoId || '', enviarCorreo: v.enviarCorreo === 'SI' });
+          dlg.close();
+          avisar(`${res.pedidos} ${T('comandes confirmades', 'pedidos confirmados')}${v.enviarCorreo === 'SI' ? ` · ${res.enviados} ${T('correus enviats', 'correos enviados')}` : ''}`);
+          recargar();
+        });
+        const dlg = ui.dialogo(T('Confirmar comanda al proveïdor', 'Confirmar pedido al proveedor'), [
+          nota(T('Marca les comandes pagades com a confirmades i encarregades al proveïdor.', 'Marca los pedidos pagados como confirmados y encargados al proveedor.')),
+          f.nodo,
+        ]);
+      };
+      if (pagados.size) r.append(ui.tarjeta(T('Pagat: per a encarregar al proveïdor', 'Pagado: para encargar al proveedor'), ...[...pagados].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), acciones(PERMISO.familias() && btn(T('Confirmar comanda al proveïdor', 'Confirmar pedido al proveedor'), abrirEncargar, 'primario', 'ok'), btnCsv('Encargo proveedor', ['Producto y talla', 'Unidades'], () => [...pagados].sort()))));
+      // Confirmado al proveedor: al llegar al local del AFA se avisa a las familias (etapa 2 post-pago).
+      const encargadosLista = ped.filter((x) => x.estado === 'ENCARGADO');
+      const encargados = new Map();
+      for (const p of encargadosLista) encargados.set(que(p), (encargados.get(que(p)) || 0) + num(p.cantidad));
+      const abrirListo = () => {
+        const prodsConEnc = [...new Set(encargadosLista.map((x) => texto(x.productoId)))].map((id) => pr.get(id)).filter(Boolean);
+        const f = formulario([
+          { n: 'productoId', t: 'select', et: ['Producte', 'Producto'], op: [['', T('Tots els productes confirmats', 'Todos los productos confirmados')]].concat(prodsConEnc.map((x) => [texto(x.id), bi(x, 'nombre')])) },
+          { n: 'horario', t: 'textarea', et: ['Horari o indicacions de recollida (opcional)', 'Horario o indicaciones de recogida (opcional)'], ay: ['Exemple: Dimarts i dijous de 16:30 a 17:30 al local de l’AFA.', 'Ejemplo: Martes y jueves de 16:30 a 17:30 en el local del AFA.'] },
+        ], {}, T('Avisar: llest per a recollir', 'Avisar: listo para recoger'), async (v) => {
+          const res = await AFA.api('junta.tienda.listo', { productoId: v.productoId || '', horario: v.horario || '', enviarCorreo: true });
+          dlg.close();
+          avisar(`${res.pedidos} ${T('comandes llestes', 'pedidos listos')} · ${res.enviados} ${T('correus enviats', 'correos enviados')}${res.pendientes ? ` (${res.pendientes} ${T('en cua', 'en cola')})` : ''}`);
+          recargar();
+        });
+        const dlg = ui.dialogo(T('Llest per a recollir al local de l’AFA', 'Listo para recoger en el local del AFA'), [
+          nota(T('Cada família rebrà un correu avisant que la seua comanda ja està llesta per a recollir en el local de l’AFA.', 'Cada familia recibirá un correo avisando de que su pedido ya está listo para recoger en el local del AFA.')),
+          f.nodo,
+        ]);
+      };
+      if (encargados.size) r.append(ui.tarjeta(T('Confirmat al proveïdor (en espera)', 'Confirmado al proveedor (en espera)'), ...[...encargados].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), acciones(PERMISO.familias() && btn(T('Avisar: llest per a recollir al local de l’AFA', 'Avisar: listo para recoger en el local del AFA'), abrirListo, 'verde', 'correo'))));
+      // Listos para recoger en el local del AFA.
+      const listosLista = ped.filter((x) => x.estado === 'LISTO');
+      const listos = new Map();
+      for (const p of listosLista) listos.set(que(p), (listos.get(que(p)) || 0) + num(p.cantidad));
+      if (listos.size) r.append(ui.tarjeta(T('Llestos per a recollir al local de l’AFA', 'Listos para recoger en el local del AFA'), ...[...listos].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n))))));
       const ag = h('div', {});
       r.append(ag);
       AFA.api('junta.agendas', {}).then((a) => ag.append(ui.tarjeta(T('Agendes a imprimir', 'Agendas a imprimir'), cab(T('Curs que ve', 'Curso que viene'), h('strong', {}, String(a.cursoQueViene))), cab(T('Aquest curs', 'Este curso'), h('strong', {}, String(a.esteCurso))), nota(T('Una per cada fill o filla de Primària de les famílies sòcies.', 'Una por cada hijo o hija de Primaria de las familias socias.'))))).catch(() => {});
