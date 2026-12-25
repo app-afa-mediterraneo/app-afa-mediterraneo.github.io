@@ -122,7 +122,7 @@
       precio: 12, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', venta: 'SOLICITUD', fecha_limite: dia(30),
       descripcion_va: 'Cintura elàstica sense cordons en Blau Mediterrani o Grafit. Molt còmodes per a Educació Física i pati.',
       descripcion_es: 'Cintura elástica sin cordones en Azul Mediterráneo o Grafito. Muy cómodas para Educación Física y patio.',
-      adjunto: 'web:tienda/chandal_completo.jpg',
+      adjunto: 'web:tienda/camiseta_verano.jpg',
     });
     pon('productos', {
       id: 'ropa_mochila', nombre_va: 'Motxilla de cordes / Bossa d’esport AFA', nombre_es: 'Mochila de cuerdas / Bolsa de deporte AFA',

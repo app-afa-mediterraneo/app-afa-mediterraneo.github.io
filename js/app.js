@@ -493,7 +493,7 @@
   // La copia del móvil llega mientras se pinta la pantalla: el muro se pone justo después.
   function betaDeCopia(d) { Promise.resolve(d).then(ponerBeta) }
   /* fin:beta */
-  var SOLO_LECTURA = /^(lote$|info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|loteria\.titulares|pago\.porcobrar|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
+  var SOLO_LECTURA = /^(lote$|info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|agendas|loteria\.titulares|pago\.porcobrar|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
 
   function fallo(codigo, mensaje) { var e = new Error(mensaje); e.codigo = codigo; return e }
 
@@ -868,7 +868,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v41'
+  var VERSION = 'v42'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
-import '../web/js/logica.js';
+import '../js/logica.js';
 
 const { crearApi, TABLAS } = globalThis.AFALogica;
 const CODIGO = /\b[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}\b/;
@@ -69,7 +69,7 @@ test('tienda: fecha_limite permite pedir hasta ese día y bloquea al día siguie
   m.mal('CERRADO', 'tienda.solicitar', { items: [{ productoId: prod.id, talla: '8', cantidad: 1 }] }, fam.token);
 });
 
-test('tienda: junta.tienda.cobrar redondea al alza cubriendo PayPal, crea pago y envía email con enlace PayPal', () => {
+test('tienda: junta.tienda.cobrar cobra el precio anunciado, sin recargo, crea pago y envía email con enlace PayPal', () => {
   let seq = 0;
   const ordenesCreadas = [];
   const paypal = {
@@ -111,24 +111,15 @@ test('tienda: junta.tienda.cobrar redondea al alza cubriendo PayPal, crea pago y
   m.mal('CARGO_REQUERIDO', 'junta.tienda.cobrar', {}, m.secre());
 
   const correosAntes = m.correos.length;
-  const r = m.ok('junta.tienda.cobrar', { fechaLimitePago: '2026-12-30', cubrirPaypal: true }, m.teso());
+  const r = m.ok('junta.tienda.cobrar', { fechaLimitePago: '2026-12-30' }, m.teso());
 
   assert.equal(r.pedidos, 3);
   assert.equal(r.familias, 2);
   assert.equal(r.enviados, 2);
   assert.equal(r.pendientes, 0);
 
-  // Comprobar que el redondeo al alza garantiza cero pérdidas tras comisión PayPal (2,9% + 0,35 €):
-  // - Chándal 26,50 € -> (26.50 + 0.35) / 0.971 = 27.65 -> 28 € (neto: 28 - 1.162 = 26.838 >= 26.50)
-  // - Camiseta 10,00 € -> (10.00 + 0.35) / 0.971 = 10.659 -> 11 € (neto: 11 - 0.669 = 10.331 >= 10.00)
-  // - 2 Camisetas 20,00 € -> (20.00 + 0.35) / 0.971 = 20.958 -> 21 € (neto: 21 - 0.959 = 20.041 >= 20.00)
-  assert.equal(r.importeTotal, 28 + 11 + 21);
+  assert.equal(r.importeTotal, 26.5 + 10 + 20);
   assert.equal(ordenesCreadas.length, 3);
-
-  for (const [costeBase, esperado] of [[26.5, 28], [10, 11], [20, 21]]) {
-    const neto = esperado - (esperado * 0.029 + 0.35);
-    assert.ok(neto >= costeBase, `El neto (${neto}) debe cubrir el coste base (${costeBase})`);
-  }
 
   // Todos los pedidos han pasado a PENDIENTE y tienen pago PENDIENTE con orden PayPal
   const peds = m.T.pedidos;
@@ -142,9 +133,9 @@ test('tienda: junta.tienda.cobrar redondea al alza cubriendo PayPal, crea pago y
   assert.equal(nuevos.length, 2);
   const mailUno = nuevos.find((c) => c.a === fam1.email);
   assert.ok(mailUno);
-  assert.match(mailUno.texto, /Chándal AFA \(8\) — 28,00 €/);
-  assert.match(mailUno.texto, /Camiseta técnica \(8\) — 11,00 €/);
-  assert.match(mailUno.texto, /Total a pagar: 39,00 €/);
+  assert.match(mailUno.texto, /Chándal AFA \(8\) — 26,50 €/);
+  assert.match(mailUno.texto, /Camiseta técnica \(8\) — 10,00 €/);
+  assert.match(mailUno.texto, /Total a pagar: 36,50 €/);
   assert.match(mailUno.texto, /30\/12\/2026/);
   assert.match(mailUno.texto, /https:\/\/www\.sandbox\.paypal\.com\/checkoutnow\?token=PP-ORD-/);
 
@@ -163,13 +154,94 @@ test('tienda: sin PayPal automático envía enlace directo a #/pago?pagoId=... e
 
   const presiToken = m.presi();
   const antes = m.correos.length;
-  const r = m.ok('junta.tienda.cobrar', { productoId: prod.id, cubrirPaypal: true }, presiToken);
+  const r = m.ok('junta.tienda.cobrar', { productoId: prod.id }, presiToken);
   assert.equal(r.pedidos, 1);
-  // (15.20 + 0.35) / 0.971 = 16.014 -> 17 €
-  assert.equal(r.importeTotal, 17);
+  assert.equal(r.importeTotal, 15.2);
 
   const pago = m.T.pagos.find((p) => p.tipo === 'TIENDA');
   const mail = m.correos.slice(antes).find((c) => c.a === fam.email);
   assert.ok(mail);
   assert.ok(mail.texto.includes(`https://afa.ejemplo.test/app/#/pago?pagoId=${pago.id}`));
+});
+
+// Pedido sin pago → la Junta confirma → 7 días para pagar → sin pago se anula.
+function pedido(m, fam, precio = 30) {
+  const prod = m.ok('junta.guardar', { tabla: 'productos', fila: { nombre_es: 'Chándal AFA', precio, tallas: '6', disponible: 'SI', venta: 'SOLICITUD' } }, m.teso());
+  m.ok('tienda.solicitar', { items: [{ productoId: prod.id, talla: '6', cantidad: 1 }] }, fam.token);
+  return prod;
+}
+const dia = (m, iso) => { m.reloj = Date.parse(iso + 'T05:00:00Z'); };
+const tiendaDe = (m, fam) => ({ ped: m.T.pedidos.find((p) => p.familiaId === fam.f.id), pago: m.T.pagos.find((p) => p.familiaId === fam.f.id && p.tipo === 'TIENDA') });
+
+test('tienda: sin fecha, hay 7 días para pagar; una fecha pasada no vale', () => {
+  const m = mundo(); const fam = m.familia('ana'); pedido(m, fam);
+  m.mal('CAMPO_INVALIDO', 'junta.tienda.cobrar', { fechaLimitePago: '2026-12-01' }, m.teso());
+  m.ok('junta.tienda.cobrar', {}, m.teso());
+  assert.equal(tiendaDe(m, fam).ped.limite_pago, '2026-12-29');
+  assert.match(m.correos.at(-1).texto, /29\/12\/2026/);
+});
+
+test('tienda: vencido el plazo se anula lo no pagado y se avisa; lo pagado se queda', () => {
+  const m = mundo(); const a = m.familia('ana'); const b = m.familia('bea');
+  pedido(m, a); pedido(m, b);
+  m.ok('junta.tienda.cobrar', {}, m.teso());
+  m.ok('junta.pago.confirmar', { id: tiendaDe(m, b).pago.id }, m.teso());
+  dia(m, '2026-12-29'); m.api.tareas.caducarTienda();
+  assert.equal(tiendaDe(m, a).ped.estado, 'PENDIENTE', 'el último día todavía se puede pagar');
+  dia(m, '2026-12-30'); const antes = m.correos.length;
+  assert.equal(m.api.tareas.caducarTienda().caducados, 1);
+  assert.equal(tiendaDe(m, a).ped.estado, 'ANULADO');
+  assert.equal(tiendaDe(m, a).pago.estado, 'RECHAZADO');
+  assert.equal(tiendaDe(m, b).ped.estado, 'PAGADO');
+  assert.deepEqual(m.correos.slice(antes).map((c) => c.a), [a.email]);
+});
+
+test('tienda: no se anula si la transferencia está en el banco, y quien avisó de transferencia tiene 3 días más', () => {
+  const m = mundo(); const a = m.familia('ana'); const b = m.familia('bea');
+  pedido(m, a); pedido(m, b);
+  m.ok('junta.tienda.cobrar', {}, m.teso());
+  m.pon('banco', { fecha: '2026-12-28', importe: 30, referencia: tiendaDe(m, a).pago.referencia, movimiento: 'm1', estado: 'PENDIENTE' });
+  m.ok('pago.notificar', { tipo: 'TIENDA', refId: tiendaDe(m, b).ped.id, metodo: 'TRANSFERENCIA' }, b.token);
+  dia(m, '2027-01-01'); m.api.tareas.caducarTienda();
+  assert.equal(tiendaDe(m, a).ped.estado, 'PENDIENTE');
+  assert.equal(tiendaDe(m, b).ped.estado, 'PENDIENTE', 'día 3 de margen');
+  dia(m, '2027-01-02'); m.api.tareas.caducarTienda();
+  assert.equal(tiendaDe(m, a).ped.estado, 'PENDIENTE');
+  assert.equal(tiendaDe(m, b).ped.estado, 'ANULADO');
+});
+
+test('tienda: lo que PayPal ya tiene aprobado se cobra, no se anula', () => {
+  let cobro;
+  const m = mundo({ paypal: { crear: (d) => { cobro = d; return { ordenId: 'O1', url: 'https://www.paypal.com/x' }; }, comprobar: () => ({ estado: 'COMPLETED', moneda: 'EUR', importe: cobro.importe, pagoId: cobro.pagoId }) } });
+  const a = m.familia('ana'); pedido(m, a);
+  m.ok('junta.tienda.cobrar', {}, m.teso());
+  dia(m, '2027-01-05'); m.api.tareas.caducarTienda();
+  assert.equal(tiendaDe(m, a).ped.estado, 'PAGADO');
+});
+
+test('tienda: recordatorio dos días antes, una sola vez y solo a quien no ha pagado', () => {
+  const m = mundo(); const a = m.familia('ana'); const b = m.familia('bea');
+  pedido(m, a); pedido(m, b);
+  m.ok('junta.tienda.cobrar', {}, m.teso());
+  m.ok('junta.pago.confirmar', { id: tiendaDe(m, b).pago.id }, m.teso());
+  const antes = m.correos.length;
+  dia(m, '2026-12-26'); m.api.tareas.recordarPagosTienda();
+  assert.equal(m.correos.length, antes, 'aún faltan tres días');
+  dia(m, '2026-12-27'); m.api.tareas.recordarPagosTienda(); m.api.tareas.recordarPagosTienda();
+  dia(m, '2026-12-28'); m.api.tareas.recordarPagosTienda();
+  assert.deepEqual(m.correos.slice(antes).map((c) => c.a), [a.email]);
+  assert.match(m.correos.at(-1).texto, /29\/12\/2026/);
+});
+
+test('agenda: cuenta una por hijo o hija de Primaria de las familias socias, este curso y el que viene', () => {
+  const m = mundo(); const a = m.familia('ana'); const b = m.familia('bea'); const c = m.familia('cris');
+  const al = (f, etapa, nivel) => m.pon('alumnos', { familiaId: f.f.id, nombre: 'x', apellidos: 'Ficticia', etapa, nivel, grupo: 'A' });
+  al(a, 'INFANTIL', 5); al(a, 'INFANTIL', 5); al(b, 'PRIMARIA', 6); al(b, 'INFANTIL', 3); al(c, 'PRIMARIA', 1);
+  m.T.familias.find((f) => f.id === c.f.id).estado = 'PENDIENTE_PAGO';
+  const r = m.ok('junta.agendas', {}, m.vocal());
+  // Cada familia trae de alta una hija en 2.º; la que no ha pagado no cuenta.
+  assert.equal(r.esteCurso, 3, 'los dos de 2.º y el de 6.º');
+  assert.equal(r.cursoQueViene, 4, 'los dos de 2.º siguen, entran los dos de Infantil 5 y sale el de 6.º');
+  assert.equal(r.familias, 2);
+  m.mal('SIN_PERMISO', 'junta.agendas', {}, a.token);
 });

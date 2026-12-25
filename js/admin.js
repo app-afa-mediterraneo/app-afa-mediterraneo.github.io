@@ -78,6 +78,7 @@
   const acciones = (...bs) => h('div', { class: 'adm-acciones' }, bs);
   const cab = (titulo, derecha) => h('div', { class: 'adm-cab' }, h('strong', {}, titulo), h('div', {}, derecha));
   const sub = (...t) => { const s = t.filter(Boolean).join(' · '); return s ? h('div', { class: 'adm-sub' }, s) : null; };
+  const enDias = (n) => new Date(Date.parse(AFA.hoy() + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
   const parrafo = (t) => (t ? h('p', { class: 'adm-texto' }, t) : null);
   const nota = (t) => h('p', { class: 'adm-nota' }, t);
   const itemDe = (...n) => h('article', { class: 'adm-item' }, n);
@@ -798,20 +799,26 @@
         const prodsConSol = [...new Set(solicitados.map((x) => texto(x.productoId)))].map((id) => pr.get(id)).filter(Boolean);
         const f = formulario([
           { n: 'productoId', t: 'select', et: ['Producte', 'Producto'], op: [['', T('Tots els productes amb preu', 'Todos los productos con precio')]].concat(prodsConSol.map((x) => [texto(x.id), `${bi(x, 'nombre')}${num(x.precio) > 0 ? ` (${euros(x.precio)})` : ` · ${T('sense preu', 'sin precio')}`}`])) },
-          { n: 'fechaLimitePago', t: 'date', et: ['Data límit de pagament (opcional)', 'Fecha límite de pago (opcional)'], ay: ['Apareixerà en el correu que rebran les famílies.', 'Aparecerá en el correo que recibirán las familias.'] },
-          { n: 'cubrirPaypal', t: 'sino', def: 'SI', et: ['Arredonir a l’alça cobrint comissió PayPal', 'Redondear al alza cubriendo comisión PayPal'], ay: ['Suma la comissió de PayPal (2,9 % + 0,35 €) i arredonix sempre a l’euro superior perquè l’AFA no patisca pèrdues.', 'Suma la comisión de PayPal (2,9 % + 0,35 €) y redondea siempre al euro superior para que el AFA no sufra pérdidas.'] },
-        ], { cubrirPaypal: 'SI' }, T('Enviar enllaços de pagament PayPal', 'Enviar enlaces de pago PayPal'), async (v) => {
-          const res = await AFA.api('junta.tienda.cobrar', { productoId: v.productoId || '', fechaLimitePago: v.fechaLimitePago || '', cubrirPaypal: esSi(v.cubrirPaypal), enviarCorreo: true });
+          { n: 'fechaLimitePago', t: 'date', req: true, et: ['Data límit de pagament', 'Fecha límite de pago'], ay: ['Passada eixa data, el que no s’haja pagat s’anul·la.', 'Pasada esa fecha, lo que no se haya pagado se anula.'] },
+        ], { fechaLimitePago: enDias(7) }, T('Confirmar i demanar el pagament', 'Confirmar y pedir el pago'), async (v) => {
+          const res = await AFA.api('junta.tienda.cobrar', { productoId: v.productoId || '', fechaLimitePago: v.fechaLimitePago || '', enviarCorreo: true });
           dlg.close();
           avisar(`${res.pedidos} ${T('comandes passades a pagament', 'pedidos pasados a pago')} · ${euros(res.importeTotal)} · ${res.enviados} ${T('correus enviats', 'correos enviados')}${res.pendientes ? ` (${res.pendientes} ${T('en cua', 'en cola')})` : ''}`);
           recargar();
         });
-        const dlg = ui.dialogo(T('Obrir pagament per PayPal', 'Abrir pago por PayPal'), [
+        const dlg = ui.dialogo(T('Confirmar la comanda', 'Confirmar el pedido'), [
           nota(T('Les sol·licituds passaran a «Pendent de pagament» i cada família rebrà un correu amb el que ha de pagar i el seu enllaç de PayPal.', 'Las solicitudes pasarán a «Pendiente de pago» y cada familia recibirá un correo con lo que tiene que pagar y su enlace de PayPal.')),
           f.nodo,
         ]);
       };
-      if (total.size) r.append(ui.tarjeta(T('Sol·licituds per producte', 'Solicitudes por producto'), ...[...total].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), PERMISO.dinero() && acciones(btn(T('Tancar i enviar enllaç PayPal', 'Cerrar y enviar enlace PayPal'), abrirCobro, 'paypal', 'pagos'))));
+      if (total.size) r.append(ui.tarjeta(T('Sol·licituds per producte', 'Solicitudes por producto'), ...[...total].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), PERMISO.dinero() && acciones(btn(T('Tancar i confirmar la comanda', 'Cerrar y confirmar el pedido'), abrirCobro, 'paypal', 'pagos'))));
+      // Lo pagado es lo que se encarga al proveedor.
+      const pagados = new Map();
+      for (const p of ped.filter((x) => x.estado === 'PAGADO')) pagados.set(que(p), (pagados.get(que(p)) || 0) + num(p.cantidad));
+      if (pagados.size) r.append(ui.tarjeta(T('Pagat: per a encarregar al proveïdor', 'Pagado: para encargar al proveedor'), ...[...pagados].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), acciones(btnCsv('Encargo proveedor', ['Producto y talla', 'Unidades'], () => [...pagados].sort()))));
+      const ag = h('div', {});
+      r.append(ag);
+      AFA.api('junta.agendas', {}).then((a) => ag.append(ui.tarjeta(T('Agendes a imprimir', 'Agendas a imprimir'), cab(T('Curs que ve (2027-28)', 'Curso que viene (2027-28)'), h('strong', {}, String(a.cursoQueViene))), cab(T('Aquest curs', 'Este curso'), h('strong', {}, String(a.esteCurso))), nota(T('Una per cada fill o filla de Primària de les famílies sòcies.', 'Una por cada hijo o hija de Primaria de las familias socias.'))))).catch(() => {});
       r.append(ui.tarjeta(null, l.nodo, acciones(btnCsv('Pedidos', ['Fecha', 'Familia', 'Producto', 'Talla', 'Cantidad', 'Importe', 'Estado'], () => l.visibles().map((p) => [dia(p.fecha), famDe(fam(p), p), (pr.get(texto(p.productoId)) || {}).nombre_es, texto(p.talla), num(p.cantidad), num(p.importe), p.estado])))));
     }) },
     { id: 'productos', et: ['Productes', 'Productos'], pinta: (z) => gestor(z, 'productos') });

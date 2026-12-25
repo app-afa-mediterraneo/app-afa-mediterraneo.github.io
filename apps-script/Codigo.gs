@@ -954,7 +954,7 @@ function tareaDiaria() {
   try {
     api = AFALogica.crearApi(crearEnv_(false)); var tareas = api.tareas;
     // Cada tarea va aparte: si una falla, las demás se hacen igual.
-    [copiaDiaria_, podarVistos_, function () { apuntarConDatos_(abrirHoja_()); }, tareas.revisar, function () { tareas.sincronizar('tarea diaria'); }, tareas.cobrarPaypal, tareas.caducarReservas, tareas.recordarTurnos, function () { avisarCambios_(abrirHoja_()); }].forEach(bien);
+    [copiaDiaria_, podarVistos_, function () { apuntarConDatos_(abrirHoja_()); }, tareas.revisar, function () { tareas.sincronizar('tarea diaria'); }, tareas.cobrarPaypal, tareas.caducarReservas, tareas.caducarTienda, tareas.recordarPagosTienda, tareas.recordarTurnos, function () { avisarCambios_(abrirHoja_()); }].forEach(bien);
     limpiarCacheInfo_(CacheService.getScriptCache());
   } finally { c.releaseLock(); }
   // Los correos, con el candado suelto.
