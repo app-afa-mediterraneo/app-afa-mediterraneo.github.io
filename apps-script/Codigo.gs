@@ -18,6 +18,14 @@ function doGet() {
 
 function doPost(e) {
   var candado = null;
+  var cache = null;
+  var repetible = '';
+  var lang = 'es';
+  function guardarComprobar_() {
+    try {
+      cache.put(repetible, JSON.stringify({ ok: false, error: 'COMPROBAR', mensaje: lang === 'va' ? 'L’enviament anterior es va poder guardar en part. Comprova-ho abans de repetir-lo' : 'El envío anterior pudo guardarse en parte. Compruébalo antes de repetirlo' }), 600);
+    } catch (x) { /* sin caché */ }
+  }
   try {
     var texto = (e && e.postData && e.postData.contents) || '';
     if (!texto || texto.length > MAX_ADJUNTO) return fallo_('PETICION_INVALIDA', 'Petición no válida');
@@ -26,8 +34,9 @@ function doPost(e) {
     if (!p || typeof p !== 'object') return fallo_('PETICION_INVALIDA', 'Petición no válida');
     if (texto.length > MAX_PETICION && p.action !== 'junta.adjunto.subir') return fallo_('PETICION_INVALIDA', 'Petición no válida');
     if (!props_().getProperty('HOJA_ID')) return fallo_('NO_INSTALADA', 'La app todavía no está instalada');
+    lang = p.data && p.data.lang === 'va' ? 'va' : 'es';
     var anonima = p.action === 'info.publica' && !p.token;
-    var cache = CacheService.getScriptCache();
+    cache = CacheService.getScriptCache();
     // La versión se lee antes que la hoja: si algo cambia entretanto, lo que se guarde ya nace caducado.
     // Lleva también el día: avisos, eventos y sorteos cambian solos al pasar la medianoche.
     var version = (cache.get('info_v') || '0') + '.' + Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyyMMdd');
@@ -45,7 +54,7 @@ function doPost(e) {
     if (tipo !== 'pub' && tipo !== 'opc' && !p.token) return fallo_('SESION_REQUERIDA', 'Entra en la app para continuar');
     if (!lectura) {
       candado = LockService.getScriptLock();
-      if (!candado.tryLock(20000)) { candado = null; return fallo_('OCUPADO', p.data && p.data.lang === 'va' ? 'Hi ha molta gent usant l’app. Prova-ho d’ací a un moment' : 'Hay mucha gente usando la app. Inténtalo en un momento'); }
+      if (!candado.tryLock(20000)) { candado = null; return fallo_('OCUPADO', lang === 'va' ? 'Hi ha molta gent usant l’app. Prova-ho d’ací a un moment' : 'Hay mucha gente usando la app. Inténtalo en un momento'); }
     }
     var env = crearEnv_(lectura); var api = AFALogica.crearApi(env);
     // Al abrir, la app pide de paso quién es: se añade a la respuesta, nunca a la caché, que comparten varias personas.
@@ -60,20 +69,22 @@ function doPost(e) {
       }
     }
     // Si la app repite un envío que ya se guardó (cortó la espera), se le devuelve la misma respuesta.
-    var repetible = !lectura && p.token && p.data && typeof p.data.peticion === 'string' && /^[a-z0-9]{8,40}$/.test(p.data.peticion) ? 'pet_' + p.data.peticion + '_' + String(p.token).slice(-24) : '';
+    repetible = !lectura && p.token && p.data && typeof p.data.peticion === 'string' && /^[a-z0-9]{8,40}$/.test(p.data.peticion) ? 'pet_' + p.data.peticion + '_' + String(p.token).slice(-24) : '';
     if (repetible) { var hecha = cache.get(repetible); if (hecha) return ContentService.createTextOutput(hecha).setMimeType(ContentService.MimeType.JSON); }
     var r = api.ejecutar(p);
     if (p.action === 'campana.panel' && r.ok && !r.data.privado) { try { guardarTrozos_(cache, 'panel', versionPanel, JSON.stringify(r), 600); } catch (x) { /* sin caché */ } }
-    if (repetible && r.ok) { try { cache.put(repetible, JSON.stringify(r), 600); } catch (x) { /* demasiado grande: no se guarda */ } }
     // Con un fallo a medias no consta qué se llegó a escribir: el reintento avisa en vez de repetirlo (un cobro no se anota dos veces).
-    if (repetible && r.error === 'ERROR_INTERNO') cache.put(repetible, JSON.stringify({ ok: false, error: 'COMPROBAR', mensaje: p.data.lang === 'va' ? 'L’enviament anterior es va poder guardar en part. Comprova-ho abans de repetir-lo' : 'El envío anterior pudo guardarse en parte. Compruébalo antes de repetirlo' }), 600);
+    if (repetible && r.error === 'ERROR_INTERNO') guardarComprobar_();
     if (!lectura) {
-      SpreadsheetApp.flush(); if (env.db.cambiaLoPublico()) limpiarCacheInfo_(cache);
+      SpreadsheetApp.flush();
+      if (repetible && r.ok) { try { cache.put(repetible, JSON.stringify(r), 600); } catch (x) { /* demasiado grande: no se guarda */ } }
+      if (env.db.cambiaLoPublico()) limpiarCacheInfo_(cache);
       // La beta se enciende en Configuración: el panel guardado para todo el mundo deja de valer.
       if (p.action === 'junta.config.guardar') cache.put('panel_v', String(Date.now()), 21600);
       // Los correos salen con el candado ya suelto: mientras tanto la app sigue atendiendo.
       candado.releaseLock(); candado = null;
       r = api.terminar(r, turno_);
+      if (repetible && r.ok) { try { cache.put(repetible, JSON.stringify(r), 600); } catch (x) { /* demasiado grande: no se guarda */ } }
     }
     if (r.error === 'PESTANA_PERDIDA' || (p.action === 'lote' && r.ok && r.data.some(function (x) { return x.error === 'PESTANA_PERDIDA'; }))) avisarPerdida_();
     var salida = JSON.stringify(r);
@@ -81,6 +92,7 @@ function doPost(e) {
     if (nivelInfo && r.ok && !(r.data && r.data.incompleto)) { try { guardarTrozos_(cache, nivelInfo, version, salida, 3600); } catch (x) { /* sin caché */ } }
     return ContentService.createTextOutput(conQuien_(salida, quien)).setMimeType(ContentService.MimeType.JSON);
   } catch (x) {
+    if (repetible && cache) { try { if (!cache.get(repetible)) guardarComprobar_(); } catch (e2) { /* sin caché */ } }
     console.error(x && x.stack ? x.stack : x);
     return fallo_('ERROR_INTERNO', 'Ha habido un error. Inténtalo de nuevo');
   } finally {

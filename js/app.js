@@ -251,9 +251,9 @@
   AFA.adjunto = function (valor) {
     var m = /^(img|pdf):([A-Za-z0-9_-]+)$/.exec(String(valor || ''))
     if (!m) return null
-    if (m[1] === 'pdf') return h('p', {}, h('a', { class: 'btn btn-secundario', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener' }, AFA.t('Obrir el PDF', 'Abrir el PDF')))
+    if (m[1] === 'pdf') return h('p', {}, h('a', { class: 'btn btn-secundario', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener noreferrer' }, AFA.t('Obrir el PDF', 'Abrir el PDF')))
     var url = 'https://drive.google.com/thumbnail?id=' + m[2] + '&sz=w1600'
-    return h('a', { class: 'adjunto', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener' }, h('img', { src: url, alt: AFA.t('Cartell', 'Cartel'), loading: 'lazy', referrerpolicy: 'no-referrer' }))
+    return h('a', { class: 'adjunto', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener noreferrer' }, h('img', { src: url, alt: AFA.t('Cartell', 'Cartel'), loading: 'lazy', referrerpolicy: 'no-referrer' }))
   }
 
   ui.formulario = function (campos, textoEnviar, onSubmit, variante) {
@@ -677,7 +677,7 @@
     var previa = clave && cache[clave]
     if (!yo && previa && Date.now() - previa.t < 60000) return previa.p.then(copia)
     // Los datos de la familia (cuota, pagos) no se enseñan caducados.
-    var viejo = action === 'info.publica' && previa && Date.now() - previa.t < (location.hash.indexOf('#/junta') === 0 ? 600000 : VIGENCIA_PUBLICO)
+    var viejo = action === 'info.publica' && previa && previa.ok && Date.now() - previa.t < (location.hash.indexOf('#/junta') === 0 ? 600000 : VIGENCIA_PUBLICO)
     var usado = token
     var peticion = { action: action, token: token || undefined, data: Object.assign({}, data, { lang: AFA.lang }) }
     var escribe = !SOLO_LECTURA.test(action)
@@ -730,8 +730,12 @@
       p.then(function (d) {
         if (cache[clave] !== previa) return
         cache[clave] = { t: Date.now(), p: Promise.resolve(d), ok: true }
-        // Si lo nuevo no es lo que se está viendo, se repinta.
-        previa.p.then(function (antes) { if (JSON.stringify(antes) !== JSON.stringify(d) && !ocupado()) pintar(true) })
+        var turnoAntes = turno
+        // Con «yo», espera a que confirmarSesion actualice la sesión (evita repintar antes con la sesión vieja o dos veces).
+        var trasSesion = yo ? Promise.resolve().then(function () {}).then(function () {}).then(function () {}) : Promise.resolve()
+        trasSesion.then(function () { return previa.p }).then(function (antes) {
+          if (turno === turnoAntes && JSON.stringify(antes) !== JSON.stringify(d) && !ocupado()) pintar(true)
+        })
       }, function () { previa.t = t0 })
       return yo ? p.then(function () { return quien }) : previa.p.then(copia)
     }
@@ -862,7 +866,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v39'
+  var VERSION = 'v40'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)
@@ -877,10 +881,10 @@
     if (enviando || ruta().id === 'acceso' || document.querySelector('dialog[open]')) return true
     return escrito()
   }
-  // Hay algo escrito o elegido que se perdería al repintar.
+  // Hay algo escrito o elegido que se perdería al repintar (los filtros de un listado no son un formulario).
   function escrito() {
     return Array.prototype.some.call(document.querySelectorAll('input, textarea, select'), function (e) {
-      if (e.type === 'search') return false
+      if (e.type === 'search' || (e.closest && e.closest('.adm-barra, .exp-filtros'))) return false
       if (e.type === 'checkbox' || e.type === 'radio') return e.checked !== e.defaultChecked
       if (e.tagName === 'SELECT') return Array.prototype.some.call(e.options, function (o, i) { return o.selected !== (o.defaultSelected || (i === 0 && !e.querySelector('option[selected]'))) })
       return e.value !== e.defaultValue
@@ -1076,25 +1080,34 @@
 
   /* ---------- Tirar hacia abajo para actualizar (móvil) ---------- */
   function tirarParaActualizar() {
+    var x0 = null
     var y0 = null
     var marca = document.getElementById('tirar')
     var tirado = 0
+    function ocultar() { marca.style.transform = ''; marca.style.opacity = 0 }
+    function fin(recargar) {
+      // Con un formulario en pantalla no se recarga: se perdería lo escrito.
+      if (recargar && y0 != null && tirado > 60 && scrollY <= 0 && !document.querySelector('#principal form') && !ocupado()) { cache = envejecer(cache, Date.now()); pintar() }
+      x0 = y0 = null; tirado = 0; ocultar()
+    }
     marca.appendChild(icono('actualizar'))
     addEventListener('touchstart', function (e) {
-      y0 = scrollY <= 0 && e.touches.length === 1 && !document.querySelector('dialog[open]') ? e.touches[0].clientY : null
+      var ok = scrollY <= 0 && e.touches.length === 1 && !document.querySelector('dialog[open]')
+      x0 = ok ? e.touches[0].clientX : null
+      y0 = ok ? e.touches[0].clientY : null
       tirado = 0
     }, { passive: true })
     addEventListener('touchmove', function (e) {
-      if (y0 == null) return
-      tirado = Math.min(90, (e.touches[0].clientY - y0) / 2.2)
+      if (y0 == null || !e.touches.length) return
+      var dx = e.touches[0].clientX - x0
+      var dy = e.touches[0].clientY - y0
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) { x0 = y0 = null; tirado = 0; ocultar(); return }
+      tirado = Math.min(90, dy / 2.2)
       if (tirado > 8 && scrollY <= 0) { marca.style.transform = 'translate(-50%,' + tirado + 'px) rotate(' + tirado * 3 + 'deg)'; marca.style.opacity = tirado / 60 }
+      else ocultar()
     }, { passive: true })
-    addEventListener('touchend', function () {
-      // Con un formulario en pantalla no se recarga: se perdería lo escrito.
-      if (y0 != null && tirado > 60 && scrollY <= 0 && !document.querySelector('#principal form') && !ocupado()) { cache = envejecer(cache, Date.now()); pintar() }
-      y0 = null
-      marca.style.transform = ''; marca.style.opacity = 0
-    })
+    addEventListener('touchend', function () { fin(true) })
+    addEventListener('touchcancel', function () { fin(false) })
   }
 
   /* ---------- Instalación ---------- */

@@ -2368,7 +2368,7 @@
       // Un escrito OCULTO puede llevar datos personales sin revisar: solo lo ve quien lo gestiona.
       if ((t === 'escritos' || t === 'reclamaciones') && !tieneCargo(s, GESTION)) filas = filas.filter((x) => x.audiencia !== 'OCULTO');
       // Quien no ha renovado sale como pendiente, aunque la hoja conserve el curso que pagó.
-      if (t === 'ventas_loteria' && !tieneCargo(s, GESTION)) filas = filas.map((x) => Object.assign({}, x, { contacto: '', vendedor: x.vendedor === s.email ? x.vendedor : '' }));
+      if (t === 'ventas_loteria' && !tieneCargo(s, GESTION)) filas = filas.map((x) => Object.assign({}, x, { contacto: '', vendedor: x.vendedor === s.email ? x.vendedor : '', ticket: x.vendedor === s.email ? x.ticket : '' }));
       if (t === 'familias') filas = filas.map((f) => Object.assign(familiaVista(f), { estado: debeCuota(f) ? 'PENDIENTE_PAGO' : f.estado }));
       if (t === 'encuestas') { const v = leer('encuestas_votos'); return filas.map((e) => Object.assign(e, { resultados: resultadosEncuesta(e, v) })); }
       if (['pedidos', 'inscripciones', 'papeletas'].indexOf(t) >= 0) {

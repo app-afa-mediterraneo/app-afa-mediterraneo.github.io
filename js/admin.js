@@ -814,11 +814,12 @@
       avisar(`${T('Apuntat', 'Apuntado')}: ${x.desde}-${x.hasta} · ${euros(x.importe)}`); recargar();
     });
     r.append(ui.tarjeta(T('He venut paperetes', 'He vendido papeletas'), f.nodo));
+    const idTicket = (v) => { const m = /^(?:img|pdf):([A-Za-z0-9_-]{5,100})$/.exec(texto(v)); return m ? m[1] : ''; };
     const l = listado({
       filas: ventas.slice().sort(porFecha), busca: (v) => [v.comprador, v.contacto, v.vendedor, String(v.desde)], vacio: T('Encara no hi ha vendes en mà.', 'Todavía no hay ventas en mano.'),
       pie: (vis) => { const ok = vis.filter((v) => v.estado === 'VALIDA'); return nota(`${ok.reduce((n, v) => n + num(v.cantidad), 0)} ${T('paperetes', 'papeletas')} · ${euros(ok.reduce((n, v) => n + num(v.importe), 0))}`); },
       item: (v) => itemDe(cab(`${v.desde}-${v.hasta} · ${v.cantidad}`, h('strong', {}, euros(v.importe))), sub(bi(so.get(texto(v.sorteoId)), 'nombre'), etq(v.metodo), v.comprador, v.contacto), sub(fecha(v.fecha), v.vendedor),
-        acciones(insignia(v.estado), v.ticket && h('a', { class: 'btn btn-secundario', href: 'https://drive.google.com/file/d/' + texto(v.ticket).split(':')[1] + '/view', target: '_blank', rel: 'noopener' }, T('Vore el tiquet', 'Ver el ticket')),
+        acciones(insignia(v.estado), idTicket(v.ticket) && h('a', { class: 'btn btn-secundario', href: 'https://drive.google.com/file/d/' + idTicket(v.ticket) + '/view', target: '_blank', rel: 'noopener noreferrer' }, T('Vore el tiquet', 'Ver el ticket')),
           v.estado === 'VALIDA' && (PERMISO.familias() || v.vendedor) && btn(T('Anul·lar', 'Anular'), () => confirmar(T('Anul·lar la venda', 'Anular la venta'), `${v.desde}-${v.hasta} · ${euros(v.importe)}`, T('Anul·lar', 'Anular'), async () => { await AFA.api('junta.loteria.venta.anular', { id: v.id }); recargar(); }, 'peligro'), 'secundario'))),
     });
     r.append(ui.tarjeta(T('Vendes en mà', 'Ventas en mano'), l.nodo));

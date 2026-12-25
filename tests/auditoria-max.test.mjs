@@ -476,3 +476,512 @@ test('Codigo.gs cachea info.publica 1 h, frena visto() con caché y poda en tare
   const diaria = gs.split('function tareaDiaria() {')[1].split('function podarVistos_() {')[0];
   assert.ok(diaria.includes('podarVistos_'), 'tareaDiaria debe ejecutar podarVistos_');
 });
+
+// ---------- Auditoría v40: seguridad, lógica, rendimiento y móvil ----------
+import vm from 'node:vm';
+
+function crearDomSimulado(opciones = {}) {
+  class NodoTexto {
+    constructor(t) { this.nodeType = 3; this.data = String(t); this.parentNode = null; }
+    get textContent() { return this.data; }
+    set textContent(v) { this.data = String(v ?? ''); }
+    remove() { if (this.parentNode) this.parentNode._quitar(this); }
+  }
+  const casaSimple = (n, s) => {
+    if (!n || n.nodeType !== 1) return false;
+    s = s.trim();
+    if (s === 'dialog[open]') return n.tagName === 'DIALOG' && !!n.open;
+    if (s === 'option[selected]') return n.tagName === 'OPTION' && n.hasAttribute('selected');
+    if (s === 'input.codigo') return n.tagName === 'INPUT' && n.classList.contains('codigo');
+    if (s.startsWith('#')) return n.id === s.slice(1);
+    if (s.startsWith('.')) return n.classList.contains(s.slice(1));
+    return n.tagName === s.toUpperCase();
+  };
+  const casa = (n, sel) => sel.split(',').some((parte) => {
+    const trozos = parte.trim().split(/\s+/);
+    let cur = n;
+    if (!casaSimple(cur, trozos[trozos.length - 1])) return false;
+    for (let i = trozos.length - 2; i >= 0; i--) {
+      cur = cur.parentNode;
+      while (cur && !casaSimple(cur, trozos[i])) cur = cur.parentNode;
+      if (!cur) return false;
+    }
+    return true;
+  });
+  class Elemento {
+    constructor(tag) {
+      this.nodeType = 1;
+      this.tagName = String(tag).toUpperCase();
+      this.id = '';
+      this.className = '';
+      this.dataset = {};
+      this.attrs = {};
+      this.oyentes = {};
+      this.childNodes = [];
+      this.parentNode = null;
+      this.hidden = false;
+      this.disabled = false;
+      this.required = false;
+      this.open = false;
+      this.type = this.tagName === 'BUTTON' ? 'submit' : '';
+      this.name = '';
+      this._val = '';
+      this.defaultValue = '';
+      this.checked = false;
+      this.defaultChecked = false;
+      this._sel = false;
+      this.defaultSelected = false;
+      const st = {};
+      this.style = new Proxy(st, {
+        get: (o, k) => (k === 'setProperty' ? (p, v) => { o[p] = String(v); } : (o[k] ?? '')),
+        set: (o, k, v) => { o[k] = String(v ?? ''); return true; },
+      });
+      this.classList = {
+        _s: () => new Set(String(this.className || '').split(/\s+/).filter(Boolean)),
+        add: (...cs) => { const s = this.classList._s(); cs.forEach((c) => c && s.add(c)); this.className = [...s].join(' '); },
+        remove: (...cs) => { const s = this.classList._s(); cs.forEach((c) => s.delete(c)); this.className = [...s].join(' '); },
+        contains: (c) => this.classList._s().has(c),
+        toggle: (c, f) => { const s = this.classList._s(); const on = f === undefined ? !s.has(c) : !!f; on ? s.add(c) : s.delete(c); this.className = [...s].join(' '); return on; },
+      };
+    }
+    get isConnected() { let p = this; while (p.parentNode) p = p.parentNode; return p.tagName === 'DOCUMENT' || p.tagName === 'BODY'; }
+    get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
+    get parentElement() { return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null; }
+    get options() { return this.tagName === 'SELECT' ? this.children.filter((c) => c.tagName === 'OPTION') : []; }
+    get selected() {
+      if (this.tagName !== 'OPTION') return this._sel;
+      const p = this.parentNode;
+      if (p && p.tagName === 'SELECT' && !p.options.some((o) => o._sel)) return p.options[0] === this;
+      return this._sel;
+    }
+    set selected(v) { this._sel = !!v; }
+    get selectedIndex() { return this.options.findIndex((o) => o.selected); }
+    get value() {
+      if (this.tagName === 'SELECT') { const o = this.options.find((x) => x.selected); return o ? o.value : ''; }
+      return this._val;
+    }
+    set value(v) {
+      const s = v == null ? '' : String(v);
+      if (this.tagName === 'SELECT') {
+        let hit = false;
+        this.options.forEach((o) => { o._sel = !hit && o.value === s; if (o._sel) hit = true; });
+        if (!hit) this.options.forEach((o) => { o._sel = false; });
+      } else this._val = s;
+    }
+    get elements() { return this.querySelectorAll('input, select, textarea, button'); }
+    get textContent() { return this.childNodes.map((c) => c.textContent).join(''); }
+    set textContent(v) { this.replaceChildren(...(v === '' || v == null ? [] : [new NodoTexto(v)])); }
+    _quitar(c) { const i = this.childNodes.indexOf(c); if (i >= 0) { this.childNodes.splice(i, 1); c.parentNode = null; } }
+    appendChild(c) {
+      if (!c) return c;
+      if (c.parentNode) c.parentNode._quitar(c);
+      c.parentNode = this;
+      this.childNodes.push(c);
+      return c;
+    }
+    append(...xs) { xs.forEach((x) => { if (x != null) this.appendChild(x instanceof Elemento || x instanceof NodoTexto ? x : new NodoTexto(x)); }); }
+    replaceChildren(...xs) { this.childNodes.slice().forEach((c) => { c.parentNode = null; }); this.childNodes = []; this.append(...xs); }
+    remove() { if (this.parentNode) this.parentNode._quitar(this); }
+    setAttribute(k, v) {
+      this.attrs[k] = String(v);
+      if (k === 'id') this.id = String(v);
+      if (k === 'class') this.className = String(v);
+      if (k === 'href') this.href = String(v);
+      if (k === 'name') this.name = String(v);
+      if (k === 'type') this.type = String(v);
+    }
+    getAttribute(k) { return k === 'id' ? this.id : k === 'class' ? this.className : (this.attrs[k] ?? null); }
+    removeAttribute(k) { delete this.attrs[k]; }
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k); }
+    addEventListener(t, fn) { (this.oyentes[t] = this.oyentes[t] || []).push(fn); }
+    removeEventListener(t, fn) { this.oyentes[t] = (this.oyentes[t] || []).filter((x) => x !== fn); }
+    dispatchEvent(ev) {
+      ev.target = ev.target || this;
+      ev.currentTarget = this;
+      ev.preventDefault = ev.preventDefault || (() => { ev.defaultPrevented = true; });
+      (this.oyentes[ev.type] || []).slice().forEach((fn) => fn.call(this, ev));
+      return !ev.defaultPrevented;
+    }
+    click() { this.dispatchEvent({ type: 'click' }); }
+    focus() {}
+    select() {}
+    scrollIntoView() {}
+    showModal() { this.open = true; }
+    close() { if (!this.open) return; this.open = false; this.dispatchEvent({ type: 'close' }); }
+    closest(sel) { let cur = this; while (cur && cur.nodeType === 1) { if (casa(cur, sel)) return cur; cur = cur.parentNode; } return null; }
+    querySelectorAll(sel) {
+      const out = [];
+      const rec = (n) => { n.children.forEach((c) => { if (casa(c, sel)) out.push(c); rec(c); }); };
+      rec(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  }
+  class ElementoLI extends Elemento {}
+  const doc = new Elemento('document');
+  const head = doc.appendChild(new Elemento('head'));
+  const body = doc.appendChild(new Elemento('body'));
+  doc.documentElement = { lang: 'es', clientWidth: 375 };
+  doc.head = head;
+  doc.body = body;
+  doc.adoptedStyleSheets = [];
+  doc.visibilityState = 'visible';
+  doc.createElement = (t) => (String(t).toLowerCase() === 'li' ? new ElementoLI('li') : new Elemento(t));
+  doc.createElementNS = (_, t) => new Elemento(t);
+  doc.createTextNode = (t) => new NodoTexto(t);
+  doc.getElementById = (id) => doc.querySelector('#' + id);
+  ['cinta', 'cabecera', 'principal', 'barra', 'lateral', 'avisos-flotantes', 'tirar', 'saltar'].forEach((id) => {
+    const e = doc.createElement('div'); e.id = id; body.appendChild(e);
+  });
+  const ls = {};
+  Object.assign(ls, opciones.localStorage || {});
+  const winOyentes = {};
+  let hashActual = opciones.hash || '#/inicio';
+  let stateActual = null;
+  const location = {
+    protocol: 'https:', origin: 'https://app-afa-mediterraneo.github.io', pathname: '/', search: opciones.search || '',
+    get href() { return this.origin + this.pathname + this.search + hashActual; },
+    get hash() { return hashActual; },
+    set hash(v) { const nuevo = v.startsWith('#') ? v : '#' + v; if (nuevo === hashActual) return; hashActual = nuevo; (winOyentes.hashchange || []).slice().forEach((f) => f({ type: 'hashchange' })); },
+    assign(u) { this.asignada = u; },
+    reload() { this.recargada = true; },
+  };
+  const history = {
+    get state() { return stateActual; },
+    replaceState(s, _, url) { stateActual = s; if (url && url.startsWith('#')) hashActual = url; },
+    back() {},
+  };
+  const ctx = vm.createContext({
+    Node: Elemento, HTMLLIElement: ElementoLI, CSSStyleSheet: class { replaceSync() {} },
+    MutationObserver: class { observe() {} disconnect() {} },
+    URL, URLSearchParams, TextDecoder, Intl, Blob, AbortController, Math, Date, JSON, Promise, Object, Array, String, Number, Boolean, RegExp, Map, Set, Error,
+    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isNaN,
+    console: { log() {}, warn() {}, error() {} },
+    setTimeout: (fn) => { if (opciones.ejecutarTimers) fn(); return 1; }, clearTimeout() {},
+    scrollY: 0,
+    matchMedia: () => ({ matches: false }),
+    navigator: { standalone: false, clipboard: { writeText: async () => {} } },
+    localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } },
+    sessionStorage: { getItem: () => null, setItem() {} },
+    document: doc, location, history,
+    fetch: opciones.fetch || (async () => ({ ok: true, text: async () => JSON.stringify({ ok: true, data: {} }) })),
+    AFA_CONFIG: opciones.config || { apiUrl: 'https://script.google.com/macros/s/ficticio/exec' },
+    AFAQR: { crear: () => ({ size: 1, get: () => false }) },
+    addEventListener: (t, fn) => { (winOyentes[t] = winOyentes[t] || []).push(fn); },
+    removeEventListener: (t, fn) => { winOyentes[t] = (winOyentes[t] || []).filter((x) => x !== fn); },
+    scrollTo() {},
+  });
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  ctx._disparar = (t, ev = {}) => (winOyentes[t] || []).slice().forEach((fn) => fn(Object.assign({ type: t }, ev)));
+  ctx._ls = ls;
+  return ctx;
+}
+const esperar = () => new Promise((r) => setImmediate(r));
+
+test('v40: compartir reclamación en Junta no falla por ReferenceError y protege las de solo socias', async () => {
+  const ctx = crearDomSimulado();
+  vm.runInContext(web('app.js'), ctx);
+  vm.runInContext(web('expedientes.js'), ctx);
+
+  const compartidos = [];
+  ctx.AFA.sesion = { email: 'secre@ejemplo.test', rol: 'junta', cargo: 'Secretaría', todo: false };
+  ctx.AFA.urlApp = 'https://app-afa-mediterraneo.github.io/';
+  ctx.AFA.ui.compartir = (titulo, texto, ops) => { compartidos.push({ titulo, texto, ops }); };
+  const datos = {
+    escritos: [{ id: 'e1', n: '1', fecha: '2026-11-10', frente: 'Climatización', asunto: 'Escrito clima', estado: 'PENDIENTE', audiencia: 'SOCIOS' }],
+    reclamaciones: [
+      { id: 'r1', frente: 'Climatización', titulo_es: 'Clima aulas', situacion_es: 'Detalle interno socias', siguiente_paso_es: 'Reunión', audiencia: 'SOCIOS', actualizado: '2026-12-01' },
+      { id: 'r2', frente: 'Patio', titulo_es: 'Sombra patio', situacion_es: 'Detalle público', audiencia: 'PUBLICO', actualizado: '2026-12-02' },
+    ],
+  };
+  ctx.AFA.api = async (action, d) => (action === 'escritos.listar' ? datos : datos[d.tabla]);
+  ctx.AFA.iniciar();
+
+  // Vista Junta: pulsar Compartir en ambas reclamaciones no lanza ReferenceError y marca soloSocios cuando toca.
+  ctx.AFA.ir('junta-escritos');
+  await esperar(); await esperar();
+  const botonesJunta = ctx.document.getElementById('principal').querySelectorAll('button').filter((b) => b.textContent === 'Compartir');
+  assert.equal(botonesJunta.length, 2);
+  botonesJunta[0].click();
+  botonesJunta[1].click();
+  assert.equal(compartidos.length, 2);
+  assert.equal(compartidos[0].ops && compartidos[0].ops.soloSocios, true);
+  assert.ok(compartidos[0].texto.includes('#/escritos?frente=Climatizaci%C3%B3n'));
+  assert.equal(compartidos[1].ops && compartidos[1].ops.soloSocios, false);
+
+  // Vista Familia con filtro inicial: también protege soloSocios y los controles nacen con su valor por defecto.
+  compartidos.length = 0;
+  ctx.AFA.ir('escritos', { frente: 'climatizacion' });
+  await esperar(); await esperar();
+  const botonesFam = ctx.document.getElementById('principal').querySelectorAll('button').filter((b) => b.textContent === 'Compartir');
+  botonesFam[0].click();
+  botonesFam[1].click();
+  assert.equal(compartidos[0].ops && compartidos[0].ops.soloSocios, false, 'la más reciente es PUBLICO');
+  assert.equal(compartidos[1].ops && compartidos[1].ops.soloSocios, true, 'la segunda es SOCIOS');
+  const selFrente = ctx.document.getElementById('principal').querySelector('select');
+  assert.ok(selFrente.options.every((o) => o.selected === o.defaultSelected), 'control() debe fijar defaultSelected');
+  assert.match(web('expedientes.js'), /max-height:88dvh/);
+  assert.match(web('expedientes.js'), /safe-area-inset-bottom/);
+});
+
+test('v40: importar censo descarta columnas sensibles en el navegador y eventos avisan si falta el IBAN', async () => {
+  const ctx = crearDomSimulado();
+  vm.runInContext(web('app.js'), ctx);
+  vm.runInContext(web('participacion.js'), ctx);
+  ctx.AFA.sesion = { email: 'secre@ejemplo.test', rol: 'junta', cargo: 'Secretaría', todo: false };
+  let enviado = '';
+  ctx.AFA.api = async (action, d) => {
+    if (action === 'junta.socios.importar') { enviado = d.texto; return { altas: 1, existentes: 0, marcadas: 0, errores: [] }; }
+    if (action === 'info.publica') return { config: {}, eventos: [{ id: 'ev1', titulo_es: 'Cena', fecha: '2099-05-10', inscripcion: 'SI', precio: 5, plazas: 20 }] };
+    if (action === 'familia.mia') return { asistentes: [{ id: 'as1', eventoId: 'ev1', estado: 'APUNTADO', personas: 1, importe: 5 }], pagos: [{ id: 'p1', tipo: 'EVENTO', refId: 'as1', metodo: 'TRANSFERENCIA', estado: 'PENDIENTE', importe: 5, referencia: 'AFA-EV' }] };
+    if (action === 'pago.datos') return { titular: 'AFA CEIP Mediterráneo', iban: '' };
+    return {};
+  };
+  ctx.AFA.iniciar();
+
+  // 1) Censo con Pagada + Apellidos + IBAN + Observaciones: las columnas extra no salen del navegador.
+  ctx.AFA.ir('junta-importar-socios');
+  await esperar(); await esperar();
+  const area = ctx.document.getElementById('principal').querySelector('textarea');
+  area.value = 'Correo;Nombre;Apellidos;Teléfono;Pagada;IBAN;Observaciones\nana@ejemplo.test;Ana;Ficticia Mar;600111222;SI;ES9900000000000000000000;Dato médico ficticio';
+  ctx.document.getElementById('principal').querySelectorAll('button').find((b) => b.textContent === 'Revisar').click();
+  ctx.document.getElementById('principal').querySelectorAll('button').find((b) => b.textContent === 'Importar').click();
+  await esperar();
+  assert.ok(enviado && !enviado.includes('ES990000') && !enviado.includes('Dato médico') && !enviado.toLowerCase().includes('iban'), 'no debe enviar columnas extra: ' + enviado);
+  assert.ok(enviado.includes('Ana Ficticia Mar'), 'une Nombre y Apellidos: ' + enviado);
+  const m = mundo();
+  const r = m.ok('junta.socios.importar', { texto: enviado }, m.secre());
+  assert.equal(r.altas, 1);
+  assert.equal(m.T.familias.find((f) => f.email === 'ana@ejemplo.test').estado, 'SOCIA');
+
+  // 2) Lista sin cabecera cuyo primer correo empieza por «pagado@» no entra por error como censo crudo.
+  enviado = '';
+  area.value = 'pagado@ejemplo.test;Familia Ficticia;600111333;Nota privada que no debe salir';
+  ctx.document.getElementById('principal').querySelectorAll('button').find((b) => b.textContent === 'Revisar').click();
+  ctx.document.getElementById('principal').querySelectorAll('button').find((b) => b.textContent === 'Importar').click();
+  await esperar();
+  assert.ok(enviado && !enviado.includes('Nota privada'), 'no debe filtrar notas en lista sin cabecera: ' + enviado);
+
+  // 3) Diálogo de transferencia en eventos sin IBAN configurado muestra aviso claro.
+  ctx.AFA.ir('inscripciones-eventos');
+  await esperar(); await esperar();
+  ctx.document.getElementById('principal').querySelectorAll('button').find((b) => b.textContent === 'Ver cómo pagar').click();
+  await esperar(); await esperar();
+  const dlg = ctx.document.querySelector('dialog[open]');
+  assert.ok(dlg && /todavía no ha puesto la cuenta/i.test(dlg.textContent), dlg && dlg.textContent);
+});
+
+test('v40: un Vocal no ve el ticket de ventas ajenas y el enlace al ticket valida el identificador de Drive', () => {
+  const m = mundo(); const presi = m.presi(); const vocal = m.vocal();
+  const s = sorteoVirtual(m, presi);
+  m.ok('junta.loteria.venta', { sorteoId: s.id, desde: 501, cantidad: 1, metodo: 'DATAFONO', ticket: 'img:tiquetAjeno123' }, presi);
+  m.ok('junta.loteria.venta', { sorteoId: s.id, desde: 502, cantidad: 1, metodo: 'DATAFONO', ticket: 'img:tiquetPropio45' }, vocal);
+  const paraVocal = m.ok('junta.listar', { tabla: 'ventas_loteria' }, vocal);
+  assert.equal(paraVocal.find((v) => v.desde === 501).ticket, '');
+  assert.equal(paraVocal.find((v) => v.desde === 502).ticket, 'img:tiquetPropio45');
+  assert.equal(m.ok('junta.listar', { tabla: 'ventas_loteria' }, presi).find((v) => v.desde === 501).ticket, 'img:tiquetAjeno123');
+
+  const adminSrc = web('admin.js');
+  assert.doesNotMatch(adminSrc, /texto\(v\.ticket\)\.split\(':'\)\[1\]/, 'admin.js debe validar el id del ticket antes de formar la URL');
+  assert.match(adminSrc, /noopener noreferrer/);
+});
+
+test('v40: Codigo.gs no guarda ok:true en la caché de idempotencia si SpreadsheetApp.flush() falla', () => {
+  const codigo = readFileSync(new URL('../apps-script/Codigo.gs', import.meta.url), 'utf8');
+  const logica = readFileSync(new URL('../apps-script/Logica.gs', import.meta.url), 'utf8');
+  const cache = {}; const props = { HOJA_ID: 'h1', SECRETO: 'sec1', SECRETO_SESION: 'sec2' }; const hojas = {};
+  for (const [t, cols] of Object.entries(globalThis.AFALogica.TABLAS)) {
+    const c = [cols.slice()];
+    hojas[t] = {
+      c, gid: Object.keys(hojas).length + 1,
+      getName: () => t, getSheetId: () => hojas[t].gid, getMaxRows: () => 200, getMaxColumns: () => Math.max(26, cols.length + 5),
+      getLastRow: () => c.length, getLastColumn: () => Math.max(1, ...c.map((r) => r.length)),
+      getDataRange: () => ({ getValues: () => c.map((r) => r.slice()) }),
+      getRange: (f, col, a = 1, b = 1) => ({
+        getValues: () => Array.from({ length: a }, (_, i) => Array.from({ length: b }, (_, j) => (c[f - 1 + i] || [])[col - 1 + j] ?? '')),
+        getValue: () => ((c[f - 1] || [])[col - 1] ?? ''),
+        setValues: (v) => { v.forEach((r, i) => { while (c.length < f + i) c.push([]); r.forEach((x, j) => { c[f - 1 + i][col - 1 + j] = typeof x === 'string' ? x.replace(/^'/, '') : x; }); }); },
+        setNumberFormat() { return this; }, setNumberFormats() { return this; }, setValue(v) { this.setValues([[v]]); return this; },
+      }),
+      insertRowsAfter() {}, insertColumnsAfter() {},
+    };
+  }
+  hojas.config.c.push(['curso', 'curso', '2026-27', '']);
+  hojas.junta.c.push(['j1', 'junta@ejemplo.test', 'Junta', 'Presidencia']);
+  let fallaFlush = true;
+  const ss = { getSpreadsheetTimeZone: () => 'Europe/Madrid', getSheetByName: (n) => hojas[n] || null, getSheets: () => Object.values(hojas) };
+  const ctx = vm.createContext({
+    console: { log() {}, error() {} },
+    SpreadsheetApp: { openById: () => ss, flush: () => { if (fallaFlush) throw new Error('Fallo temporal de Sheets'); } },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = String(v); } }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    ContentService: { MimeType: { JSON: 'JSON' }, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },
+    Utilities: { getUuid: () => randomBytes(16).toString('hex'), Charset: { UTF_8: 'utf8' }, computeHmacSha256Signature: (t, k) => [...createHmac('sha256', k).update(t, 'utf8').digest()].map((x) => (x > 127 ? x - 256 : x)), formatDate: (d) => d.toISOString().slice(0, 10) },
+  });
+  vm.runInContext(logica, ctx); vm.runInContext(codigo, ctx);
+  const t = Date.now();
+  const hex = Buffer.from('junta@ejemplo.test').toString('latin1').split('').map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  const cuerpo = `v2.${hex}.${t}.${t + 3600000}.1`;
+  const tk = `${cuerpo}.${createHmac('sha256', props.SECRETO_SESION).update('TOKEN|' + cuerpo).digest('hex')}`;
+  const pedir = (peticion) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify({ action: 'junta.guardar', token: tk, data: { lang: 'es', peticion, tabla: 'avisos', fila: { titulo_es: 'Aviso prueba' } } }) } }).t);
+
+  const r1 = pedir('peticionfalla1');
+  assert.equal(r1.ok, false);
+  assert.equal(r1.error, 'ERROR_INTERNO');
+  fallaFlush = false;
+  const r2 = pedir('peticionfalla1');
+  assert.equal(r2.ok, false, 'no debe devolver ok:true si flush() falló');
+  assert.equal(r2.error, 'COMPROBAR');
+
+  const ok1 = pedir('peticionbien2');
+  assert.equal(ok1.ok, true);
+  const ok2 = pedir('peticionbien2');
+  assert.deepEqual(ok2, ok1);
+});
+
+test('v40: al arrancar con sesión y caché que cambian a la vez no repinta dos veces ni con la sesión vieja, ni falla si había una lectura en vuelo', async () => {
+  const sesionVieja = { email: 'a@ejemplo.test', rol: 'familia', familia: { id: 'f1', nombre: 'Familia A', estado: 'PENDIENTE_PAGO', socia: false, consentimiento: 'v1' } };
+  const sesionNueva = { email: 'a@ejemplo.test', rol: 'familia', familia: { id: 'f1', nombre: 'Familia A', estado: 'SOCIA', socia: true, consentimiento: 'v1' } };
+  const publicoGuardado = { t: Date.now() - 120000, d: { config: { curso: '2026-27' }, avisos: [{ id: 'av1', fecha: '2026-12-20', titulo_es: 'Viejo' }], eventos: [], sorteos: [], documentos: [] } };
+  const ctx = crearDomSimulado({
+    ejecutarTimers: false,
+    localStorage: {
+      afa_app_token: 'tok-ficticio',
+      afa_app_sesion: JSON.stringify(sesionVieja),
+      'afa_app_info.publicaes': JSON.stringify(publicoGuardado),
+    },
+    fetch: async (url) => {
+      if (String(url) === 'sw.js') return { ok: true, text: async () => '' };
+      const resp = {
+        ok: true,
+        data: { config: { curso: '2026-27' }, avisos: [{ id: 'av2', fecha: '2026-12-25', titulo_es: 'Nuevo' }], eventos: [], sorteos: [], documentos: [] },
+        sesion: sesionNueva,
+      };
+      return { ok: true, json: async () => resp, text: async () => JSON.stringify(resp) };
+    },
+  });
+  vm.runInContext(web('app.js'), ctx);
+  const pintadas = [];
+  ctx.AFA.pantalla('inicio', {
+    zona: 'familia', titulo: 'Inicio', icono: 'inicio', menu: true,
+    render: (c) => ctx.AFA.api('info.publica').then((d) => { pintadas.push([d.avisos[0].titulo_es, ctx.AFA.esSocia()]); c.append(d.avisos[0].titulo_es); }),
+  });
+  ctx.AFA.iniciar();
+  for (let i = 0; i < 6; i++) await esperar();
+  // 1.ª pintada al instante con lo guardado; 2.ª y única tras llegar el servidor, ya con socia=true (nunca ['Nuevo', false] ni triple pintada).
+  assert.deepEqual(pintadas, [['Viejo', false], ['Nuevo', true]]);
+
+  // Si una petición de info.publica sigue en vuelo (!ok) y falla, una llamada con yo:true no la trata como copia vieja resuelta.
+  ctx.AFA.limpiarCache();
+  let llamada = 0;
+  ctx.fetch = async () => {
+    llamada++;
+    const resp = llamada === 1
+      ? { ok: false, error: 'ERROR_INTERNO', mensaje: 'Fallo' }
+      : { ok: true, data: { config: { curso: '2026-27' }, avisos: [], eventos: [], sorteos: [], documentos: [] }, sesion: sesionNueva };
+    return { ok: true, json: async () => resp, text: async () => JSON.stringify(resp) };
+  };
+  let sinCapturar = false;
+  const onRej = () => { sinCapturar = true; };
+  process.on('unhandledRejection', onRej);
+  try {
+    const p1 = ctx.AFA.api('info.publica').catch(() => 'fallo1');
+    const p2 = ctx.AFA.api('info.publica', null, true);
+    assert.equal(await p1, 'fallo1');
+    const r2 = await p2;
+    await esperar();
+    assert.equal(r2.sesion.familia.socia, true);
+    assert.equal(sinCapturar, false, 'no debe dejar una promesa rechazada sin capturar');
+  } finally {
+    process.off('unhandledRejection', onRej);
+  }
+});
+
+test('v40: móvil: filtros de listado no bloquean cambio de idioma ni recarga, y tirar para actualizar limpia en touchcancel', async () => {
+  const ctx = crearDomSimulado();
+  vm.runInContext(web('app.js'), ctx);
+  ctx.AFA.pantalla('inicio', {
+    zona: 'familia', titulo: 'Inicio', icono: 'inicio', menu: true,
+    render(c) {
+      const barra = ctx.document.createElement('div'); barra.className = 'adm-barra';
+      const s1 = ctx.document.createElement('select');
+      ['', 'SOCIA'].forEach((v, i) => { const o = ctx.document.createElement('option'); o.value = v; o.defaultSelected = i === 0; s1.appendChild(o); });
+      barra.appendChild(s1);
+      const filtros = ctx.document.createElement('div'); filtros.className = 'exp-filtros';
+      const s2 = ctx.document.createElement('select');
+      ['', 'clima'].forEach((v, i) => { const o = ctx.document.createElement('option'); o.value = v; o.defaultSelected = i === 0; s2.appendChild(o); });
+      filtros.appendChild(s2);
+      c.append(barra, filtros);
+    },
+  });
+  ctx.AFA.iniciar();
+  await esperar();
+  const selects = ctx.document.getElementById('principal').querySelectorAll('select');
+  selects[0].value = 'SOCIA';
+  selects[1].value = 'clima';
+  ctx.AFA.ponerIdioma('va');
+  assert.equal(ctx.AFA.lang, 'va', 'cambiar un filtro de listado no debe abrir confirmación de pérdida de datos');
+  assert.equal(ctx.document.querySelector('dialog[open]'), null);
+
+  // Tirar para actualizar: touchcancel, subir de vuelta y arrastre horizontal ocultan el indicador.
+  const tirar = ctx.document.getElementById('tirar');
+  ctx._disparar('touchstart', { touches: [{ clientX: 100, clientY: 40 }] });
+  ctx._disparar('touchmove', { touches: [{ clientX: 102, clientY: 140 }] });
+  assert.ok(Number(tirar.style.opacity) > 0);
+  ctx._disparar('touchcancel', { touches: [] });
+  assert.equal(Number(tirar.style.opacity), 0, 'touchcancel debe ocultar #tirar');
+  assert.equal(tirar.style.transform, '');
+
+  ctx._disparar('touchstart', { touches: [{ clientX: 100, clientY: 40 }] });
+  ctx._disparar('touchmove', { touches: [{ clientX: 100, clientY: 140 }] });
+  ctx._disparar('touchmove', { touches: [{ clientX: 100, clientY: 45 }] });
+  assert.equal(Number(tirar.style.opacity), 0, 'subir el dedo de vuelta debe ocultar #tirar');
+
+  ctx._disparar('touchstart', { touches: [{ clientX: 50, clientY: 40 }] });
+  ctx._disparar('touchmove', { touches: [{ clientX: 190, clientY: 100 }] });
+  assert.equal(Number(tirar.style.opacity), 0, 'un gesto horizontal no debe activar tirar para actualizar');
+});
+
+test('v40: sw.js entrega la copia guardada si el servidor de archivos responde 502 o 503', async () => {
+  const oyentes = {};
+  const self = { addEventListener: (n, f) => { oyentes[n] = f; }, location: { origin: 'https://x' }, skipWaiting() {}, clients: { claim() {} } };
+  const guardadas = { 'https://x/js/app.js': 'COPIA_APP' };
+  const caches = { match: async (u) => guardadas[u], open: async () => ({ put: async () => {}, add: async () => {} }), keys: async () => [], delete: async () => {} };
+  const fallo503 = { ok: false, status: 503, redirected: false };
+  new Function('self', 'caches', 'fetch', 'setTimeout', 'clearTimeout', 'Request', 'Response', readFileSync(new URL('../sw.js', import.meta.url), 'utf8'))(
+    self, caches, async () => fallo503, () => 1, () => {}, class {}, { error: () => 'ERROR' }
+  );
+  let promesa;
+  oyentes.fetch({ request: { method: 'GET', url: 'https://x/js/app.js', mode: 'cors' }, respondWith: (p) => { promesa = p; }, waitUntil() {} });
+  assert.equal(await promesa, 'COPIA_APP');
+});
+
+test('v40: una familia NO_SOCIA que acepta la privacidad no acaba obligada a pagar la cuota, y renovar sin consentimiento redirige a alta', async () => {
+  const ctx = crearDomSimulado({ hash: '#/renovar' });
+  vm.runInContext(web('app.js'), ctx);
+  vm.runInContext(web('familia.js'), ctx);
+  let consentimiento = '';
+  const fam = () => ({ id: 'f1', ref: 'F-0001', nombre: 'Familia Lotería', email: 'lot@ejemplo.test', estado: 'NO_SOCIA', socia: false, curso: '2026-27', consentimiento });
+  ctx.AFA.sesion = { email: 'lot@ejemplo.test', rol: 'familia', familia: fam() };
+  ctx.AFA.api = async (action) => {
+    if (action === 'info.publica') return { config: { curso: '2026-27', cuota: '20' }, avisos: [], eventos: [], sorteos: [], documentos: [] };
+    if (action === 'familia.mia') return { familia: fam(), alumnos: [{ id: 'al1', nombre: 'Leo', apellidos: 'Mar Sol', etapa: 'PRIMARIA', nivel: 2, grupo: 'A' }], pagos: [], tutores: [] };
+    if (action === 'familia.alta') { consentimiento = 'v1 2026-12-25'; return fam(); }
+    if (action === 'auth.yo') return { email: 'lot@ejemplo.test', rol: 'familia', familia: fam() };
+    return {};
+  };
+  ctx.AFA.iniciar();
+  await esperar(); await esperar(); await esperar();
+  assert.equal(ctx.location.hash, '#/alta', 'renovar sin consentimiento debe llevar antes a #/alta');
+
+  const form = ctx.document.getElementById('principal').querySelector('form');
+  assert.ok(form, 'debe pintar el formulario de alta');
+  const check = form.querySelectorAll('input').find((i) => i.type === 'checkbox' && i.name === 'acepta');
+  check.checked = true;
+  form.dispatchEvent({ type: 'submit' });
+  await esperar(); await esperar(); await esperar();
+  assert.equal(ctx.location.hash, '#/inicio', 'NO_SOCIA no debe acabar en la pantalla de pago de cuota: ' + ctx.location.hash);
+});
+
