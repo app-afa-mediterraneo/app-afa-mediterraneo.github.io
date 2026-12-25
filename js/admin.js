@@ -781,6 +781,26 @@
     }) },
     { id: 'actividades', et: ['Activitats', 'Actividades'], pinta: (z) => gestor(z, 'actividades') });
 
+  const ROPA_AFA = [
+    { nombre_va: 'Xandall complet AFA (Blau Mediterrani i Grafit)', nombre_es: 'Chándal completo AFA (Azul Mediterráneo y Grafito)', precio: 30, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Jaqueta blau mediterrani amb detall arena + pantaló grafit sense cordons (norma EN 14682). Pre-reserva sense pagament fins a tancar el termini.', descripcion_es: 'Chaqueta azul mediterráneo con detalle arena + pantalón grafito sin cordones (norma EN 14682). Pre-reserva sin pago hasta cerrar el plazo.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_medio.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'Xandall complet AFA (Grafit — màxima resistència)', nombre_es: 'Chándal completo AFA (Grafito — máxima resistencia)', precio: 30, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Conjunt complet en grafit fosc amb vius en blau i coral, molt sofert per al pati. Sense cordons.', descripcion_es: 'Conjunto completo en grafito oscuro con vivos en azul y coral, muy sufrido para el patio. Sin cordones.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_oscuro.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'Dessuadora escolar AFA (Arena o Blau, sense cordons)', nombre_es: 'Sudadera escolar AFA (Arena o Azul, sin cordones)', precio: 18, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Dessuadora de coll redó amb el logo de l’AFA en el pit, còmoda i segura per a Infantil i Primària.', descripcion_es: 'Sudadera de cuello redondo con el logo del AFA en el pecho, cómoda y segura para Infantil y Primaria.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_claro.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'Samarreta tècnica Ed. Física AFA (Blau, Arena o Coral)', nombre_es: 'Camiseta técnica Ed. Física AFA (Azul, Arena o Coral)', precio: 10, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Teixit transpirable per a Educació Física i excursions amb el logo oficial de l’AFA.', descripcion_es: 'Tejido transpirable para Educación Física y excursiones con el logo oficial del AFA.', venta: 'SOLICITUD', adjunto: 'web:tienda/camiseta_verano.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'Malles escolars / Pantaló curt esportiu AFA', nombre_es: 'Mallas escolares / Pantalón corto deportivo AFA', precio: 12, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Cintura elàstica sense cordons en Blau Mediterrani o Grafit. Molt còmodes per a Educació Física i pati.', descripcion_es: 'Cintura elástica sin cordones en Azul Mediterráneo o Grafito. Muy cómodas para Educación Física y patio.', venta: 'SOLICITUD', adjunto: 'web:tienda/camiseta_verano.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'Motxilla de cordes / Bossa d’esport AFA', nombre_es: 'Mochila de cuerdas / Bolsa de deporte AFA', precio: 5, tallas: '', disponible: 'SI', descripcion_va: 'Bossa en Blau Mediterrani amb cordons en Coral Calma i logo de l’AFA. Ideal per a muda o excursions.', descripcion_es: 'Bolsa en Azul Mediterráneo con cordones en Coral Calma y logo del AFA. Ideal para muda o excursiones.', venta: 'SOLICITUD', adjunto: 'web:tienda/sudadera_mochila.jpg', fecha_limite: '2027-06-15' },
+  ];
+  const normProd = (s) => texto(s).toLowerCase().replace(/\s+/g, ' ');
+  const cargarRopa = (z) => gestor(z, 'productos', (filas, recargar) => {
+    const ya = new Set(filas.map((p) => normProd(p.nombre_es || p.nombre_va)));
+    const faltan = ROPA_AFA.filter((p) => !ya.has(normProd(p.nombre_es)));
+    if (!faltan.length) return null;
+    return btn(T(`Carregar roba esportiva AFA (${faltan.length} peces)`, `Cargar ropa deportiva AFA (${faltan.length} prendas)`), async () => {
+      for (const fila of faltan) await AFA.api('junta.guardar', { tabla: 'productos', fila });
+      avisar(T(`S’han afegit ${faltan.length} peces a la botiga.`, `Se han añadido ${faltan.length} prendas a la tienda.`));
+      recargar();
+    }, 'secundario', 'tienda');
+  });
+
   doble('junta-tienda', 'Botiga', 'Tienda', 'tienda',
     { id: 'pedidos', et: ['Comandes', 'Pedidos'], pinta: (z) => montar(z, () => Promise.all([listar('pedidos'), listar('productos'), listarO('familias')]), (r, [ped, prods, fams], recargar) => {
       const pr = indice(prods), fa = indice(fams);
@@ -818,10 +838,10 @@
       if (pagados.size) r.append(ui.tarjeta(T('Pagat: per a encarregar al proveïdor', 'Pagado: para encargar al proveedor'), ...[...pagados].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), acciones(btnCsv('Encargo proveedor', ['Producto y talla', 'Unidades'], () => [...pagados].sort()))));
       const ag = h('div', {});
       r.append(ag);
-      AFA.api('junta.agendas', {}).then((a) => ag.append(ui.tarjeta(T('Agendes a imprimir', 'Agendas a imprimir'), cab(T('Curs que ve (2027-28)', 'Curso que viene (2027-28)'), h('strong', {}, String(a.cursoQueViene))), cab(T('Aquest curs', 'Este curso'), h('strong', {}, String(a.esteCurso))), nota(T('Una per cada fill o filla de Primària de les famílies sòcies.', 'Una por cada hijo o hija de Primaria de las familias socias.'))))).catch(() => {});
+      AFA.api('junta.agendas', {}).then((a) => ag.append(ui.tarjeta(T('Agendes a imprimir', 'Agendas a imprimir'), cab(T('Curs que ve', 'Curso que viene'), h('strong', {}, String(a.cursoQueViene))), cab(T('Aquest curs', 'Este curso'), h('strong', {}, String(a.esteCurso))), nota(T('Una per cada fill o filla de Primària de les famílies sòcies.', 'Una por cada hijo o hija de Primaria de las familias socias.'))))).catch(() => {});
       r.append(ui.tarjeta(null, l.nodo, acciones(btnCsv('Pedidos', ['Fecha', 'Familia', 'Producto', 'Talla', 'Cantidad', 'Importe', 'Estado'], () => l.visibles().map((p) => [dia(p.fecha), famDe(fam(p), p), (pr.get(texto(p.productoId)) || {}).nombre_es, texto(p.talla), num(p.cantidad), num(p.importe), p.estado])))));
     }) },
-    { id: 'productos', et: ['Productes', 'Productos'], pinta: (z) => gestor(z, 'productos') });
+    { id: 'productos', et: ['Productes', 'Productos'], pinta: cargarRopa });
 
   // Venta en mano: quien vende apunta los números, cómo se ha cobrado y, si quiere, la foto del ticket.
   const METODOS_LOTERIA = () => [['EFECTIVO', T('Efectiu', 'Efectivo')], ['DATAFONO', T('Datàfon', 'Datáfono')], ['PAYPAL', 'PayPal'], ['TRANSFERENCIA', T('Transferència', 'Transferencia')]];

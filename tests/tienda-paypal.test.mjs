@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import '../js/logica.js';
 
 const { crearApi, TABLAS } = globalThis.AFALogica;
@@ -244,4 +245,90 @@ test('agenda: cuenta una por hijo o hija de Primaria de las familias socias, est
   assert.equal(r.cursoQueViene, 4, 'los dos de 2.º siguen, entran los dos de Infantil 5 y sale el de 6.º');
   assert.equal(r.familias, 2);
   m.mal('SIN_PERMISO', 'junta.agendas', {}, a.token);
+});
+
+// Casos en los que no se puede anular (revisión del 25/12).
+function dos(m, fam) { pedido(m, fam, 30); pedido(m, fam, 20); m.ok('junta.tienda.cobrar', {}, m.teso()); return m.T.pagos.filter((p) => p.tipo === 'TIENDA'); }
+const vivos = (m) => m.T.pedidos.filter((p) => p.estado === 'PENDIENTE').length;
+for (const [caso, refs] of [['las dos referencias en una transferencia', (p) => p[0].referencia + ' ' + p[1].referencia], ['una sola referencia con el total', (p) => p[0].referencia]]) {
+  test('tienda: no se anula si en el banco hay ' + caso, () => {
+    const m = mundo(); const a = m.familia('ana'); const p = dos(m, a);
+    m.pon('banco', { fecha: '2026-12-28', importe: 50, referencia: refs(p), movimiento: 'm1', estado: 'PENDIENTE' });
+    dia(m, '2027-01-05'); m.api.tareas.caducarTienda();
+    assert.equal(vivos(m), 2);
+  });
+}
+test('tienda: no se anula a quien tiene un cobro de tienda confirmado sin enlazar', () => {
+  const m = mundo(); const a = m.familia('ana'); dos(m, a);
+  m.pon('pagos', { fecha: '2026-12-28', familiaId: a.f.id, tipo: 'TIENDA', refId: '', importe: 50, metodo: 'EFECTIVO', estado: 'CONFIRMADO' });
+  dia(m, '2027-01-05'); m.api.tareas.caducarTienda();
+  assert.equal(vivos(m), 2);
+});
+test('tienda: un segundo cierre el mismo día también manda su correo', () => {
+  const m = mundo(); const a = m.familia('ana'); pedido(m, a, 30); m.ok('junta.tienda.cobrar', {}, m.teso());
+  pedido(m, a, 20);
+  assert.equal(m.ok('junta.tienda.cobrar', {}, m.teso()).enviados, 1);
+});
+test('tienda: una fecha escrita a mano en la hoja no rompe la tarea ni anula antes de tiempo', () => {
+  const m = mundo(); const a = m.familia('ana'); const b = m.familia('bea'); pedido(m, a); pedido(m, b); m.ok('junta.tienda.cobrar', {}, m.teso());
+  tiendaDe(m, a).ped.limite_pago = '10/01/2027'; tiendaDe(m, b).ped.limite_pago = 'mañana';
+  dia(m, '2027-01-05'); m.api.tareas.caducarTienda();
+  assert.equal(vivos(m), 2);
+  dia(m, '2027-01-11'); assert.equal(m.api.tareas.caducarTienda().caducados, 1);
+});
+test('tienda: al deshacer un cobro el plazo vuelve a empezar', () => {
+  const m = mundo(); const a = m.familia('ana'); pedido(m, a); m.ok('junta.tienda.cobrar', {}, m.teso());
+  const id = tiendaDe(m, a).pago.id;
+  m.ok('junta.pago.confirmar', { id }, m.teso());
+  dia(m, '2027-01-05'); m.ok('junta.pago.anular', { id, motivo: 'error' }, m.teso());
+  m.api.tareas.caducarTienda();
+  assert.equal(tiendaDe(m, a).ped.estado, 'PENDIENTE');
+  assert.equal(tiendaDe(m, a).ped.limite_pago, '2027-01-12');
+});
+test('tienda: no se recuerda el pago a quien ya tiene la transferencia en el banco', () => {
+  const m = mundo(); const a = m.familia('ana'); pedido(m, a); m.ok('junta.tienda.cobrar', {}, m.teso());
+  m.pon('banco', { fecha: '2026-12-26', importe: 30, referencia: tiendaDe(m, a).pago.referencia, movimiento: 'm1', estado: 'PENDIENTE' });
+  const antes = m.correos.length; dia(m, '2026-12-27'); m.api.tareas.recordarPagosTienda();
+  assert.equal(m.correos.length, antes);
+});
+
+test('tienda: admin.js incluye la carga en 1 clic de las 6 prendas deportivas sin id', () => {
+  const admin = readFileSync(new URL('../js/admin.js', import.meta.url), 'utf8');
+  const m = /const ROPA_AFA = (\[[\s\S]*?\]);/.exec(admin);
+  assert.ok(m, 'falta la constante ROPA_AFA en admin.js');
+  const lista = new Function('return ' + m[1])();
+  assert.equal(lista.length, 6);
+  const nombres = [
+    'Chándal completo AFA (Azul Mediterráneo y Grafito)',
+    'Chándal completo AFA (Grafito — máxima resistencia)',
+    'Sudadera escolar AFA (Arena o Azul, sin cordones)',
+    'Camiseta técnica Ed. Física AFA (Azul, Arena o Coral)',
+    'Mallas escolares / Pantalón corto deportivo AFA',
+    'Mochila de cuerdas / Bolsa de deporte AFA',
+  ];
+  assert.deepEqual(lista.map((p) => p.nombre_es), nombres);
+  for (const p of lista) {
+    assert.equal(p.id, undefined, `la prenda ${p.nombre_es} no debe llevar id para evitar NO_ENCONTRADO`);
+    assert.equal(p.venta, 'SOLICITUD');
+    assert.equal(p.fecha_limite, '2027-06-15');
+    assert.equal(p.disponible, 'SI');
+    assert.match(p.adjunto, /^web:tienda\/[a-z0-9_-]+\.jpg$/);
+  }
+  assert.match(admin, /Cargar ropa deportiva AFA/);
+  assert.match(admin, /AFA\.api\('junta\.guardar', \{ tabla: 'productos', fila/);
+  // Comprobar que la lógica acepta guardar todas las prendas sin error.
+  const sim = mundo();
+  for (const fila of lista) {
+    const g = sim.ok('junta.guardar', { tabla: 'productos', fila }, sim.teso());
+    assert.equal(g.nombre_es, fila.nombre_es);
+    assert.equal(g.venta, 'SOLICITUD');
+    assert.equal(g.fecha_limite, '2027-06-15');
+  }
+});
+
+test('tienda: familia.js explica el procedimiento completo cuando hay productos con reserva previa', () => {
+  const fam = readFileSync(new URL('../js/familia.js', import.meta.url), 'utf8');
+  assert.match(fam, /p\.venta === 'SOLICITUD' && si\(p\.disponible\)/);
+  assert.match(fam, /Reserva sin pago hasta la fecha límite/);
+  assert.match(fam, /Solo se encarga al proveedor lo pagado/);
 });

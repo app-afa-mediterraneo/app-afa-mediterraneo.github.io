@@ -929,6 +929,9 @@
           }))
         }
         pieza(c, function () { return tarjetaAgenda(i, m) })
+        if (i.productos.some(function (p) { return p.venta === 'SOLICITUD' && si(p.disponible) })) {
+          c.appendChild(ui.aviso(t('Com funciona: 1. Reserva sense pagament fins a la data límit · 2. En tancar el termini, la Junta confirma i t’envia per correu l’enllaç de pagament amb data límit · 3. Només s’encarrega al proveïdor el que s’ha pagat.', 'Cómo funciona: 1. Reserva sin pago hasta la fecha límite · 2. Al cerrar el plazo, la Junta confirma y te envía por correo el enlace de pago con fecha límite · 3. Solo se encarga al proveedor lo pagado.'), 'info'))
+        }
         c.appendChild(zonaCesta)
         pintaCesta()
         if (i.productos.some(function (p) { return /^web:/.test(p.adjunto || '') })) c.appendChild(h('p', { class: 'nota' }, t('Les imatges de la roba són orientatives.', 'Las imágenes de la ropa son orientativas.')))
@@ -948,7 +951,7 @@
           if (vivos.length) c.appendChild(ui.lista(vivos, function (x) {
             var p = busca(i.productos, x.productoId)
             var estado = x.estado === 'SOLICITADO' ? t('Sol·licitat', 'Solicitado') : x.estado === 'PENDIENTE' ? t('Pendent de pagament', 'Pendiente de pago') : x.estado === 'PAGADO' ? t('Pagat', 'Pagado') : t('Entregat', 'Entregado')
-            return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + (p ? tr(p, 'nombre') : '')), h('small', {}, [x.talla, ui.fecha(x.fecha), Number(x.importe) ? ui.euros(x.importe) : '', x.estado === 'PENDIENTE' && x.limite_pago ? t('paga fins al ', 'paga antes del ') + ui.fecha(x.limite_pago) : ''].filter(Boolean).join(' · '))), ui.insignia(estado, x.estado === 'PENDIENTE' ? 'coral' : 'azul')),
+            return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + (p ? tr(p, 'nombre') : '')), h('small', {}, [x.talla, ui.fecha(x.fecha), Number(x.importe) ? ui.euros(x.importe) : '', x.estado === 'PENDIENTE' && x.limite_pago ? t('paga fins al ', 'paga hasta el ') + ui.fecha(x.limite_pago) : ''].filter(Boolean).join(' · '))), ui.insignia(estado, x.estado === 'PENDIENTE' ? 'coral' : 'azul')),
               x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' }, ui.boton('Pagar', ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: p ? tr(p, 'nombre') : '' }), 'secundario')) : null,
               x.estado === 'SOLICITADO' || x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' }, ui.boton(x.estado === 'PENDIENTE' ? t('Anul·lar la comanda', 'Anular el pedido') : t('Retirar', 'Retirar'), function () { return (x.estado === 'PENDIENTE' ? ui.confirmar(t('Anul·lar la comanda', 'Anular el pedido'), t('S’anul·larà la comanda i el seu pagament pendent.', 'Se anulará el pedido y su pago pendiente.'), t('Anul·lar', 'Anular'), 'coral') : Promise.resolve(true)).then(function (ok) { if (ok) return AFA.api('tienda.retirar', { id: x.id }).then(function () { AFA.ir('tienda') }) }) }, 'secundario')) : null)
           }))

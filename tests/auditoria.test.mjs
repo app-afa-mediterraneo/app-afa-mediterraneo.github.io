@@ -220,12 +220,12 @@ test('PWA: sw.js sin logica/demo, OpenGraph presente, cero innerHTML y config.js
   const sw = leerWeb('sw.js');
   const app = leerWeb('js/app.js');
   const html = leerWeb('index.html');
-  assert.equal(/afa-app-(v\d+)/.exec(sw)?.[1], 'v42');
-  assert.equal(/var VERSION = '(v\d+)'/.exec(app)?.[1], 'v42');
+  assert.equal(/afa-app-(v\d+)/.exec(sw)?.[1], 'v43');
+  assert.equal(/var VERSION = '(v\d+)'/.exec(app)?.[1], 'v43');
   assert.doesNotMatch(sw, /js\/(logica|demo)\.js/);
   assert.match(html, /property="og:image" content="https:\/\/app-afa-mediterraneo\.github\.io\/img\/icon-512\.png"/);
   assert.match(html, /property="og:title" content="AFA CEIP Mediterráneo"/);
-  assert.match(leerWeb('js/config.js'), /apiUrl:\s*'(|https://script\.google\.com/macros/s/[^']+/exec)'/);
+  assert.match(leerWeb('js/config.js'), /apiUrl:\s*'(https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec)?'/);
   for (const f of ['app.js', 'familia.js', 'admin.js', 'participacion.js', 'expedientes.js', 'logica.js']) {
     // Única excepción: el panel de la campaña, en un marco aislado que no puede ejecutar nada.
     const codigo = leerWeb('js/' + f).replace(/function marcoPanel\(html\) \{[\s\S]*?\n  \}/, (m) => {

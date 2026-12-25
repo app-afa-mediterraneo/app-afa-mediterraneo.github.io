@@ -930,7 +930,19 @@
     const DIAS_PAGO_TIENDA = 7; const AVISO_PAGO_TIENDA = 2; const MARGEN_TRANSFERENCIA = 3;
     const esDia = (d) => d.split('-').reverse().join('/');
     // Los pedidos sin pagar de cada familia que vencen ese día.
-    const porVencer = () => leer('pedidos').filter((x) => x.estado === 'PENDIENTE' && x.limite_pago);
+    // La fecha puede haberse cambiado a mano en la hoja: se normaliza, y la que no se entienda no anula nada.
+    const porVencer = () => leer('pedidos').filter((x) => x.estado === 'PENDIENTE' && x.limite_pago)
+      .map((x) => Object.assign({}, x, { limite_pago: fechaIso(x.limite_pago) })).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.limite_pago));
+    // Familias con dinero de la tienda a la vista (transferencia en el banco, aunque junte varios pedidos, o cobro sin enlazar):
+    // a esas no se les anula ni se les recuerda; lo resuelve Tesorería.
+    function conDineroTienda() {
+      const enBanco = {}; bancoPendiente().forEach((b) => String(b.referencia || '').split(/\s+/).forEach((r) => { if (r) enBanco[r] = true; }));
+      const con = {};
+      leer('pagos').filter((p) => p.tipo === 'TIENDA').forEach((p) => {
+        if ((p.estado === 'PENDIENTE' && enBanco[p.referencia]) || (p.estado === 'CONFIRMADO' && !p.refId)) con[p.familiaId] = true;
+      });
+      return con;
+    }
     const claveAvisoPago = (x) => 'tiendapago:' + x.familiaId + ':' + x.limite_pago;
     function avisosTienda(lista, clave, textos, asunto) {
       const fams = {}; leer('familias').filter((f) => f.estado !== 'BAJA').forEach((f) => { fams[f.id] = f; });
@@ -946,7 +958,8 @@
     function recordarPagosTienda() {
       cache = {}; cfg = null;
       const hasta = sumarDias(hoy(), AVISO_PAGO_TIENDA);
-      const lista = porVencer().filter((x) => x.limite_pago >= hoy() && x.limite_pago <= hasta);
+      const con = conDineroTienda();
+      const lista = porVencer().filter((x) => x.limite_pago >= hoy() && x.limite_pago <= hasta && !con[x.familiaId]);
       avisosTienda(lista, claveAvisoPago, (x, lineas) => 'Tens fins al ' + esDia(x.limite_pago) + ' per a pagar la teua comanda. Si no, s’anul·la:\n' + lineas('va') + '\n\n—\n\nTienes hasta el ' + esDia(x.limite_pago) + ' para pagar tu pedido. Si no, se anula:\n' + lineas('es'), 'AFA: queda poco para pagar tu pedido / queda poc per a pagar la comanda');
       guardarNotas();
       if (!env.diferir) terminar({}, seguido);
@@ -955,14 +968,14 @@
     // Vencido el plazo se anula. No si la transferencia ya está en el banco o PayPal tiene el dinero.
     function caducarTienda() {
       cache = {}; cfg = null;
-      const enBanco = {}; bancoPendiente().forEach((b) => { if (b.referencia) enBanco[b.referencia] = true; });
+      const con = conDineroTienda();
       const pagos = {}; leer('pagos').filter((p) => p.tipo === 'TIENDA').forEach((p) => { if (p.estado === 'PENDIENTE' || p.estado === 'CONFIRMADO') pagos[p.refId] = p; });
       const anulados = [];
       porVencer().forEach((x) => {
         const p = pagos[x.id];
         if (p && p.estado === 'CONFIRMADO') return void actualizar('pedidos', x, { estado: 'PAGADO' });
         const margen = p && p.metodo === 'TRANSFERENCIA' ? MARGEN_TRANSFERENCIA : 0;
-        if (sumarDias(x.limite_pago, margen) >= hoy() || (p && enBanco[p.referencia])) return;
+        if (sumarDias(x.limite_pago, margen) >= hoy() || con[x.familiaId]) return;
         try { anularPedido(x, 'caducidad'); anulados.push(x); } catch (e) { if (!e.codigo) throw e; }
       });
       avisosTienda(anulados, (x) => 'tiendaanulado:' + x.familiaId + ':' + hoy(), (x, lineas) => 'S’ha anul·lat la comanda per no estar pagada dins del termini:\n' + lineas('va') + '\n\n—\n\nSe ha anulado el pedido por no estar pagado en plazo:\n' + lineas('es'), 'AFA: pedido anulado / comanda anul·lada');
@@ -992,7 +1005,9 @@
         const porPagar = {}; const famsTienda = {}; leer('familias').forEach((f) => { famsTienda[f.id] = f; });
         porVencer().filter((x) => x.limite_pago >= hoy() && famsTienda[x.familiaId]).forEach((x) => { porPagar[claveAvisoPago(x)] = correosDe(famsTienda[x.familiaId]); });
         const pagado = (e) => /^tiendapago:/.test(e.clave) && !(porPagar[e.clave] || []).includes(e.email);
-        borrarVarios('cola_correos', leer('cola_correos').filter((e) => sobra(e) || pasado(e) || pagado(e)).map((e) => e.id));
+        const conPendiente = {}; leer('pedidos').forEach((x) => { if (x.estado === 'PENDIENTE') conPendiente[x.id] = true; });
+        const cerrado = (e) => /^tienda:/.test(e.clave) && !conPendiente[e.clave.split(':')[2]];
+        borrarVarios('cola_correos', leer('cola_correos').filter((e) => sobra(e) || pasado(e) || pagado(e) || cerrado(e)).map((e) => e.id));
         const cola = leer('cola_correos').filter((e) => !enCurso(e) && recibe(e.email));
         // Primero las convocatorias, luego los turnos, que caducan, y después lo demás.
         const orden = (e) => (urge(e) ? 0 : /^turno:/.test(e.clave) ? 1 : 2);
@@ -1213,7 +1228,7 @@
         const cuotas = leer('pagos').filter((x) => x.familiaId === p.familiaId && x.tipo === 'CUOTA' && x.estado === 'CONFIRMADO');
         if (f && f.estado === 'SOCIA' && f.curso === p.refId && !cuotas.some((x) => x.refId === p.refId)) actualizar('familias', f, Object.assign({ estado: 'PENDIENTE_PAGO' }, cuotas.length ? {} : { alta: '' }));
       } else if (p.tipo === 'TIENDA' && p.refId) {
-        leer('pedidos').filter((x) => x.id === p.refId && x.estado === 'PAGADO').forEach((x) => actualizar('pedidos', x, { estado: 'PENDIENTE' }));
+        leer('pedidos').filter((x) => x.id === p.refId && x.estado === 'PAGADO').forEach((x) => actualizar('pedidos', x, { estado: 'PENDIENTE', limite_pago: x.limite_pago ? sumarDias(hoy(), DIAS_PAGO_TIENDA) : '' }));
       } else if (p.tipo === 'LOTERIA') {
         // El plazo para pagarlas vuelve a contar desde hoy.
         actualizarVarios('papeletas', leer('papeletas').filter((x) => x.pagoId === p.id && x.estado === 'PAGADA'), { estado: 'RESERVADA', pagoId: '', fecha: hoy() });
@@ -2903,7 +2918,7 @@
           + (enlacesEs.length ? '\n\n' + enlacesEs.join('\n\n') : '');
         envios.push({
           correos: correosDe(fam),
-          clave: 'tienda:' + (prodFiltro ? prodFiltro.id : 'lote') + ':' + hoy() + ':' + fam.id,
+          clave: 'tienda:' + fam.id + ':' + lista[0].id + ':' + hoy(),
           texto: bloqueVa + '\n\n—\n\n' + bloqueEs + pie('#/tienda'),
         });
       });
