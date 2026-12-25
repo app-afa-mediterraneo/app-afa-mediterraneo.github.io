@@ -35,7 +35,7 @@
 .exp-estado.error{color:#B94F3E}
 .exp-check{display:flex;gap:.6rem;align-items:flex-start;margin:.9rem 0}
 .exp-check input{width:1.25rem;height:1.25rem;flex:none}
-.exp-dialogo{width:min(640px,calc(100vw - 2rem));max-height:88vh;overflow:auto;border:0;border-radius:12px;padding:1.25rem;background:#FFFDF7;color:#2E2E2E}
+.exp-dialogo{width:min(640px,calc(100vw - 2rem));max-height:88vh;max-height:88dvh;overflow:auto;border:0;border-radius:12px;padding:1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom,0px));background:#FFFDF7;color:#2E2E2E}
 .exp-dialogo::backdrop{background:rgba(15,72,92,.55)}
 .exp-dialogo textarea,.exp textarea{width:100%;box-sizing:border-box;min-height:5.5rem;font:inherit}
 .exp-dialogo input:not([type=checkbox]),.exp-dialogo select{width:100%;box-sizing:border-box;font:inherit}
@@ -93,7 +93,10 @@
       c = el('input');
       c.type = tipo || 'text';
     }
-    c.value = valor === undefined || valor === null ? '' : String(valor);
+    const val = valor === undefined || valor === null ? '' : String(valor);
+    c.value = val;
+    if (opciones) Array.prototype.forEach.call(c.options, (o) => { o.defaultSelected = o.value === val; });
+    else c.defaultValue = val;
     if (requerido) c.required = true;
     return { nodo: el('label', 'campo', el('span', '', etiqueta), c), c };
   }
@@ -245,7 +248,12 @@
       opciones: opcionesDe(filas, 'estado', t('Tots els estats', 'Todos los estados'), nombreEstado) });
     const buscar = control({ etiqueta: t('Buscar', 'Buscar'), tipo: 'search', valor: inicial.q || '' });
     // Un filtro inicial sin coincidencias dejaría el select vacío.
-    [frente.c, estado.c].forEach((c) => { if (c.selectedIndex < 0) c.value = ''; });
+    [frente.c, estado.c].forEach((c) => {
+      if (c.selectedIndex < 0) {
+        c.value = '';
+        Array.prototype.forEach.call(c.options, (o, i) => { o.defaultSelected = i === 0; });
+      }
+    });
     const controles = [frente, estado, buscar].concat(extra || []);
     controles.forEach((x) => x.c.addEventListener('input', alCambiar));
     return {
@@ -281,6 +289,16 @@
       a && el('div', 'exp-acciones', a));
     li.style.setProperty('--exp-punto', COLOR[est.color]);
     return li;
+  }
+
+  function compartirReclamacion(x) {
+    const titulo = bi(x, 'titulo');
+    const ruta = '#/escritos?frente=' + encodeURIComponent(txt(x.frente));
+    const url = AFA.enlaceApp ? AFA.enlaceApp(ruta) : '';
+    const aud = audiencia(x);
+    const breve = ['*' + titulo + '*', t('Més informació per a les famílies sòcies en l\'app.', 'Más información para las familias socias en la app.'), url, 'AFA CEIP Mediterráneo'].filter(Boolean).join('\n\n');
+    const completo = ['*' + titulo + '*', bi(x, 'situacion'), bi(x, 'siguiente_paso') ? `${t('Pas següent', 'Siguiente paso')}: ${bi(x, 'siguiente_paso')}` : '', url, 'AFA CEIP Mediterráneo'].filter(Boolean).join('\n\n');
+    return AFA.ui.compartir(titulo, completo, { soloSocios: aud !== 'PUBLICO', breve });
   }
 
   async function pintarFamilia(contenedor, params) {
@@ -323,11 +341,6 @@
     const f = filtros(escritos, { frente: clave(params && params.frente), estado: clave(params && params.estado) }, pintar);
     const tLinea = AFA.ui.tarjeta(t('Escrits presentats', 'Escritos presentados'), f.nodo, cuenta, linea);
 
-    function textoReclamacion(x) {
-      const ruta = '#/escritos?frente=' + encodeURIComponent(txt(x.frente));
-      const url = AFA.enlaceApp ? AFA.enlaceApp(ruta) : '';
-      return ['*' + bi(x, 'titulo') + '*', bi(x, 'situacion'), bi(x, 'siguiente_paso') ? `${t('Pas següent', 'Siguiente paso')}: ${bi(x, 'siguiente_paso')}` : '', url, 'AFA CEIP Mediterráneo'].filter(Boolean).join('\n\n');
-    }
     if (reclamaciones.length) {
       raiz.append(AFA.ui.tarjeta(t('Reclamacions en marxa', 'Reclamaciones en marcha'), reclamaciones.map((x) => {
         const suyos = txt(x.frente) ? escritos.filter((e) => clave(e.frente) === clave(x.frente)) : [];
@@ -347,7 +360,7 @@
               tLinea.scrollIntoView({ block: 'start' });
               f.frente.focus({ preventScroll: true });
             }),
-            compartible && boton('Compartir', () => AFA.ui.compartir(bi(x, 'titulo'), textoReclamacion(x)))));
+            compartible && boton('Compartir', () => compartirReclamacion(x))));
       })));
     }
 
@@ -702,11 +715,7 @@
               [t('Pas següent (valencià)', 'Siguiente paso (valenciano)'), r.siguiente_paso_va], [t('Pas següent (castellà)', 'Siguiente paso (castellano)'), r.siguiente_paso_es],
             ], REVISAR_RECL), 'primario'),
             aud !== 'OCULTO' && botonOcultar('reclamaciones', r, CAMPOS_RECLAMACION),
-            (aud === 'PUBLICO' || aud === 'SOCIOS') && boton('Compartir', () => {
-              const ruta = '#/escritos?frente=' + encodeURIComponent(txt(r.frente));
-              const url = AFA.enlaceApp ? AFA.enlaceApp(ruta) : '';
-              AFA.ui.compartir(bi(r, 'titulo'), ['*' + bi(r, 'titulo') + '*', bi(r, 'situacion'), bi(r, 'siguiente_paso') ? `${t('Pas següent', 'Siguiente paso')}: ${bi(r, 'siguiente_paso')}` : '', url, 'AFA CEIP Mediterráneo'].filter(Boolean).join('\n\n'));
-            }),
+            (aud === 'PUBLICO' || aud === 'SOCIOS') && boton('Compartir', () => compartirReclamacion(r)),
             boton(t('Esborrar', 'Borrar'), () => dialogo(t('Esborrar la reclamació', 'Borrar la reclamación'),
               el('p', '', `${bi(r, 'titulo')}. ${t('No es pot desfer. Els escrits no s\'esborren.', 'No se puede deshacer. Los escritos no se borran.')}`),
               t('Esborrar', 'Borrar'), 'coral', async () => {

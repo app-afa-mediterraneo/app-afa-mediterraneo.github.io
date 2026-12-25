@@ -247,8 +247,10 @@
     return el
   }
 
-  // Cartel, foto o PDF subido por la Junta. El valor es «img:ID» o «pdf:ID» de un fichero de Drive.
+  // Cartel, foto o PDF subido por la Junta (img:ID o pdf:ID de Drive, o web:ruta dentro de img/).
   AFA.adjunto = function (valor) {
+    var w = /^web:([a-z0-9/_-]+\.(?:jpg|jpeg|png|webp))$/i.exec(String(valor || ''))
+    if (w && w[1].indexOf('..') < 0) return h('div', { class: 'adjunto' }, h('img', { src: 'img/' + w[1], alt: AFA.t('Imatge del producte', 'Imagen del producto'), loading: 'lazy' }))
     var m = /^(img|pdf):([A-Za-z0-9_-]+)$/.exec(String(valor || ''))
     if (!m) return null
     if (m[1] === 'pdf') return h('p', {}, h('a', { class: 'btn btn-secundario', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener noreferrer' }, AFA.t('Obrir el PDF', 'Abrir el PDF')))
@@ -866,7 +868,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v40'
+  var VERSION = 'v41'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)

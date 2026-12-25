@@ -89,7 +89,48 @@
     ct(2, 'CENTRO', 'Secretaria del centre (mostra)', 'Secretaría del centro (muestra)', '', '', 'secretaria.centro@ejemplo.test', '900000001');
     ct(3, 'AYUNTAMIENTO', 'Regidoria d’Educació (mostra)', 'Concejalía de Educación (muestra)', '', '', 'educacion@ejemplo.test', '900000002');
     ct(4, 'URGENCIAS', 'Emergències', 'Emergencias', '', '', '', '112');
-    pon('productos', { nombre_va: 'Dessuadora de l’AFA', nombre_es: 'Sudadera del AFA', precio: '', tallas: '6,8,10,12', disponible: 'SI', venta: 'SOLICITUD', descripcion_va: 'Amb el logo serigrafiat.', descripcion_es: 'Con el logo serigrafiado.', adjunto: '' });
+    pon('productos', {
+      id: 'ropa_chandal_medio', nombre_va: 'Xandall complet AFA (Blau Mediterrani i Grafit)', nombre_es: 'Chándal completo AFA (Azul Mediterráneo y Grafito)',
+      precio: 30, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', venta: 'SOLICITUD', fecha_limite: dia(30),
+      descripcion_va: 'Jaqueta blau mediterrani amb detall arena + pantaló grafit sense cordons (norma EN 14682). Pre-reserva sense pagament fins a tancar el termini.',
+      descripcion_es: 'Chaqueta azul mediterráneo con detalle arena + pantalón grafito sin cordones (norma EN 14682). Pre-reserva sin pago hasta cerrar el plazo.',
+      adjunto: 'web:tienda/lookbook_medio.jpg',
+    });
+    pon('productos', {
+      id: 'ropa_chandal_oscuro', nombre_va: 'Xandall complet AFA (Grafit — màxima resistència)', nombre_es: 'Chándal completo AFA (Grafito — máxima resistencia)',
+      precio: 30, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', venta: 'SOLICITUD', fecha_limite: dia(30),
+      descripcion_va: 'Conjunt complet en grafit fosc amb vius en blau i coral, molt sofert per al pati. Sense cordons.',
+      descripcion_es: 'Conjunto completo en grafito oscuro con vivos en azul y coral, muy sufrido para el patio. Sin cordones.',
+      adjunto: 'web:tienda/lookbook_oscuro.jpg',
+    });
+    pon('productos', {
+      id: 'ropa_sudadera', nombre_va: 'Dessuadora escolar AFA (Arena o Blau, sense cordons)', nombre_es: 'Sudadera escolar AFA (Arena o Azul, sin cordones)',
+      precio: 18, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', venta: 'SOLICITUD', fecha_limite: dia(30),
+      descripcion_va: 'Dessuadora de coll redó amb el logo de l’AFA en el pit, còmoda i segura per a Infantil i Primària.',
+      descripcion_es: 'Sudadera de cuello redondo con el logo del AFA en el pecho, cómoda y segura para Infantil y Primaria.',
+      adjunto: 'web:tienda/lookbook_claro.jpg',
+    });
+    pon('productos', {
+      id: 'ropa_camiseta', nombre_va: 'Samarreta tècnica Ed. Física AFA (Blau, Arena o Coral)', nombre_es: 'Camiseta técnica Ed. Física AFA (Azul, Arena o Coral)',
+      precio: 10, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', venta: 'SOLICITUD', fecha_limite: dia(30),
+      descripcion_va: 'Teixit transpirable per a Educació Física i excursions amb el logo oficial de l’AFA.',
+      descripcion_es: 'Tejido transpirable para Educación Física y excursiones con el logo oficial del AFA.',
+      adjunto: 'web:tienda/camiseta_verano.jpg',
+    });
+    pon('productos', {
+      id: 'ropa_mallas', nombre_va: 'Malles escolars / Pantaló curt esportiu AFA', nombre_es: 'Mallas escolares / Pantalón corto deportivo AFA',
+      precio: 12, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', venta: 'SOLICITUD', fecha_limite: dia(30),
+      descripcion_va: 'Cintura elàstica sense cordons en Blau Mediterrani o Grafit. Molt còmodes per a Educació Física i pati.',
+      descripcion_es: 'Cintura elástica sin cordones en Azul Mediterráneo o Grafito. Muy cómodas para Educación Física y patio.',
+      adjunto: 'web:tienda/chandal_completo.jpg',
+    });
+    pon('productos', {
+      id: 'ropa_mochila', nombre_va: 'Motxilla de cordes / Bossa d’esport AFA', nombre_es: 'Mochila de cuerdas / Bolsa de deporte AFA',
+      precio: 5, tallas: '', disponible: 'SI', venta: 'SOLICITUD', fecha_limite: dia(30),
+      descripcion_va: 'Bossa en Blau Mediterrani amb cordons en Coral Calma i logo de l’AFA. Ideal per a muda o excursions.',
+      descripcion_es: 'Bolsa en Azul Mediterráneo con cordones en Coral Calma y logo del AFA. Ideal para muda o excursiones.',
+      adjunto: 'web:tienda/sudadera_mochila.jpg',
+    });
     pon('productos', { id: 'pr1', nombre_va: 'Samarreta de l’AFA', nombre_es: 'Camiseta del AFA', precio: 8, tallas: '4, 6, 8, 10, 12, S, M, L', disponible: 'SI' });
     pon('productos', { id: 'pr2', nombre_va: 'Cantimplora', nombre_es: 'Cantimplora', precio: 6.5, tallas: '', disponible: 'SI' });
     pon('pedidos', { fecha: dia(-3), familiaId: 'f4', productoId: 'pr1', talla: '8', cantidad: 1, importe: 8, estado: 'PAGADO' });

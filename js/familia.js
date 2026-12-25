@@ -894,7 +894,7 @@
           if (!cesta.length) { zonaCesta.replaceChildren(); return }
           zonaCesta.replaceChildren(h('section', { class: 'tarjeta' }, h('h3', {}, t('La meua cistella', 'Mi cesta')),
             cesta.map(function (x, n) { return h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + x.nombre), x.talla ? h('small', {}, x.talla) : null), ui.boton(t('Llevar', 'Quitar'), function () { cesta.splice(n, 1); pintaCesta() }, 'secundario')) }),
-            h('p', { class: 'nota' }, t('No pagues res. Si s’arriba a fer la comanda, l’AFA ho comunicarà en un avís.', 'No pagas nada. Si se llega a hacer el pedido, el AFA lo comunicará en un aviso.')),
+            h('p', { class: 'nota' }, t('No pagues res encara. Quan tanque el termini, l’AFA t’enviarà un correu amb l’enllaç de PayPal per a pagar.', 'No pagas nada todavía. Cuando cierre el plazo, el AFA te enviará un correo con el enlace de PayPal para pagar.')),
             h('div', { class: 'acciones' }, ui.boton(t('Enviar sol·licitud', 'Enviar solicitud'), function () {
               if (!entra()) return
               return AFA.api('tienda.solicitar', { items: cesta.map(function (x) { return { productoId: x.productoId, talla: x.talla, cantidad: x.cantidad } }) }).then(function () {
@@ -917,12 +917,15 @@
         }
         c.appendChild(zonaCesta)
         pintaCesta()
+        var hoyDia = new Date().toISOString().slice(0, 10)
         c.appendChild(ui.lista(i.productos, function (p) {
           var hay = si(p.disponible)
+          var cerrado = Boolean(p.fecha_limite && p.fecha_limite < hoyDia)
           var tallas = String(p.tallas || '').split(/[,;/]/).map(function (x) { return x.trim() }).filter(Boolean)
           var precio = String(p.precio === undefined ? '' : p.precio) === '' || !Number(p.precio) ? t('Preu per confirmar', 'Precio por confirmar') : ui.euros(p.precio)
           return h('article', { class: 'tarjeta' }, AFA.adjunto(p.adjunto), h('div', { class: 'cuota-cab' }, h('h3', {}, tr(p, 'nombre')), h('strong', { class: 'importe' }, precio)), tr(p, 'descripcion') ? h('p', { class: 'texto-largo' }, tr(p, 'descripcion')) : null, tallas.length ? h('p', { class: 'nota' }, t('Talles: ', 'Tallas: ') + tallas.join(', ')) : null,
-            hay ? h('div', { class: 'acciones' }, ui.boton(p.venta === 'SOLICITUD' ? t('M’interessa', 'Me interesa') : t('Demanar', 'Pedir'), function () { pedir(p, tallas) }, 'primario', 'tienda')) : ui.insignia(t('Esgotat', 'Agotado'), 'gris'))
+            p.fecha_limite ? h('p', { class: 'nota' }, (cerrado ? t('Termini tancat el ', 'Plazo cerrado el ') : t('Data límit: ', 'Fecha límite: ')) + ui.fecha(p.fecha_limite)) : null,
+            hay && !cerrado ? h('div', { class: 'acciones' }, ui.boton(p.venta === 'SOLICITUD' ? t('M’interessa', 'Me interesa') : t('Demanar', 'Pedir'), function () { pedir(p, tallas) }, 'primario', 'tienda')) : ui.insignia(cerrado ? t('Termini tancat', 'Plazo cerrado') : t('Esgotat', 'Agotado'), 'gris'))
         }, t('La botiga encara no té productes.', 'La tienda todavía no tiene productos.')))
         if (m && m.pedidos.length) {
           var vivos = m.pedidos.filter(function (x) { return x.estado !== 'ANULADO' })

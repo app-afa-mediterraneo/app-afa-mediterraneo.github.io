@@ -66,13 +66,15 @@
   }
   const SI_NO = () => [['SI', t('Sí', 'Sí')], ['NO', 'No']]
 
+  /* ini:csv */
+  function celdaCsv(v) {
+    let s = String(v == null ? '' : v)
+    if (typeof v !== 'number' && /^(\s*[=+\-@\uff1d\uff0b\uff0d\uff20]|[\t\r\n])/.test(s)) s = "'" + s // evita fórmulas al abrirlo
+    return '"' + s.replace(/"/g, '""') + '"'
+  }
+  /* fin:csv */
   function descargarCsv(nombre, cabecera, datos) {
-    const celda = (v) => {
-      let s = String(v == null ? '' : v)
-      if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s // evita fórmulas al abrirlo
-      return '"' + s.replace(/"/g, '""') + '"'
-    }
-    ui.descargar(nombre, '\ufeff' + [cabecera].concat(datos).map((f) => f.map(celda).join(';')).join('\r\n'), 'text/csv;charset=utf-8')
+    ui.descargar(nombre, '\ufeff' + [cabecera].concat(datos).map((f) => f.map(celdaCsv).join(';')).join('\r\n'), 'text/csv;charset=utf-8')
   }
 
   /* ---------- Calendario (.ics) ---------- */
@@ -234,7 +236,8 @@
       }
     } else {
       const banco = await AFA.api('pago.datos')
-      cuerpo.append(h('div', {}, dato(t('Titular', 'Titular'), banco.titular), dato('IBAN', banco.iban)))
+      if (!banco.iban) cuerpo.append(ui.aviso(t('L’AFA encara no ha posat el compte. Escriu-nos o paga amb PayPal.', 'El AFA todavía no ha puesto la cuenta. Escríbenos o paga con PayPal.'), 'alerta'))
+      else cuerpo.append(h('div', {}, dato(t('Titular', 'Titular'), banco.titular), dato('IBAN', banco.iban)))
     }
     cuerpo.append(nota(t('Posa el concepte tal com apareix. El pagament queda pendent fins que Tresoreria el confirme.', 'Pon el concepto tal como aparece. El pago queda pendiente hasta que Tesorería lo confirme.')))
   }
@@ -562,6 +565,29 @@
     })
     return r
   }
+  // Si el fichero lleva «pagada» o «alumnos» (censo), conserva solo las 5 columnas admitidas y descarta el resto en el navegador.
+  function leerCenso(texto) {
+    const datos = leerTabla(texto.replace(/^\ufeff/, ''))
+    if (!datos.length || datos[0].some((c) => CORREO.test(c))) return null
+    const cab = datos[0].map((c) => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())
+    const col = (re) => cab.findIndex((c) => re.test(c))
+    const cPagada = col(/^pagad/)
+    const cAlumnos = col(/^alumn/)
+    if (cPagada < 0 && cAlumnos < 0) return null
+    const cEmail = col(/mail|correo|correu/)
+    const cNombre = col(/^(nom|nombre)/)
+    const cApellidos = col(/^(apellido|cognom)/)
+    const cTelefono = col(/tel|movil|mobil/)
+    const defs = [
+      cEmail >= 0 && ['email', (f) => (f[cEmail] || '').toLowerCase()],
+      (cNombre >= 0 || cApellidos >= 0) && ['nombre', (f) => [cNombre >= 0 ? f[cNombre] : '', cApellidos >= 0 ? f[cApellidos] : ''].filter(Boolean).join(' ')],
+      cTelefono >= 0 && ['telefono', (f) => f[cTelefono] || ''],
+      cPagada >= 0 && ['pagada', (f) => f[cPagada] || ''],
+      cAlumnos >= 0 && ['alumnos', (f) => f[cAlumnos] || '']
+    ].filter(Boolean)
+    const filas = datos.slice(1).map((f) => defs.map((d) => d[1](f)))
+    return { cabeceras: defs.map((d) => d[0]), filas, tsv: [defs.map((d) => d[0]).join('\t')].concat(filas.map((f) => f.join('\t'))).join('\n') }
+  }
   async function leerFichero(f) {
     const b = await f.arrayBuffer()
     try { return new TextDecoder('utf-8', { fatal: true }).decode(b) } catch (e) { return new TextDecoder('windows-1252').decode(b) }
@@ -580,21 +606,22 @@
         try { texto.input.value = await leerFichero(f); revisar() } catch (e) { ui.aviso(t('No s’ha pogut llegir el fitxer.', 'No se ha podido leer el fichero.'), 'error') }
       })
       texto.input.addEventListener('input', () => vista.replaceChildren())
-      // Un fichero con la columna «alumnos» (censo con las familias pagadas) se envía tal cual: la revisa el servidor.
-      function revisarCenso(crudo) {
-        const ls = crudo.split(/\r?\n/).filter((l) => l.trim())
+      // Un fichero con «pagada» o «alumnos» conserva solo las columnas del censo: el resto nunca sale del dispositivo.
+      function revisarCenso(censo) {
         vista.replaceChildren(ui.tarjeta(t('Cens amb famílies pagades', 'Censo con familias pagadas'),
-          h('p', {}, h('strong', {}, ls.length - 1), t(' famílies', ' familias')),
+          h('p', {}, h('strong', {}, censo.filas.length), t(' famílies', ' familias')),
+          censo.filas.length ? tabla(censo.cabeceras, censo.filas.slice(0, 10)) : null,
+          censo.filas.length > 10 ? nota(t('Es mostren les 10 primeres.', 'Se muestran las 10 primeras.')) : null,
           acciones(ui.boton('Importar', async () => {
-            const s = await AFA.api('junta.socios.importar', { texto: crudo })
+            const s = await AFA.api('junta.socios.importar', { texto: censo.tsv })
             texto.input.value = ''
             fichero.input.value = ''
             vista.replaceChildren(ui.aviso(t('Importació feta. Noves: ', 'Importación hecha. Nuevas: ') + s.altas + t('. Ja existien: ', '. Ya existían: ') + s.existentes + t('. Marcades com a pagades: ', '. Marcadas como pagadas: ') + s.marcadas + t('. Amb errors: ', '. Con errores: ') + s.errores.length + (s.errores.length ? ' (' + s.errores.map((e) => e.linea + ': ' + e.motivo).join(', ') + ')' : '') + '.', 'ok'))
           }, 'primario'))))
       }
       function revisar() {
-        const crudo = texto.input.value.replace(/^\ufeff/, '')
-        if (/^[^\n]*\b(alumnos|pagad)/i.test(crudo)) return void revisarCenso(crudo)
+        const censo = leerCenso(texto.input.value)
+        if (censo) return void revisarCenso(censo)
         const r = leerSocios(texto.input.value)
         if (!r.validos.length) return void vista.replaceChildren(ui.aviso(t('No hi ha cap correu vàlid.', 'No hay ningún correo válido.'), 'alerta'))
         vista.replaceChildren(ui.tarjeta(t('Revisa abans d’importar', 'Revisa antes de importar'),
@@ -640,7 +667,7 @@
 
   /* ---------- Junta: pendientes ---------- */
   AFA.pantalla('junta-pendientes', {
-    zona: 'junta', titulo: { va: 'Tasques pendents', es: 'Tareas pendientes' }, icono: 'ok', menu: true, orden: 2,
+    zona: 'junta', titulo: { va: 'Tasques pendents', es: 'Tareas pendientes' }, corto: { va: 'Tasques', es: 'Tareas' }, icono: 'ok', menu: true, orden: 2,
     async render(caja) {
       const r = await AFA.api('junta.pendientes')
       const tareas = filas(r, 'tareas', 'pendientes').filter((x) => typeof x === 'string' || x.n == null || num(x.n) > 0)

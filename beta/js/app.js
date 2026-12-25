@@ -247,13 +247,15 @@
     return el
   }
 
-  // Cartel, foto o PDF subido por la Junta. El valor es «img:ID» o «pdf:ID» de un fichero de Drive.
+  // Cartel, foto o PDF subido por la Junta (img:ID o pdf:ID de Drive, o web:ruta dentro de img/).
   AFA.adjunto = function (valor) {
+    var w = /^web:([a-z0-9/_-]+\.(?:jpg|jpeg|png|webp))$/i.exec(String(valor || ''))
+    if (w && w[1].indexOf('..') < 0) return h('div', { class: 'adjunto' }, h('img', { src: 'img/' + w[1], alt: AFA.t('Imatge del producte', 'Imagen del producto'), loading: 'lazy' }))
     var m = /^(img|pdf):([A-Za-z0-9_-]+)$/.exec(String(valor || ''))
     if (!m) return null
-    if (m[1] === 'pdf') return h('p', {}, h('a', { class: 'btn btn-secundario', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener' }, AFA.t('Obrir el PDF', 'Abrir el PDF')))
+    if (m[1] === 'pdf') return h('p', {}, h('a', { class: 'btn btn-secundario', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener noreferrer' }, AFA.t('Obrir el PDF', 'Abrir el PDF')))
     var url = 'https://drive.google.com/thumbnail?id=' + m[2] + '&sz=w1600'
-    return h('a', { class: 'adjunto', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener' }, h('img', { src: url, alt: AFA.t('Cartell', 'Cartel'), loading: 'lazy', referrerpolicy: 'no-referrer' }))
+    return h('a', { class: 'adjunto', href: 'https://drive.google.com/file/d/' + m[2] + '/view', target: '_blank', rel: 'noopener noreferrer' }, h('img', { src: url, alt: AFA.t('Cartell', 'Cartel'), loading: 'lazy', referrerpolicy: 'no-referrer' }))
   }
 
   ui.formulario = function (campos, textoEnviar, onSubmit, variante) {
@@ -477,8 +479,21 @@
     return d && d.carnet ? { familia: d.familia ? { ref: d.familia.ref, estado: d.familia.estado } : null, carnet: d.carnet } : null
   }
   /* fin:carnet */
-  var SIN_SESION = /^(SESION|TOKEN|NO_SESION|SIN_SESION|NO_AUTENTICADO)/
-  var SOLO_LECTURA = /^(info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|loteria\.titulares|pago\.porcobrar|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
+  var SIN_SESION = /^(SESION|TOKEN|NO_SESION|SIN_SESION|NO_AUTENTICADO|BETA_CERRADA)/
+  /* ini:beta */
+  // Beta cerrada: sin sesión solo quedan la entrada y la privacidad. Quién puede entrar lo decide el servidor.
+  function hayMuro(beta, sesion, ruta) { return !!beta && !sesion && ruta !== 'acceso' && ruta !== 'privacidad' }
+  // No repinta encima de quien escribe, salvo que se le acabe de cerrar la sesión.
+  function ponerBeta(d, yaMismo) {
+    var hay = !!(d && d.beta)
+    if (hay === !!AFA.beta) return
+    AFA.beta = hay
+    if (yaMismo || !ocupado()) pintar()
+  }
+  // La copia del móvil llega mientras se pinta la pantalla: el muro se pone justo después.
+  function betaDeCopia(d) { Promise.resolve(d).then(ponerBeta) }
+  /* fin:beta */
+  var SOLO_LECTURA = /^(lote$|info\.publica|campana\.panel|auth\.|pago\.(datos|previo)|familia\.mia|consulta\.mias|encuesta\.listar|asamblea\.listar|datos\.exportar|junta\.(resumen|loteria\.titulares|pago\.porcobrar|listar|cargo\.listar|carnet\.verificar|asamblea\.acta|banco\.cruzar|pendientes|turno\.apuntados|evento\.asistentes|union\.listar)|turno\.listar|escritos\.listar|cuentas\.resumen)/
 
   function fallo(codigo, mensaje) { var e = new Error(mensaje); e.codigo = codigo; return e }
 
@@ -533,6 +548,70 @@
   function seRepite(action, conId) { return conId || (SOLO_LECTURA.test(action) && !/^auth\.(pedir|entrar)/.test(action)) }
   /* fin:repetir */
   function copia(o) { return o == null ? o : JSON.parse(JSON.stringify(o)) }
+  /* ini:lote */
+  // Las lecturas que una pantalla pide a la vez salen en una sola petición: el servidor tarda lo mismo en contestar una que cinco.
+  function agrupador(enviar, luego) {
+    var cola = []; var sinLote = false
+    function suelta(x) { enviar(x.p).then(x.ok, x.mal) }
+    function mandar(g) {
+      if (g.length === 1) return suelta(g[0])
+      var primera = g[0].p
+      enviar({ action: 'lote', token: primera.token, data: { lang: primera.data.lang, peticiones: g.map(function (x) { return { action: x.p.action, data: x.p.data } }) } }).then(function (r) {
+        if (r && r.ok) return g.forEach(function (x, i) { x.ok(r.data[i]) })
+        // Un servidor anterior no conoce el lote.
+        if (r && r.error === 'ACCION_DESCONOCIDA') { sinLote = true; return g.forEach(suelta) }
+        g.forEach(function (x) { x.ok(r) })
+      }, function (e) { g.forEach(function (x) { x.mal(e) }) })
+    }
+    function vaciar() {
+      var grupos = {}
+      cola.forEach(function (x) { var k = (x.p.token || '') + '|' + x.p.data.lang; (grupos[k] = grupos[k] || []).push(x) })
+      cola = []
+      Object.keys(grupos).forEach(function (k) { for (var i = 0; i < grupos[k].length; i += 12) mandar(grupos[k].slice(i, i + 12)) })
+    }
+    return function (p) {
+      if (sinLote) return enviar(p)
+      return new Promise(function (ok, mal) { if (!cola.length) luego(vaciar); cola.push({ p: p, ok: ok, mal: mal }) })
+    }
+  }
+  /* fin:lote */
+  var agrupar = agrupador(llamar, function (f) { setTimeout(f, 0) })
+  // Van sueltas las que tienen su propia copia en el servidor, las pesadas y las de entrar.
+  var SUELTAS = /^(auth\.|info\.publica|campana\.panel|datos\.exportar|junta\.banco\.)/
+  /* ini:vistas */
+  // Lo ya visto se enseña al momento y se vuelve a pedir por detrás. Solo en memoria: se borra al escribir, al salir y al cambiar de usuario.
+  function vistas(donde, ahora, cambiado) {
+    return function (clave, pedir) {
+      // Solo se guarda en la memoria que había al pedir: si entretanto se escribe o cambia el usuario, hay otra.
+      var cache = donde(); var v = cache[clave]
+      if (!v || ahora() - v.t > 600000) return pedir().then(function (d) { if (donde() === cache) cache[clave] = { t: ahora(), d: d }; return d })
+      if (ahora() - v.t > 5000 && !v.pidiendo) {
+        v.pidiendo = true
+        pedir().then(function (d) {
+          if (donde() !== cache || cache[clave] !== v) return
+          var igual = JSON.stringify(d) === JSON.stringify(v.d)
+          cache[clave] = { t: ahora(), d: d }
+          if (!igual) cambiado()
+        }, function (e) {
+          v.pidiendo = false
+          // Sin conexión se conserva lo visto. Con un «no» del servidor (ya no hay permiso, se borró) deja de enseñarse.
+          if (/^(SIN_CONEXION|OCUPADO|ERROR_INTERNO)$/.test((e && e.codigo) || '') || donde() !== cache || cache[clave] !== v) return
+          delete cache[clave]; cambiado(true)
+        })
+      }
+      return Promise.resolve(v.d)
+    }
+  }
+  /* fin:vistas */
+  // Si la pantalla ya se está usando (una pestaña, un filtro), no se rehace: lo nuevo saldrá la próxima vez.
+  var tocado = false
+  if (typeof document !== 'undefined') ['click', 'input'].forEach(function (que) { document.addEventListener(que, function (e) { if (e.target && e.target.closest && e.target.closest('#principal')) tocado = true }, true) })
+  var ver = vistas(function () { return cache }, Date.now, function (retirado) {
+    if (retirado) return pintar(true) // lo que se veía ya no se puede ver
+    if (!tocado && !ocupado()) pintar(true)
+  })
+  // El carnet que se comprueba en la puerta y lo previo a un pago se piden siempre en el momento.
+  var SIN_VISTA = /^(lote$|auth\.|info\.publica|familia\.mia|campana\.|datos\.exportar|pago\.(datos|previo)|junta\.carnet\.|junta\.banco\.)/
   // Todo lo que escribe lleva un identificador: si se repite tras un corte, el servidor no lo duplica.
   // Envíos sin respuesta clara. Se guardan en el móvil (solo una huella, sin datos) para que sobrevivan a cerrar la app.
   /* idem:inicio */
@@ -560,20 +639,47 @@
     }
   }
   /* idem:fin */
+  /* ini:memoria */
+  // Lo visto se sigue enseñando, pero se vuelve a pedir por detrás. Lo de la familia (cuota, pagos) no se enseña caducado.
+  function envejecer(cache, ahora) {
+    var nueva = {}
+    Object.keys(cache).forEach(function (k) {
+      var v = cache[k]
+      // Se conserva la edad real: los plazos de caducidad siguen contando desde que llegó.
+      if (k.indexOf('info.publica') === 0) { if (v.ok) nueva[k] = { t: Math.min(v.t, ahora - 61000), p: v.p, ok: true } }
+      else if (k.indexOf('v:') === 0) nueva[k] = { t: Math.min(v.t, ahora - 6000), d: v.d }
+    })
+    return nueva
+  }
+  // Qué queda después de un envío. Si el servidor dice que no, no se ha guardado nada. Si una familia guarda algo,
+  // lo público apenas cambia. Con la Junta, al entrar o salir, o sin saber qué pasó, se pide todo de nuevo.
+  function trasEscribir(cache, action, r, ahora) {
+    if (/^(junta\.|auth\.)/.test(action) || !r || (!r.ok && /^(OCUPADO|ERROR_INTERNO|COMPROBAR)$/.test(r.error))) return {}
+    var vieja = envejecer(cache, ahora)
+    if (r.ok) Object.keys(vieja).forEach(function (k) { if (k.indexOf('info.publica') !== 0) delete vieja[k] })
+    return vieja
+  }
+  /* fin:memoria */
   var pendientes = null
   // Con «yo», la petición pregunta además quién es la persona y devuelve eso en vez de los datos.
   AFA.api = function (action, data, yo) {
+    if (!yo && SOLO_LECTURA.test(action) && !SIN_VISTA.test(action)) {
+      return ver('v:' + action + AFA.lang + JSON.stringify(data || {}), function () { return pedirApi(action, data) }).then(copia)
+    }
+    return pedirApi(action, data, yo)
+  }
+  function pedirApi(action, data, yo) {
     var clave = CACHEABLES[action] && !Object.keys(data || {}).length ? action + AFA.lang : null
     if (clave && action === 'info.publica' && !arranque[clave]) {
       arranque[clave] = true
       var guardado = null
       try { var copiaLocal = JSON.parse(almacen.leer(clave)); if (copiaLocal && Date.now() - copiaLocal.t < VIGENCIA_PUBLICO) guardado = copiaLocal.d } catch (e) { /* copia ilegible */ }
-      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); ponerCanal(guardado); cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado) } }
+      if (guardado) { ponerLoteria(guardado.sorteos); ponerBlog(guardado); ponerCanal(guardado); betaDeCopia(guardado); cache[clave] = { t: Date.now() - 60000, p: Promise.resolve(guardado), ok: true } }
     }
     var previa = clave && cache[clave]
     if (!yo && previa && Date.now() - previa.t < 60000) return previa.p.then(copia)
     // Los datos de la familia (cuota, pagos) no se enseñan caducados.
-    var viejo = action === 'info.publica' && previa && Date.now() - previa.t < (location.hash.indexOf('#/junta') === 0 ? 600000 : VIGENCIA_PUBLICO)
+    var viejo = action === 'info.publica' && previa && previa.ok && Date.now() - previa.t < (location.hash.indexOf('#/junta') === 0 ? 600000 : VIGENCIA_PUBLICO)
     var usado = token
     var peticion = { action: action, token: token || undefined, data: Object.assign({}, data, { lang: AFA.lang }) }
     var escribe = !SOLO_LECTURA.test(action)
@@ -587,12 +693,12 @@
     if (yo) peticion.yo = true
     var quien = null
     if (escribe) enviando++
-    var p = conPaciencia(function () { return llamar(peticion) }, function () {
+    var p = conPaciencia(function () { return !yo && !escribe && !SUELTAS.test(action) ? agrupar(peticion) : llamar(peticion) }, function () {
       // Al leer se reintenta en silencio; quien ha pulsado un botón sí debe saberlo.
       if (escribe) avisoFlotante(AFA.t('El servei tarda a respondre. Espera: ho tornem a provar sols.', 'El servicio tarda en responder. Espera: lo volvemos a intentar solos.'), 'info')
     }, function (ms) { return new Promise(function (res) { setTimeout(res, ms) }) }, seRepite(action, Boolean(peticion.data.peticion))).then(function (r) {
       if (yo) quien = r
-      if (!SOLO_LECTURA.test(action)) cache = {}
+      if (!SOLO_LECTURA.test(action)) cache = trasEscribir(cache, action, r, Date.now())
       // Con una respuesta clara el siguiente envío es otro; si no consta qué pasó, se repite el mismo identificador.
       if (huella && r && (r.ok || !/^(OCUPADO|ERROR_INTERNO)$/.test(r.error))) pendientes.hecho(huella)
       if (r && r.ok) {
@@ -601,6 +707,7 @@
           ponerLoteria(r.data && r.data.sorteos)
           ponerBlog(r.data)
           ponerCanal(r.data)
+          ponerBeta(r.data)
           if (clave && token === usado) almacen.poner(clave, JSON.stringify({ t: Date.now(), d: r.data }))
         }
         if (action === 'familia.mia' && clave && token === usado) {
@@ -610,24 +717,33 @@
         return r.data
       }
       var e = fallo((r && r.error) || 'ERROR', (r && r.mensaje) || AFA.t('No s’ha pogut completar l’operació.', 'No se ha podido completar la operación.'))
-      if (usado && token === usado && SIN_SESION.test(e.codigo)) cerrarSesion()
+      e.contestado = true
+      if (usado && token === usado && SIN_SESION.test(e.codigo)) {
+        cerrarSesion()
+        if (e.codigo === 'BETA_CERRADA') ponerBeta({ beta: true }, true)
+      }
       throw e
     })
-    if (escribe) p.then(function () { enviando-- }, function () { enviando-- })
+    // Un envío sin respuesta pudo guardarse: lo guardado tampoco vale.
+    if (escribe) p.then(function () { enviando-- }, function (e) { enviando--; if (!e.contestado) cache = {} })
     if (clave && viejo) {
       // Mientras llega lo nuevo no se vuelve a pedir; si falla, se sigue con lo que había.
       var t0 = previa.t; previa.t = Date.now()
       p.then(function (d) {
         if (cache[clave] !== previa) return
-        cache[clave] = { t: Date.now(), p: Promise.resolve(d) }
-        // Si lo nuevo no es lo que se está viendo, se repinta.
-        previa.p.then(function (antes) { if (JSON.stringify(antes) !== JSON.stringify(d) && !ocupado()) pintar(true) })
+        cache[clave] = { t: Date.now(), p: Promise.resolve(d), ok: true }
+        var turnoAntes = turno
+        // Con «yo», espera a que confirmarSesion actualice la sesión (evita repintar antes con la sesión vieja o dos veces).
+        var trasSesion = yo ? Promise.resolve().then(function () {}).then(function () {}).then(function () {}) : Promise.resolve()
+        trasSesion.then(function () { return previa.p }).then(function (antes) {
+          if (turno === turnoAntes && JSON.stringify(antes) !== JSON.stringify(d) && !ocupado()) pintar(true)
+        })
       }, function () { previa.t = t0 })
       return yo ? p.then(function () { return quien }) : previa.p.then(copia)
     }
     if (clave) {
       var entrada = (cache[clave] = { t: Date.now(), p: p })
-      p.catch(function () { if (cache[clave] === entrada) delete cache[clave] })
+      p.then(function () { entrada.ok = true }, function () { if (cache[clave] === entrada) delete cache[clave] })
       if (action === 'familia.mia') {
         return p.then(copia, function (e) {
           if (e.codigo === 'SIN_CONEXION' && token === usado && location.hash.indexOf('#/carnet') === 0) {
@@ -664,6 +780,7 @@
     token = respuesta.token
     almacen.poner('token', token)
     AFA.sesion = respuesta.sesion
+    AFA.beta = false
     cache = {}
     olvidarGuardado()
     almacen.poner('sesion', JSON.stringify(respuesta.sesion))
@@ -689,9 +806,11 @@
       if (!r || !r.sesionError) return AFA.refrescarSesion() // un servidor anterior no lo manda
       if (!caducada) return
       if (token) cerrarSesion()
-      avisoFlotante(AFA.t('La sessió ha caducat. Torna a entrar.', 'La sesión ha caducado. Vuelve a entrar.'), 'alerta')
+      avisoFlotante(r.sesionError === 'BETA_CERRADA' ? textoBeta() : AFA.t('La sessió ha caducat. Torna a entrar.', 'La sesión ha caducado. Vuelve a entrar.'), 'alerta')
     })
   }
+  function textoBeta() { return AFA.t('L’app està en proves: de moment només poden entrar la Junta i les persones convidades a provar-la.', 'La app está en pruebas: de momento solo pueden entrar la Junta y las personas invitadas a probarla.') }
+  AFA.textoBeta = textoBeta
   AFA.esSocia = function () {
     var f = AFA.sesion && AFA.sesion.familia
     return !!(f && f.socia) // lo decide el servidor: cuota del curso o plazo de renovación
@@ -749,7 +868,7 @@
   }
 
   /* La app instalada se queda en memoria y no se recarga sola: al volver a ella se mira si hay versión nueva. */
-  var VERSION = 'v32'
+  var VERSION = 'v41'
   /* ini:actualizar */
   function debeRecargar(o) {
     var m = /afa-app-(v\d+)/.exec(o.sw)
@@ -764,10 +883,10 @@
     if (enviando || ruta().id === 'acceso' || document.querySelector('dialog[open]')) return true
     return escrito()
   }
-  // Hay algo escrito o elegido que se perdería al repintar.
+  // Hay algo escrito o elegido que se perdería al repintar (los filtros de un listado no son un formulario).
   function escrito() {
     return Array.prototype.some.call(document.querySelectorAll('input, textarea, select'), function (e) {
-      if (e.type === 'search') return false
+      if (e.type === 'search' || (e.closest && e.closest('.adm-barra, .exp-filtros'))) return false
       if (e.type === 'checkbox' || e.type === 'radio') return e.checked !== e.defaultChecked
       if (e.tagName === 'SELECT') return Array.prototype.some.call(e.options, function (o, i) { return o.selected !== (o.defaultSelected || (i === 0 && !e.querySelector('option[selected]'))) })
       return e.value !== e.defaultValue
@@ -776,9 +895,9 @@
   function buscarVersion() {
     if (document.visibilityState !== 'visible') { oculta = Date.now(); return }
     // La app instalada puede llevar días en memoria: tras unos minutos fuera se piden los datos otra vez.
-    if (oculta && Date.now() - oculta > 300000 && !ocupado()) {
-      // Lo público se sigue enseñando desde memoria mientras llega lo nuevo.
-      Object.keys(cache).forEach(function (k) { if (k.indexOf('info.publica') !== 0) delete cache[k] })
+    if (oculta && Date.now() - oculta > 300000 && !ocupado() && !tocado && ruta().id !== 'pago') {
+      // Lo ya visto se sigue enseñando mientras llega lo nuevo.
+      cache = envejecer(cache, Date.now())
       pintar(true)
     }
     oculta = 0
@@ -882,7 +1001,7 @@
     var cinta = document.getElementById('cinta')
     cinta.hidden = !DEMO
     if (DEMO) {
-      cinta.replaceChildren(h('strong', {}, 'PRUEBA'), h('span', {}, AFA.t('Comptes i famílies inventats', 'Cuentas y familias inventadas')), h('button', { type: 'button', onclick: function () {
+      cinta.replaceChildren(h('strong', {}, 'DEMO'), h('span', {}, AFA.t('Dades fictícies', 'Datos ficticios')), h('button', { type: 'button', onclick: function () {
         AFA.salir().then(function () { window.AFADemo.reiniciar(); demo = null; cache = {}; almacen.poner('leidos', null); AFA.sinLeer = 0; AFA.ir('inicio') })
       } }, 'Reiniciar'))
     }
@@ -919,6 +1038,7 @@
     var p = pantallas[r.id]
     if (!p) return
     var mio = ++turno
+    tocado = false
     var principal = document.getElementById('principal')
     pintarMarco()
     document.title = (r.id === 'inicio' ? '' : titulo(p) + ' · ') + 'AFA CEIP Mediterráneo'
@@ -930,6 +1050,12 @@
       if (!primera) h1.focus({ preventScroll: true })
     }
     primera = false
+    if (hayMuro(AFA.beta, AFA.sesion, r.id)) {
+      cuerpo.appendChild(AFA.pideAcceso(textoBeta()))
+      // Se vuelve a preguntar, por si ya se ha abierto a todos.
+      AFA.api('info.publica').catch(function () {})
+      return
+    }
     if (p.zona === 'junta' && !AFA.esJunta()) {
       cuerpo.appendChild(AFA.sesion
         ? ui.aviso(AFA.t('Aquesta part és només per a la Junta.', 'Esta parte es solo para la Junta.'), 'alerta')
@@ -956,25 +1082,34 @@
 
   /* ---------- Tirar hacia abajo para actualizar (móvil) ---------- */
   function tirarParaActualizar() {
+    var x0 = null
     var y0 = null
     var marca = document.getElementById('tirar')
     var tirado = 0
+    function ocultar() { marca.style.transform = ''; marca.style.opacity = 0 }
+    function fin(recargar) {
+      // Con un formulario en pantalla no se recarga: se perdería lo escrito.
+      if (recargar && y0 != null && tirado > 60 && scrollY <= 0 && !document.querySelector('#principal form') && !ocupado()) { cache = envejecer(cache, Date.now()); pintar() }
+      x0 = y0 = null; tirado = 0; ocultar()
+    }
     marca.appendChild(icono('actualizar'))
     addEventListener('touchstart', function (e) {
-      y0 = scrollY <= 0 && e.touches.length === 1 && !document.querySelector('dialog[open]') ? e.touches[0].clientY : null
+      var ok = scrollY <= 0 && e.touches.length === 1 && !document.querySelector('dialog[open]')
+      x0 = ok ? e.touches[0].clientX : null
+      y0 = ok ? e.touches[0].clientY : null
       tirado = 0
     }, { passive: true })
     addEventListener('touchmove', function (e) {
-      if (y0 == null) return
-      tirado = Math.min(90, (e.touches[0].clientY - y0) / 2.2)
+      if (y0 == null || !e.touches.length) return
+      var dx = e.touches[0].clientX - x0
+      var dy = e.touches[0].clientY - y0
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) { x0 = y0 = null; tirado = 0; ocultar(); return }
+      tirado = Math.min(90, dy / 2.2)
       if (tirado > 8 && scrollY <= 0) { marca.style.transform = 'translate(-50%,' + tirado + 'px) rotate(' + tirado * 3 + 'deg)'; marca.style.opacity = tirado / 60 }
+      else ocultar()
     }, { passive: true })
-    addEventListener('touchend', function () {
-      // Con un formulario en pantalla no se recarga: se perdería lo escrito.
-      if (y0 != null && tirado > 60 && scrollY <= 0 && !document.querySelector('#principal form') && !ocupado()) { cache = {}; pintar() }
-      y0 = null
-      marca.style.transform = ''; marca.style.opacity = 0
-    })
+    addEventListener('touchend', function () { fin(true) })
+    addEventListener('touchcancel', function () { fin(false) })
   }
 
   /* ---------- Instalación ---------- */
@@ -993,13 +1128,14 @@
       document.querySelectorAll('dialog[open]').forEach(function (d) { d.close() })
       pintar()
     })
+    addEventListener('online', function () { if (!ocupado() && !tocado && ruta().id !== 'pago') { cache = envejecer(cache, Date.now()); pintar(true) } })
     addEventListener('offline', function () { avisoFlotante(AFA.t('Sense connexió', 'Sin conexión'), 'alerta') })
     document.getElementById('saltar').addEventListener('click', function (e) { e.preventDefault(); document.querySelector('#principal h1').focus() })
     tirarParaActualizar()
     if (/^https?:$/.test(location.protocol)) document.addEventListener('visibilitychange', buscarVersion)
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {})
     // El código de la demo solo se descarga cuando no hay servicio configurado.
-    if (DEMO && !window.AFADemo) return cargar('js/logica.js').then(function () { return cargar('js/demo.js') }).then(function () { return cargar('js/publico.js') }).then(function () { return window.AFAPublico() }).then(arrancar)
+    if (DEMO && !window.AFADemo) return cargar('js/logica.js').then(function () { return cargar('js/demo.js') }).then(arrancar)
     arrancar()
   }
   function cargar(src) {

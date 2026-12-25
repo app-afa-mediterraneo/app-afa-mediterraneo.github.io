@@ -894,7 +894,7 @@
           if (!cesta.length) { zonaCesta.replaceChildren(); return }
           zonaCesta.replaceChildren(h('section', { class: 'tarjeta' }, h('h3', {}, t('La meua cistella', 'Mi cesta')),
             cesta.map(function (x, n) { return h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + x.nombre), x.talla ? h('small', {}, x.talla) : null), ui.boton(t('Llevar', 'Quitar'), function () { cesta.splice(n, 1); pintaCesta() }, 'secundario')) }),
-            h('p', { class: 'nota' }, t('No pagues res. Si s’arriba a fer la comanda, l’AFA ho comunicarà en un avís.', 'No pagas nada. Si se llega a hacer el pedido, el AFA lo comunicará en un aviso.')),
+            h('p', { class: 'nota' }, t('No pagues res encara. Quan tanque el termini, l’AFA t’enviarà un correu amb l’enllaç de PayPal per a pagar.', 'No pagas nada todavía. Cuando cierre el plazo, el AFA te enviará un correo con el enlace de PayPal para pagar.')),
             h('div', { class: 'acciones' }, ui.boton(t('Enviar sol·licitud', 'Enviar solicitud'), function () {
               if (!entra()) return
               return AFA.api('tienda.solicitar', { items: cesta.map(function (x) { return { productoId: x.productoId, talla: x.talla, cantidad: x.cantidad } }) }).then(function () {
@@ -917,12 +917,15 @@
         }
         c.appendChild(zonaCesta)
         pintaCesta()
+        var hoyDia = new Date().toISOString().slice(0, 10)
         c.appendChild(ui.lista(i.productos, function (p) {
           var hay = si(p.disponible)
+          var cerrado = Boolean(p.fecha_limite && p.fecha_limite < hoyDia)
           var tallas = String(p.tallas || '').split(/[,;/]/).map(function (x) { return x.trim() }).filter(Boolean)
           var precio = String(p.precio === undefined ? '' : p.precio) === '' || !Number(p.precio) ? t('Preu per confirmar', 'Precio por confirmar') : ui.euros(p.precio)
           return h('article', { class: 'tarjeta' }, AFA.adjunto(p.adjunto), h('div', { class: 'cuota-cab' }, h('h3', {}, tr(p, 'nombre')), h('strong', { class: 'importe' }, precio)), tr(p, 'descripcion') ? h('p', { class: 'texto-largo' }, tr(p, 'descripcion')) : null, tallas.length ? h('p', { class: 'nota' }, t('Talles: ', 'Tallas: ') + tallas.join(', ')) : null,
-            hay ? h('div', { class: 'acciones' }, ui.boton(p.venta === 'SOLICITUD' ? t('M’interessa', 'Me interesa') : t('Demanar', 'Pedir'), function () { pedir(p, tallas) }, 'primario', 'tienda')) : ui.insignia(t('Esgotat', 'Agotado'), 'gris'))
+            p.fecha_limite ? h('p', { class: 'nota' }, (cerrado ? t('Termini tancat el ', 'Plazo cerrado el ') : t('Data límit: ', 'Fecha límite: ')) + ui.fecha(p.fecha_limite)) : null,
+            hay && !cerrado ? h('div', { class: 'acciones' }, ui.boton(p.venta === 'SOLICITUD' ? t('M’interessa', 'Me interesa') : t('Demanar', 'Pedir'), function () { pedir(p, tallas) }, 'primario', 'tienda')) : ui.insignia(cerrado ? t('Termini tancat', 'Plazo cerrado') : t('Esgotat', 'Agotado'), 'gris'))
         }, t('La botiga encara no té productes.', 'La tienda todavía no tiene productos.')))
         if (m && m.pedidos.length) {
           var vivos = m.pedidos.filter(function (x) { return x.estado !== 'ANULADO' })
@@ -1050,7 +1053,7 @@
               if (e.codigo !== 'DEMASIADOS_ENVIOS') throw e
               pasoCodigo(v.email); ui.aviso(e.message, 'info')
             })
-          }), (AFA.demo && cuentasDemo()) || '', h('p', { class: 'nota' }, enlacePrivacidad(t('Com tractem les teues dades', 'Cómo tratamos tus datos'))))
+          }), AFA.beta ? ui.aviso(AFA.textoBeta() + t(' Si no eres una d’elles, no t’arribarà cap codi.', ' Si no eres una de ellas, no te llegará ningún código.'), 'info') : '', (AFA.demo && cuentasDemo()) || '', h('p', { class: 'nota' }, enlacePrivacidad(t('Com tractem les teues dades', 'Cómo tratamos tus datos'))))
       }
       function cuentasDemo() {
         var cuentas = window.AFADemo && window.AFADemo.cuentas
@@ -1072,9 +1075,10 @@
         return AFA.api('auth.entrar', { email: email, codigo: codigo }).then(function (r) {
           AFA.entrar(r)
           var a = AFA.volverA
-          AFA.volverA = null
+          var faltaAlta = r.sesion.familia && !r.sesion.familia.consentimiento
+          AFA.volverA = faltaAlta && a && a !== '#/alta' ? a : null
           AFA.sustituir(invitaciones().length ? '#/invitacion'
-            : r.sesion.familia && !r.sesion.familia.consentimiento ? '#/alta'
+            : faltaAlta ? '#/alta'
               : a || (r.sesion.rol !== 'junta' && !r.sesion.familia ? '#/alta' : '#/inicio'))
         })
       }
@@ -1140,22 +1144,30 @@
         if (f && f.estado !== 'BAJA' && f.consentimiento) { c.appendChild(ui.aviso(t('La teua família ja està donada d’alta.', 'Tu familia ya está dada de alta.'), 'ok')); c.appendChild(h('a', { class: 'btn btn-primario', href: '#/cuenta' }, h('span', {}, t('Veure el meu compte', 'Ver mi cuenta')))); return }
         var alumnos = editorAlumnos(r[1].alumnos)
         var pagada = !!(f && f.estado === 'SOCIA')
+        var noSocia = !!(f && f.estado === 'NO_SOCIA')
         if (!pagada) c.appendChild(h('div', { class: 'tarjeta tarea' }, filaEnlace('familia', t('La quota ja la va pagar l’altre pare o mare?', '¿La cuota ya la pagó el otro padre o madre?'), t('Demana unir-te a la seua família. No pagues dues vegades.', 'Pide unirte a su familia. No pagues dos veces.'), '#/unirse')))
-        c.appendChild(h('p', { class: 'intro' }, pagada ? t('La vostra quota d’este curs ja està pagada. Revisa les dades i accepta.', 'Vuestra cuota de este curso ya está pagada. Revisa los datos y acepta.') : ui.euros(cuotaDe(f, cfg)) + t(' per família i curs. Emplena la fitxa i després pagues.', ' por familia y curso. Rellena la ficha y después pagas.')))
+        c.appendChild(h('p', { class: 'intro' }, pagada ? t('La vostra quota d’este curs ja està pagada. Revisa les dades i accepta.', 'Vuestra cuota de este curso ya está pagada. Revisa los datos y acepta.') : noSocia ? t('Revisa les dades i accepta la privacitat per a usar l’app. Si vols associar-te a l’AFA, podràs fer-ho després en Quota i pagaments.', 'Revisa los datos y acepta la privacidad para usar la app. Si quieres asociarte al AFA, podrás hacerlo después en Cuota y pagos.') : ui.euros(cuotaDe(f, cfg)) + t(' per família i curs. Emplena la fitxa i després pagues.', ' por familia y curso. Rellena la ficha y después pagas.')))
         c.appendChild(h('section', { class: 'tarjeta' }, ui.formulario([
           { etiqueta: t('El teu nom i cognoms', 'Tu nombre y apellidos'), nombre: 'nombre', valor: f && f.nombre, requerido: true, autocompletar: 'name', maximo: 100 },
           { etiqueta: t('Telèfon (opcional)', 'Teléfono (opcional)'), nombre: 'telefono', tipo: 'tel', valor: f && f.telefono, autocompletar: 'tel', maximo: 22 },
           h('h2', {}, t('Fills i filles al centre', 'Hijos e hijas en el centro')), alumnos,
           h('p', { class: 'nota' }, t('No demanem dades de salut, de necessitats educatives ni bancàries.', 'No pedimos datos de salud, de necesidades educativas ni bancarios.')),
-          { etiqueta: t('He llegit com es tracten les dades i vull associar-me a l’AFA.', 'He leído cómo se tratan los datos y quiero asociarme al AFA.'), nombre: 'acepta', tipo: 'checkbox', requerido: true },
+          { etiqueta: noSocia ? t('He llegit com es tracten les dades i accepte.', 'He leído cómo se tratan los datos y acepto.') : t('He llegit com es tracten les dades i vull associar-me a l’AFA.', 'He leído cómo se tratan los datos y quiero asociarme al AFA.'), nombre: 'acepta', tipo: 'checkbox', requerido: true },
           enlacePrivacidad(t('Llegir la informació de privacitat', 'Leer la información de privacidad'), 'enlace-suelto'),
           { etiqueta: t('Vull rebre per correu els avisos de l’AFA (opcional).', 'Quiero recibir por correo los avisos del AFA (opcional).'), nombre: 'comunicaciones', tipo: 'checkbox' }
-        ], pagada ? t('Guardar', 'Guardar') : t('Guardar i anar al pagament', 'Guardar e ir al pago'), function (v) {
+        ], pagada || noSocia ? t('Guardar', 'Guardar') : t('Guardar i anar al pagament', 'Guardar e ir al pago'), function (v) {
           var as = alumnos.valores()
           if (!as.length) throw new Error(t('Afig almenys un fill o filla.', 'Añade al menos un hijo o hija.'))
           var d = { nombre: v.nombre, alumnos: as, acepta: true, comunicaciones: v.comunicaciones }
           if (v.telefono) d.telefono = v.telefono
-          return AFA.api('familia.alta', d).then(function () { return AFA.refrescarSesion() }).then(function () { ui.aviso(t('Fitxa guardada', 'Ficha guardada'), 'ok'); AFA.ir(AFA.esSocia() ? 'carnet' : 'pago', AFA.esSocia() ? null : { tipo: 'CUOTA' }) })
+          return AFA.api('familia.alta', d).then(function () { return AFA.refrescarSesion() }).then(function () {
+            ui.aviso(t('Fitxa guardada', 'Ficha guardada'), 'ok')
+            var volver = AFA.volverA
+            AFA.volverA = null
+            if (AFA.esSocia()) AFA.ir('carnet')
+            else if (noSocia) { if (volver && volver.indexOf('#/') === 0) location.hash = volver; else AFA.ir('inicio') }
+            else AFA.ir('pago', { tipo: 'CUOTA' })
+          })
         })))
       })
     }
@@ -1167,7 +1179,7 @@
       return Promise.all([info(), mia()]).then(function (r) {
         var cfg = r[0].config
         var f = r[1].familia
-        if (!f) { AFA.ir('alta'); return }
+        if (!f || f.estado === 'BAJA' || !f.consentimiento) { AFA.ir('alta'); return }
         // Quien no es socia y quiere serlo entra aquí con el curso ya al día: sus hijos no suben de curso.
         var alta = f.estado === 'NO_SOCIA' && !debeRenovar(f, cfg)
         if (!alta && !debeRenovar(f, cfg)) { c.appendChild(ui.aviso(t('Ja estàs al dia d’este curs.', 'Ya estás al día de este curso.'), 'ok')); return }

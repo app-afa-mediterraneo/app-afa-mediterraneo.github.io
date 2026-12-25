@@ -15,7 +15,7 @@
     // carpeta = categoría de la carpeta de Drive donde estaba el fichero la última vez.
     documentos: ['id', 'titulo_va', 'titulo_es', 'enlace', 'categoria', 'audiencia', 'vigente', 'publicado', 'fichero', 'carpeta'],
     contactos: ['id', 'orden', 'categoria', 'nombre_va', 'nombre_es', 'cargo_va', 'cargo_es', 'correo', 'telefono', 'web'],
-    productos: ['id', 'nombre_va', 'nombre_es', 'precio', 'tallas', 'disponible', 'descripcion_va', 'descripcion_es', 'venta', 'adjunto'],
+    productos: ['id', 'nombre_va', 'nombre_es', 'precio', 'tallas', 'disponible', 'descripcion_va', 'descripcion_es', 'venta', 'adjunto', 'fecha_limite'],
     sorteos: ['id', 'nombre_va', 'nombre_es', 'numero', 'fecha', 'precio_papeleta', 'donativo', 'disponibles', 'abierto', 'virtual_desde', 'virtual_hasta', 'premio_papeleta'],
     encuestas: ['id', 'pregunta_va', 'pregunta_es', 'opciones', 'abierta'],
     turnos: ['id', 'titulo_va', 'titulo_es', 'fecha', 'hora', 'lugar', 'plazas', 'abierta'],
@@ -83,7 +83,7 @@
     'junta.banco.cruzar': TESORERIA, 'junta.banco.confirmar': TESORERIA, 'junta.banco.descartar': TESORERIA, 'junta.config.guardar': TESORERIA,
     'junta.asamblea.guardar': SECRETARIA, 'junta.asamblea.convocar': SECRETARIA, 'junta.asamblea.acta': SECRETARIA, 'junta.asamblea.sala': SECRETARIA, 'junta.familia.baja': SECRETARIA,
     'junta.punto.guardar': SECRETARIA, 'junta.punto.estado': SECRETARIA, 'junta.socios.importar': SECRETARIA, 'junta.union.listar': SECRETARIA, 'junta.union.responder': SECRETARIA, 'junta.escritos.importar': SECRETARIA,
-    'junta.recordatorio.cuota': TESORERIA, 'junta.loteria.avisar': GESTION, 'junta.sincronizar': GESTION, 'junta.difundir': GESTION, 'junta.consulta.responder': GESTION,
+    'junta.recordatorio.cuota': TESORERIA, 'junta.tienda.cobrar': TESORERIA, 'junta.loteria.avisar': GESTION, 'junta.sincronizar': GESTION, 'junta.difundir': GESTION, 'junta.consulta.responder': GESTION,
     'junta.cargo.listar': PRESIDENCIA, 'junta.cargo.guardar': PRESIDENCIA, 'junta.cargo.quitar': PRESIDENCIA,
   };
   const CARGO_ESCRIBIR = { sorteos: GESTION, movimientos: TESORERIA, documentos: SECRETARIA, escritos: SECRETARIA, reclamaciones: SECRETARIA };
@@ -146,6 +146,8 @@
     url_comedor: ['', 'Página donde se publica el menú del comedor'],
     comedor_codigo: ['', 'Código de centro en la app de la empresa del comedor'],
     url_extraescolares: ['', 'Página donde se apuntan a las extraescolares. Con ella, la app no inscribe'],
+    beta_cerrada: ['NO', 'SI: app en pruebas, solo entran la Junta y los correos de beta_probadores'],
+    beta_probadores: ['', 'Correos que pueden probar la app además de la Junta, separados por comas'],
   };
   const CONFIG_PUBLICA = ['cuota', 'curso', 'paypal_boton_campana', 'paypal_boton_cuota', 'paypal_cuenta', 'correo', 'texto_campana_va', 'texto_campana_es', 'objetivo_campana', 'whatsapp_canal', 'whatsapp_contacto', 'url_app', 'url_blog', 'url_comedor', 'comedor_codigo', 'url_extraescolares', 'dias_reserva_loteria', 'gracia_renovacion', 'voto_valido', 'gracia_voto', 'dias_convocatoria', 'votaciones'];
 
@@ -154,6 +156,7 @@
     ERROR_INTERNO: ['Hi ha hagut un error. Torna-ho a provar', 'Ha habido un error. Inténtalo de nuevo'],
     SESION_REQUERIDA: ['Has d’iniciar sessió', 'Debes iniciar sesión'],
     SESION_CADUCADA: ['La sessió ha caducat. Torna a entrar', 'La sesión ha caducado. Vuelve a entrar'],
+    BETA_CERRADA: ['L’app està en proves: de moment només poden entrar la Junta i les persones convidades a provar-la', 'La app está en pruebas: de momento solo pueden entrar la Junta y las personas invitadas a probarla'],
     SIN_PERMISO: ['No tens permís per a fer açò', 'No tienes permiso para hacer esto'],
     CARGO_REQUERIDO: ['El teu càrrec no permet fer açò', 'Tu cargo no permite hacer esto'],
     SOLO_SOCIAS: ['Només per a famílies sòcies', 'Solo para familias socias'],
@@ -359,7 +362,7 @@
     comercios: { nombre: ['linea', true], descuento_va: ['linea'], descuento_es: ['linea'], direccion: ['linea'] },
     documentos: { titulo_va: ['linea'], titulo_es: ['linea'], enlace: ['enlace'], categoria: [Object.keys(CATEGORIAS).join('|'), false, 'OTRO'], audiencia: ['PUBLICO|SOCIOS|JUNTA'], vigente: ['sino', false, 'SI'], publicado: ['sino', false, 'SI'] },
     contactos: { orden: ['entero'], categoria: ['AFA|CENTRO|AYUNTAMIENTO|URGENCIAS|OTRO', false, 'OTRO'], nombre_va: ['linea'], nombre_es: ['linea'], cargo_va: ['linea'], cargo_es: ['linea'], correo: ['correo'], telefono: ['telefono'], web: ['enlace'] },
-    productos: { nombre_va: ['linea'], nombre_es: ['linea'], precio: ['euros'], tallas: ['linea'], disponible: ['sino', false, 'SI'], descripcion_va: ['largo'], descripcion_es: ['largo'], venta: ['SOLICITUD|PAGO', false, 'PAGO'], adjunto: ['adjunto'] },
+    productos: { nombre_va: ['linea'], nombre_es: ['linea'], precio: ['euros'], tallas: ['linea'], disponible: ['sino', false, 'SI'], descripcion_va: ['largo'], descripcion_es: ['largo'], venta: ['SOLICITUD|PAGO', false, 'PAGO'], adjunto: ['adjunto'], fecha_limite: ['fecha'] },
     sorteos: { nombre_va: ['linea'], nombre_es: ['linea'], numero: ['linea', true], fecha: ['fecha', true], precio_papeleta: ['euros', true], donativo: ['euros', false, 0], disponibles: ['entero'], virtual_desde: ['entero'], virtual_hasta: ['entero'], premio_papeleta: ['euros'], abierto: ['sino', false, 'SI'] },
     encuestas: { pregunta_va: ['linea'], pregunta_es: ['linea'], opciones: ['opciones', true], abierta: ['sino', false, 'SI'] },
     turnos: { titulo_va: ['linea'], titulo_es: ['linea'], fecha: ['fecha'], hora: ['hora'], lugar: ['linea'], plazas: ['entero'], abierta: ['sino', false, 'SI'] },
@@ -374,7 +377,7 @@
     adjunto: ['fitxer', 'archivo'], alumnos: ['fills i filles', 'hijos e hijas'], apellidos: ['cognoms', 'apellidos'], asunto: ['assumpte', 'asunto'],
     cantidad: ['quantitat', 'cantidad'], cargo: ['càrrec', 'cargo'], categoria: ['categoria', 'categoría'], comprador: ['persona que compra', 'persona que compra'],
     concepto: ['concepte', 'concepto'], contacto: ['contacte', 'contacto'], correo: ['correu', 'correo'], email: ['correu', 'correo'], enlace: ['enllaç', 'enlace'],
-    fecha: ['data', 'fecha'], hora: ['hora', 'hora'], importe: ['import', 'importe'], lugar: ['lloc', 'lugar'], menu: ['menú', 'menú'], motivo: ['motiu', 'motivo'],
+    fecha: ['data', 'fecha'], fecha_limite: ['data límit', 'fecha límite'], hora: ['hora', 'hora'], importe: ['import', 'importe'], lugar: ['lloc', 'lugar'], menu: ['menú', 'menú'], motivo: ['motiu', 'motivo'],
     nivel: ['curs', 'curso'], nombre: ['nom', 'nombre'], numero: ['número', 'número'], opcion: ['opció', 'opción'], opciones: ['opcions', 'opciones'],
     personas: ['persones', 'personas'], plazas: ['places', 'plazas'], precio: ['preu', 'precio'], precio_no_socio: ['preu per a no socis', 'precio para no socios'],
     precio_papeleta: ['preu de la papereta', 'precio de la papeleta'], pregunta: ['pregunta', 'pregunta'], respuesta: ['resposta', 'respuesta'],
@@ -391,7 +394,7 @@
       case 'hora': { const m = /^([01]?\d|2[0-3])[:.]([0-5]\d)(?::\d\d)?\s*h?$/i.exec(String(valor).trim()); if (!m) throw fallo('CAMPO_INVALIDO', campo); return ('0' + m[1]).slice(-2) + ':' + m[2]; }
       case 'linea': return linea(valor, campo, 300);
       case 'largo': return texto(valor, campo, 5000);
-      case 'adjunto': { const s = String(valor); if (!/^(img|pdf):[A-Za-z0-9_-]{5,100}$/.test(s)) throw fallo('CAMPO_INVALIDO', campo); return s; }
+      case 'adjunto': { const s = String(valor); if (!/^(img|pdf):[A-Za-z0-9_-]{5,100}$/.test(s) && !(/^web:[a-z0-9/_-]{3,120}\.(?:jpg|jpeg|png|webp)$/i.test(s) && s.indexOf('..') < 0)) throw fallo('CAMPO_INVALIDO', campo); return s; }
       case 'documentos': { const s = texto(valor, campo, 1000); if (/(javascript|data|vbscript|http):/i.test(s)) throw fallo('ENLACE_INVALIDO'); return s; }
       case 'euros': return euros(valor, campo, 0, 1000000);
       case 'entero': return entero(valor, campo, 0, 100000);
@@ -649,6 +652,13 @@
       delete cache[t];
     }
     function actualizar(t, f, cambios) { env.db.actualizar(t, f.id, cambios); delete cache[t]; return Object.assign({}, f, cambios); }
+    // Varias filas: una sola comprobación en la hoja. `cambios` puede depender de cada fila.
+    function actualizarVarios(t, filas, cambios) {
+      if (!filas.length) return;
+      const lista = filas.map((f, i) => ({ id: f.id, cambios: typeof cambios === 'function' ? cambios(f, i) : cambios }));
+      if (env.db.actualizarVarios) env.db.actualizarVarios(t, lista); else lista.forEach((x) => env.db.actualizar(t, x.id, x.cambios));
+      delete cache[t];
+    }
     function borrar(t, id) { env.db.borrar(t, id); delete cache[t]; }
     function borrarVarios(t, ids) { if (env.db.borrarVarios) env.db.borrarVarios(t, ids); else ids.forEach((id) => env.db.borrar(t, id)); delete cache[t]; }
     const borrarSi = (t, cond) => { const ids = leer(t).filter(cond).map((x) => x.id); if (ids.length) borrarVarios(t, ids); };
@@ -675,7 +685,12 @@
         if (!tiene(c, k)) return;
         const v = f.valor;
         // Un valor mal escrito no se usa: se queda el de fábrica y se anota.
-        try { c[k] = validarConfig(k, v); } catch (e) { anotar('Pestaña config', 'El valor de «' + k + '» no es válido'); if (k === 'iban') c[k] = ''; }
+        try { c[k] = validarConfig(k, v); } catch (e) {
+          anotar('Pestaña config', 'El valor de «' + k + '» no es válido'); if (k === 'iban') c[k] = '';
+          // Ante la duda, la beta se queda cerrada: un «Activada» escrito a mano no la abre a todos.
+          if (k === 'beta_cerrada' && String(v).trim()) c[k] = 'SI';
+          if (k === 'beta_probadores') c[k] = String(v).split(/[\s,;]+/).map((x) => { try { return correo(x); } catch (y) { return ''; } }).filter(Boolean).join(', ');
+        }
       });
       c.cuota = num(c.cuota);
       cfg = c;
@@ -692,8 +707,13 @@
       if (clave === 'correo') return correo(s);
       if (clave === 'dias_reserva_loteria') return String(entero(s, clave, 1, 60));
       if (clave === 'dias_convocatoria') return String(entero(s, clave, 0, 60));
-      if (clave === 'voto_valido' || clave === 'gracia_voto' || clave === 'votaciones') { const x = siNo(s); if (!x) throw fallo('CAMPO_INVALIDO', clave); return x; }
+      if (clave === 'voto_valido' || clave === 'gracia_voto' || clave === 'votaciones' || clave === 'beta_cerrada') { const x = siNo(s); if (!x) throw fallo('CAMPO_INVALIDO', clave); return x; }
       if (s === '') return '';
+      if (clave === 'beta_probadores') {
+        const lista = s.split(/[\s,;]+/).filter(Boolean).map(correo);
+        if (lista.length > 50) throw fallo('CAMPO_INVALIDO', clave);
+        return lista.join(', ');
+      }
       if (clave === 'gracia_renovacion') {
         // «31/10», o la fecha entera si la hoja la ha convertido.
         const f = fechaIso(s) || fechaIso(s + '/2028');
@@ -788,10 +808,15 @@
       if (Number(m[5]) !== versionSesion(email)) throw fallo('SESION_CADUCADA');
       // El rol se lee de la hoja en cada petición: quitar a alguien de la pestaña Junta tiene efecto inmediato.
       const j = cargoDe(email);
+      // Beta cerrada: se comprueba en cada petición, así que también corta las sesiones ya abiertas.
+      if (!recibe(email)) throw fallo('BETA_CERRADA');
       if (j && ms() - Number(m[3]) > L.sesionJunta) throw fallo('SESION_CADUCADA');
       const f = familiaDe(email);
       return { email: email, rol: j ? 'junta' : 'familia', cargo: j ? j.cargo : '', familia: f, principal: Boolean(f && f.email === email) };
     }
+    const betaCerrada = () => config().beta_cerrada === 'SI';
+    // En beta solo entran, y solo reciben correo, la Junta y los probadores.
+    const recibe = (email) => !betaCerrada() || Boolean(cargoDe(email)) || config().beta_probadores.split(', ').indexOf(email) >= 0;
     function miFamilia(s) {
       if (!s.familia || s.familia.estado === 'BAJA') throw fallo('SIN_FAMILIA');
       if (!s.familia.consentimiento) throw fallo('CONSENTIMIENTO_REQUERIDO'); // importada por la Junta: antes debe aceptar
@@ -826,7 +851,7 @@
     }
     function cupoPara(clave) {
       // Con una convocatoria en cola, los demás correos esperan detrás.
-      return !urge({ clave: clave }) && leer('cola_correos').some((e) => urge(e) && !enCurso(e)) ? 0 : cupoCorreo(L.correosPorTanda);
+      return !urge({ clave: clave }) && leer('cola_correos').some((e) => urge(e) && !enCurso(e) && recibe(e.email)) ? 0 : cupoCorreo(L.correosPorTanda);
     }
     // Los enviados quedan delante (anotarEnvios cuenta con ello). El que falla pasa al final y se sigue con los demás; sin cupo, se para.
     function despachar(lote) {
@@ -856,7 +881,7 @@
     function repartirCada(envios, asunto) {
       if (!envios.length) return { enviados: 0, pendientes: 0 };
       const cupo = cupoPara(envios[0].clave); const ahora = env.ahora().toISOString(); const claves = envios.map((e) => e.clave);
-      const filas = [].concat(...envios.map((e) => sinEnviar(e.correos, e.clave).map((c) => ({ id: nuevoId(), fecha: ahora, clave: e.clave, email: c, asunto: asunto, texto: e.texto }))));
+      const filas = [].concat(...envios.map((e) => sinEnviar(e.correos.filter(recibe), e.clave).map((c) => ({ id: nuevoId(), fecha: ahora, clave: e.clave, email: c, asunto: asunto, texto: e.texto }))));
       filas.forEach((f, i) => { f.enviando = i < cupo ? ahora : ''; });
       insertarVarios('cola_correos', filas);
       const lote = filas.slice(0, cupo);
@@ -881,6 +906,26 @@
       return r;
     }
     const seguido = (f) => f();
+    // Lo llama el activador diario: la víspera de un turno de voluntariado, un recordatorio a quien tiene plaza.
+    // La clave lleva turno y fecha: no se repite, y en la cola caduca con el turno.
+    const claveTurno = (t) => 'turno:' + t.id + ':' + t.fecha;
+    function apuntadosA(t) {
+      const ids = leer('apuntados').filter((x) => x.turnoId === t.id && x.estado === 'APUNTADO').map((x) => x.familiaId);
+      return [].concat(...leer('familias').filter((f) => f.estado !== 'BAJA' && ids.indexOf(f.id) >= 0).map(correosDe));
+    }
+    function recordarTurnos() {
+      cache = {}; cfg = null;
+      // También los de hoy: si ayer no corrió la tarea, aún se llega.
+      const desde = hoy(); const manana = sumarDias(desde, 1);
+      const envios = leer('turnos').filter((t) => t.fecha === desde || t.fecha === manana).map((t) => {
+        const datos = (titulo) => titulo + ' · ' + t.fecha.split('-').reverse().join('/') + (t.hora ? ' · ' + t.hora : '') + (t.lugar ? ' · ' + t.lugar : '');
+        return { correos: apuntadosA(t), clave: claveTurno(t), texto: 'Recordatorio: tienes un turno de voluntariado.\n' + datos(t.titulo_es || t.titulo_va) + '\nSi no puedes ir, date de baja en la app.\n\n—\n\nRecordatori: tens un torn de voluntariat.\n' + datos(t.titulo_va || t.titulo_es) + '\nSi no pots anar, dona’t de baixa en l’app.' + pie('#/voluntariado') };
+      });
+      const r = repartirCada(envios, 'AFA: recordatorio de turno / recordatori de torn');
+      guardarNotas();
+      if (!env.diferir) terminar({}, seguido);
+      return r;
+    }
     // Lo llama el activador diario: sigue con lo que quedó en cola.
     function procesarCola(turno) {
       turno = turno || seguido;
@@ -897,9 +942,13 @@
         });
         // Quien haya retirado el permiso o pagado la cuota mientras tanto ya no lo recibe.
         const sobra = (e) => !bienEscrito(e.email) || (/^(aviso|texto|evento|sorteo|encuesta):/.test(e.clave) && !quiere[e.email]) || (/^cuota:/.test(e.clave) && !debe[e.email]);
-        borrarVarios('cola_correos', leer('cola_correos').filter(sobra).map((e) => e.id));
-        const cola = leer('cola_correos').filter((e) => !enCurso(e));
-        lote = cola.filter(urge).concat(cola.filter((e) => !urge(e))).slice(0, cupoCorreo(L.correosPorDia));
+        const turnos = {}; leer('turnos').filter((t) => !(t.fecha < hoy())).forEach((t) => { turnos[claveTurno(t)] = apuntadosA(t); });
+        const pasado = (e) => /^turno:/.test(e.clave) && !(turnos[e.clave] || []).includes(e.email);
+        borrarVarios('cola_correos', leer('cola_correos').filter((e) => sobra(e) || pasado(e)).map((e) => e.id));
+        const cola = leer('cola_correos').filter((e) => !enCurso(e) && recibe(e.email));
+        // Primero las convocatorias, luego los turnos, que caducan, y después lo demás.
+        const orden = (e) => (urge(e) ? 0 : /^turno:/.test(e.clave) ? 1 : 2);
+        lote = cola.slice().sort((a, b) => orden(a) - orden(b)).slice(0, cupoCorreo(L.correosPorDia));
       });
       const n = despachar(lote);
       turno(() => { limpiar(); anotarEnvios(lote, n); r = { enviados: n, pendientes: leer('cola_correos').length }; guardarNotas(); });
@@ -1063,10 +1112,10 @@
       // Solo la caducidad automática puede capturar: quien anula a mano no puede acabar cobrando.
       sinCobrarEnPaypal(pagos, actor !== 'caducidad');
       pagos.forEach((p) => {
-        leer('papeletas').filter((x) => x.pagoId === p.id).forEach((x) => actualizar('papeletas', x, { pagoId: '' }));
+        actualizarVarios('papeletas', leer('papeletas').filter((x) => x.pagoId === p.id), { pagoId: '' });
         actualizar('pagos', p, { estado: 'RECHAZADO', gestor: actor });
       });
-      lista.forEach((x) => actualizar('papeletas', x, { estado: 'ANULADA', pagoId: '' }));
+      actualizarVarios('papeletas', lista, { estado: 'ANULADA', pagoId: '' });
       insertarVarios('auditoria', lista.map((x) => ({ fecha: env.ahora().toISOString(), actor: actor, accion: 'papeleta.anular', objeto: x.id })));
       return { anuladas: lista.length };
     }
@@ -1090,7 +1139,7 @@
     }
     function crearPago(f, tipo, c, metodo) {
       const p = insertar('pagos', { fecha: hoy(), familiaId: f.id, tipo: tipo, refId: c.refId, concepto: c.concepto, importe: c.importe, metodo: metodo, estado: 'PENDIENTE', referencia: nuevaReferencia() });
-      (c.papeletas || []).forEach((x) => actualizar('papeletas', x, { pagoId: p.id }));
+      actualizarVarios('papeletas', (c.papeletas || []), { pagoId: p.id });
       return p;
     }
     function confirmarPago(pago, gestor, extra) {
@@ -1103,7 +1152,7 @@
       } else if (p.tipo === 'TIENDA' && p.refId) {
         leer('pedidos').filter((x) => x.id === p.refId).forEach((x) => actualizar('pedidos', x, { estado: 'PAGADO' }));
       } else if (p.tipo === 'LOTERIA') {
-        leer('papeletas').filter((x) => x.pagoId === p.id).forEach((x) => actualizar('papeletas', x, { estado: 'PAGADA' }));
+        actualizarVarios('papeletas', leer('papeletas').filter((x) => x.pagoId === p.id), { estado: 'PAGADA' });
       }
       return p;
     }
@@ -1119,7 +1168,7 @@
         leer('pedidos').filter((x) => x.id === p.refId && x.estado === 'PAGADO').forEach((x) => actualizar('pedidos', x, { estado: 'PENDIENTE' }));
       } else if (p.tipo === 'LOTERIA') {
         // El plazo para pagarlas vuelve a contar desde hoy.
-        leer('papeletas').filter((x) => x.pagoId === p.id && x.estado === 'PAGADA').forEach((x) => actualizar('papeletas', x, { estado: 'RESERVADA', pagoId: '', fecha: hoy() }));
+        actualizarVarios('papeletas', leer('papeletas').filter((x) => x.pagoId === p.id && x.estado === 'PAGADA'), { estado: 'RESERVADA', pagoId: '', fecha: hoy() });
       }
       if (pago.movimiento) leer('banco').filter((b) => b.id === pago.movimiento && b.estado === 'CONFIRMADO').forEach((b) => actualizar('banco', b, { estado: 'PENDIENTE' }));
       return p;
@@ -1671,7 +1720,7 @@
       const codigo = codigoNuevo(); const dura = muchos ? L.caducidadLarga : L.ventanaEnvios; const horas = Math.round(dura / (60 * MIN));
       const id = nuevoId();
       const fila = insertar('accesos', { id: id, creado: env.ahora().toISOString(), email: email, tipo: tipo, huella: env.firmar('CODIGO|' + id + '|' + email + '|' + codigoLimpio(codigo)), caduca: String(t + dura) });
-      if (!cabe) return { enviado: true };
+      if (!cabe || !recibe(email)) return { enviado: true }; // misma respuesta: no dice quién está en la lista
       const va = 'El teu codi per a entrar en l’app de l’AFA és ' + codigo + '. Caduca en ' + (horas === 1 ? '1 hora' : horas + ' hores') + ' i val una sola vegada. Si no l’has demanat, ignora este correu.';
       const es = 'Tu código para entrar en la app del AFA es ' + codigo + '. Caduca en ' + (horas === 1 ? '1 hora' : horas + ' horas') + ' y vale una sola vez. Si no lo has pedido, ignora este correo.';
       salida.push({
@@ -1697,9 +1746,17 @@
     // ---------- Información pública ----------
     A['info.publica'] = ['opc', (d, s) => {
       const c = config(); const pub = {};
+      // En beta, a quien no puede entrar no se le enseña nada de lo que la Junta está probando.
+      if (betaCerrada() && !s) {
+        return {
+          beta: true, config: { cuota: c.cuota, curso: c.curso, correo: c.correo }, avisosPrivados: false, avisos: [], eventos: [], comedor: [], actividades: [], comercios: [], documentos: [], contactos: [], productos: [], turnos: [], sorteos: [],
+          campana: { recaudado: 0, aportaciones: 0, objetivo: 0, texto_va: '', texto_es: '' },
+        };
+      }
       CONFIG_PUBLICA.forEach((k) => { pub[k] = c[k]; });
       // Quien tiene el enlace de un grupo entra y ve los teléfonos: solo socias y Junta. Un canal no los enseña.
       if (/^https:\/\/chat\.whatsapp\.com(?![\w.-])/i.test(pub.whatsapp_canal) && !conSocios(s)) pub.whatsapp_canal = '';
+      if (s && s.rol === 'junta') { pub.config_varios = true; pub.beta_cerrada = c.beta_cerrada; pub.beta_probadores = c.beta_probadores; }
       pub.paypal_automatico = Boolean(env.paypal);
       pub.paypal_sandbox = Boolean(env.paypal && env.paypal.sandbox); // entorno de pruebas de PayPal
       const ver = (nombre, fn) => seccion(nombre, fn, []);
@@ -1881,7 +1938,7 @@
     // Otro progenitor que no consta: pide unirse diciendo quién es su hijo. La respuesta es siempre la misma, para no revelar quién está.
     const unPrimero = (x) => sinTildes(x).trim().split(/\s+/)[0];
     const clavePeticion = (a) => [unPrimero(a.nombre), unPrimero(a.apellidos), a.etapa, Number(a.nivel)].join('|');
-    const avisarPersona = (email, asunto, cuerpo) => salida.push({ enviar: () => { try { env.enviarCorreo(email, asunto, cuerpo); return false; } catch (e) { anotar('Correo', 'No se ha podido avisar de una petición para unirse a una familia'); return true; } }, cerrar: () => {} });
+    const avisarPersona = (email, asunto, cuerpo) => recibe(email) && salida.push({ enviar: () => { try { env.enviarCorreo(email, asunto, cuerpo); return false; } catch (e) { anotar('Correo', 'No se ha podido avisar de una petición para unirse a una familia'); return true; } }, cerrar: () => {} });
     // Tope de avisos en 24 h, por destino y en total, sin gastar el cupo reservado a los códigos de entrada. Se cuenta en la auditoría, que no se borra al suprimir datos.
     function cabeAviso(ref, maximo) {
       const hechos = leer('auditoria').filter((x) => x.accion === 'union.aviso' && Date.parse(x.fecha) > ms() - DIA);
@@ -2003,9 +2060,20 @@
     A['evento.baja'] = ['fam', bajaPropia('asistentes')];
 
     // ---------- Tienda, lotería, consultas ----------
+    // Redondeo siempre al alza al euro entero (y cubriendo comisión PayPal 2,9% + 0,35 € si se indica) para que el AFA no sufra pérdidas.
+    function precioConRedondeo(coste, cubrirPaypal, comisionPct, comisionFija) {
+      const base = Number(coste) || 0;
+      if (!(base > 0)) return 0;
+      if (cubrirPaypal === false) return Math.ceil(base);
+      const pct = comisionPct == null ? 0.029 : Number(comisionPct);
+      const fija = comisionFija == null ? 0.35 : Number(comisionFija);
+      if (!(pct >= 0 && pct < 0.2 && fija >= 0 && fija <= 5)) throw fallo('CAMPO_INVALIDO', 'importe');
+      return Math.ceil((base + fija) / (1 - pct));
+    }
     A['tienda.pedir'] = ['fam', (d, s) => {
       const f = miFamilia(s); const p = porId('productos', d.productoId);
       if (p.disponible !== 'SI' || p.venta === 'SOLICITUD' || !(Number(p.precio) > 0)) throw fallo('NO_DISPONIBLE');
+      if (p.fecha_limite && p.fecha_limite < hoy()) throw fallo('CERRADO');
       const tallas = p.tallas.split(/[,;/]/).map((x) => x.trim()).filter(Boolean);
       const talla = linea(d.talla, 'talla', 40, true);
       if (tallas.length ? tallas.indexOf(talla) < 0 : talla) throw fallo('CAMPO_INVALIDO', 'talla');
@@ -2020,6 +2088,7 @@
       const lineas = d.items.map((x) => {
         const p = porId('productos', (x || {}).productoId);
         if (p.disponible !== 'SI' || p.venta !== 'SOLICITUD') throw fallo('NO_DISPONIBLE');
+        if (p.fecha_limite && p.fecha_limite < hoy()) throw fallo('CERRADO');
         const tallas = p.tallas.split(/[,;/]/).map((y) => y.trim()).filter(Boolean);
         const talla = linea(x.talla, 'talla', 40, true);
         if (tallas.length ? tallas.indexOf(talla) < 0 : talla) throw fallo('CAMPO_INVALIDO', 'talla');
@@ -2073,12 +2142,14 @@
     // El panel de la campaña es un HTML que genera la tesorería. Se enseña sin programas ni fuentes incrustadas,
     // y solo si lleva su propia marca de «sin datos personales»: otro fichero con ese nombre no se publica.
     const huellaVisto = (email) => env.firmar('VISTO|' + email).slice(0, 20);
-    A['campana.panel'] = ['pub', () => {
+    A['campana.panel'] = ['opc', (d, s) => {
+      if (betaCerrada() && !s) return { html: '', actualizado: '', privado: true };
       const x = env.panelCampana ? env.panelCampana() : null;
       if (!x || !/sin datos personales/i.test(x.html)) return { html: '', actualizado: '' };
       const html = String(x.html).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/@font-face\s*\{[^}]*\}/gi, '')
         .replace('</head>', '<style>.pay-card,.toast,.no-print,button{display:none!important}body{overflow:hidden}.wrap{padding-left:0!important;padding-right:0!important}.grid-2{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))!important}table{table-layout:auto;word-break:break-word}</style></head>');
-      return { html: html, actualizado: x.actualizado };
+      // «privado»: en beta no se guarda en la copia que comparte todo el mundo.
+      return Object.assign({ html: html, actualizado: x.actualizado }, betaCerrada() ? { privado: true } : null);
     }];
     A['consulta.enviar'] = ['fam', (d, s) => {
       if (leer('consultas').filter((c) => c.email === s.email && c.fecha === hoy()).length >= L.consultasDia) throw fallo('LIMITE');
@@ -2108,6 +2179,7 @@
 
     // ---------- Escritos y cuentas ----------
     A['escritos.listar'] = ['opc', (d, s) => {
+      if (betaCerrada() && !s) return [];
       const frente = sinTildes(d.frente); const estado = sinTildes(d.estado);
       const pasa = (x) => visible(s, x.audiencia) && (!frente || sinTildes(x.frente) === frente);
       return {
@@ -2225,7 +2297,7 @@
       // Primero se confirma lo que PayPal ya cobró, antes de anular sus papeletas o pedidos.
       sinCobro(suyo('pagos', 'PENDIENTE'));
       Object.keys(LISTAS).forEach((t) => leer(t).filter((x) => x.familiaId === f.id && x.estado !== 'BAJA').forEach((x) => darDeBaja(t, x, true)));
-      suyo('papeletas', 'RESERVADA').filter((x) => x.entrega !== 'ENTREGADA').forEach((x) => actualizar('papeletas', x, { estado: 'ANULADA', pagoId: '' }));
+      actualizarVarios('papeletas', suyo('papeletas', 'RESERVADA').filter((x) => x.entrega !== 'ENTREGADA'), { estado: 'ANULADA', pagoId: '' });
       suyo('pedidos', 'PENDIENTE').concat(suyo('pedidos', 'SOLICITADO')).forEach((x) => actualizar('pedidos', x, { estado: 'ANULADO' }));
       sinCobro(suyo('pagos', 'PENDIENTE')).forEach((x) => actualizar('pagos', x, { estado: 'RECHAZADO' }));
     }
@@ -2308,7 +2380,7 @@
       // Un escrito OCULTO puede llevar datos personales sin revisar: solo lo ve quien lo gestiona.
       if ((t === 'escritos' || t === 'reclamaciones') && !tieneCargo(s, GESTION)) filas = filas.filter((x) => x.audiencia !== 'OCULTO');
       // Quien no ha renovado sale como pendiente, aunque la hoja conserve el curso que pagó.
-      if (t === 'ventas_loteria' && !tieneCargo(s, GESTION)) filas = filas.map((x) => Object.assign({}, x, { contacto: '', vendedor: x.vendedor === s.email ? x.vendedor : '' }));
+      if (t === 'ventas_loteria' && !tieneCargo(s, GESTION)) filas = filas.map((x) => Object.assign({}, x, { contacto: '', vendedor: x.vendedor === s.email ? x.vendedor : '', ticket: x.vendedor === s.email ? x.ticket : '' }));
       if (t === 'familias') filas = filas.map((f) => Object.assign(familiaVista(f), { estado: debeCuota(f) ? 'PENDIENTE_PAGO' : f.estado }));
       if (t === 'encuestas') { const v = leer('encuestas_votos'); return filas.map((e) => Object.assign(e, { resultados: resultadosEncuesta(e, v) })); }
       if (['pedidos', 'inscripciones', 'papeletas'].indexOf(t) >= 0) {
@@ -2319,7 +2391,8 @@
           // Lo que hay que cobrar por una reserva: su precio o, si ya va en un pago pendiente, el de ese pago entero.
           const precio = {}; leer('sorteos').forEach((x) => { precio[x.id] = x.precio_papeleta; });
           const pago = {}; leer('pagos').forEach((p) => { if (p.estado === 'PENDIENTE') pago[p.id] = p.importe; });
-          filas.forEach((x) => { extra[x.id] = { porCobrar: x.estado !== 'RESERVADA' ? 0 : tiene(pago, x.pagoId) ? pago[x.pagoId] : precio[x.sorteoId] || 0, juntas: x.pagoId ? filas.filter((y) => y.pagoId === x.pagoId).length : 1 }; });
+          const juntas = Object.create(null); filas.forEach((x) => { juntas[x.pagoId] = (juntas[x.pagoId] || 0) + 1; });
+          filas.forEach((x) => { extra[x.id] = { porCobrar: x.estado !== 'RESERVADA' ? 0 : tiene(pago, x.pagoId) ? pago[x.pagoId] : precio[x.sorteoId] || 0, juntas: x.pagoId ? juntas[x.pagoId] : 1 }; });
         }
         return filas.map((x) => Object.assign(x, { familiaNombre: (fams[x.familiaId] || {}).nombre || '' }, extra[x.id], t === 'inscripciones' ? { alumnoNombre: als[x.alumnoId] || '' } : {}));
       }
@@ -2368,7 +2441,7 @@
       if (!conBloque(x)) return;
       const sin = activas(x).filter((p) => vacio(p.participacion));
       const libres = numerosLibres(x, leer('papeletas'), sin.length);
-      sin.forEach((p, i) => { if (i < libres.length) actualizar('papeletas', p, { participacion: libres[i] }); });
+      actualizarVarios('papeletas', sin.slice(0, libres.length), (p, i) => ({ participacion: libres[i] }));
     }
     A['junta.guardar'] = ['junta', (d, s) => {
       const t = String(d.tabla);
@@ -2461,7 +2534,7 @@
       const p = porId('pagos', d.id);
       if (p.estado !== 'PENDIENTE') throw fallo('PAGO_CERRADO');
       sinCobrarEnPaypal([p], true);
-      leer('papeletas').filter((x) => x.pagoId === p.id).forEach((x) => actualizar('papeletas', x, { pagoId: '' }));
+      actualizarVarios('papeletas', leer('papeletas').filter((x) => x.pagoId === p.id), { pagoId: '' });
       auditar(s.email, 'pago.rechazar', p.id);
       return actualizar('pagos', p, { estado: 'RECHAZADO', gestor: s.email });
     }];
@@ -2637,20 +2710,31 @@
       return { descartado: true };
     }];
     A['junta.config.guardar'] = ['junta', (d, s) => {
-      const clave = String(d.clave);
-      // El IBAN solo se escribe en la hoja: desde la app no se puede desviar el cobro.
-      if (!tiene(CONFIG_INICIAL, clave) || clave === 'iban' || clave === 'junta_todos') throw fallo('CAMPO_INVALIDO', 'clave');
-      const valor = validarConfig(clave, d.valor);
-      const antes = config()[clave];
-      const filas = leer('config').filter((f) => sinTildes(f.clave || f.id).replace(/\s+/g, '_') === clave);
-      if (filas.length) filas.forEach((f) => actualizar('config', f, { valor: valor })); else insertar('config', { id: clave, clave: clave, valor: valor, nota: CONFIG_INICIAL[clave][1] });
+      const varios = Boolean(d.cambios && typeof d.cambios === 'object');
+      const pedidos = varios ? d.cambios : { [String(d.clave)]: d.valor };
+      const claves = Object.keys(pedidos);
+      if (!claves.length || claves.length > 40) throw fallo('CAMPO_INVALIDO', 'clave');
+      // Primero se comprueban todos: si uno está mal no se guarda ninguno.
+      const valores = claves.map((clave) => {
+        // El IBAN solo se escribe en la hoja: desde la app no se puede desviar el cobro.
+        if (!tiene(CONFIG_INICIAL, clave) || clave === 'iban' || clave === 'junta_todos') throw fallo('CAMPO_INVALIDO', 'clave');
+        return validarConfig(clave, pedidos[clave]);
+      });
+      const antes = Object.assign({}, config());
+      claves.forEach((clave, n) => {
+        const valor = valores[n];
+        const filas = leer('config').filter((f) => sinTildes(f.clave || f.id).replace(/\s+/g, '_') === clave);
+        if (filas.length) filas.forEach((f) => actualizar('config', f, { valor: valor })); else insertar('config', { id: clave, clave: clave, valor: valor, nota: CONFIG_INICIAL[clave][1] });
+        auditar(s.email, 'config.guardar', clave);
+        cfg = null; // el aviso de un cambio de correo va ya a la dirección nueva
+        if (antes[clave] !== valor && (clave === 'correo' || /^(url_|paypal_|whatsapp_)|^comedor_codigo$/.test(clave))) {
+          // Cambiar dónde se cobra o a quién se avisa es la vía típica de estafa.
+          avisarAfa('AFA: ha cambiado un dato de cobro, de aviso o un enlace de la app', 'Se ha cambiado «' + clave + '» en Configuración. Lo ha hecho: ' + s.email + '.\nSi nadie de la Junta lo ha pedido, revisadlo ya.', 'No se ha podido avisar del cambio de ' + clave, clave === 'correo' ? antes[clave] : '');
+        }
+      });
       cfg = null;
-      auditar(s.email, 'config.guardar', clave);
-      if (antes !== valor && (clave === 'correo' || /^(url_|paypal_|whatsapp_)|^comedor_codigo$/.test(clave))) {
-        // Cambiar dónde se cobra o a quién se avisa es la vía típica de estafa.
-        avisarAfa('AFA: ha cambiado un dato de cobro, de aviso o un enlace de la app', 'Se ha cambiado «' + clave + '» en Configuración. Lo ha hecho: ' + s.email + '.\nSi nadie de la Junta lo ha pedido, revisadlo ya.', 'No se ha podido avisar del cambio de ' + clave, clave === 'correo' ? antes : '');
-      }
-      return { clave: clave, valor: valor };
+      if (!varios) return { clave: claves[0], valor: valores[0] };
+      return { cambios: claves.reduce((o, clave, n) => Object.assign(o, { [clave]: valores[n] }), {}) };
     }];
 
     // ---------- La Junta y las familias ----------
@@ -2707,6 +2791,82 @@
       if (p.estado !== 'PAGADO') throw fallo('ESTADO_INVALIDO');
       auditar(s.email, 'pedido.entregar', p.id);
       return actualizar('pedidos', p, { estado: 'ENTREGADO' });
+    }];
+    // Cierra las solicitudes pendientes (todas o las de un producto), redondea al alza para evitar pérdidas por PayPal,
+    // crea el pago PENDIENTE y envía a cada familia un correo con el desglose y su enlace directo de pago por PayPal.
+    A['junta.tienda.cobrar'] = ['junta', (d, s) => {
+      const prodFiltro = d.productoId ? porId('productos', d.productoId) : null;
+      const limitePago = d.fechaLimitePago ? validarCampo('fecha', d.fechaLimitePago, 'fecha') : '';
+      const cubrirPaypal = d.cubrirPaypal !== false;
+      const comPct = d.comisionPct === undefined || d.comisionPct === '' ? null : Number(d.comisionPct);
+      const comFija = d.comisionFija === undefined || d.comisionFija === '' ? null : Number(d.comisionFija);
+      if (comPct !== null && !(comPct >= 0 && comPct < 0.2)) throw fallo('CAMPO_INVALIDO', 'importe');
+      if (comFija !== null && !(comFija >= 0 && comFija <= 5)) throw fallo('CAMPO_INVALIDO', 'importe');
+      const prods = {}; leer('productos').forEach((x) => { prods[x.id] = x; });
+      const fams = {}; leer('familias').forEach((x) => { if (x.estado !== 'BAJA') fams[x.id] = x; });
+      const candidatos = leer('pedidos').filter((ped) => {
+        if (ped.estado !== 'SOLICITADO') return false;
+        if (prodFiltro && ped.productoId !== prodFiltro.id) return false;
+        const pr = prods[ped.productoId];
+        return Boolean(pr && Number(pr.precio) > 0 && fams[ped.familiaId]);
+      });
+      if (!candidatos.length) throw fallo('NADA_QUE_PAGAR');
+
+      const porFamilia = {};
+      candidatos.forEach((ped) => { (porFamilia[ped.familiaId] = porFamilia[ped.familiaId] || []).push(ped); });
+      const envios = [];
+      let totalGlobal = 0; let nPedidos = 0;
+      const diaFmt = (iso) => iso.split('-').reverse().join('/');
+
+      Object.keys(porFamilia).forEach((fid) => {
+        const fam = fams[fid];
+        const lista = porFamilia[fid];
+        let totalFam = 0;
+        const lineasVa = []; const lineasEs = [];
+        const enlacesVa = []; const enlacesEs = [];
+        lista.forEach((ped) => {
+          const pr = prods[ped.productoId];
+          const base = centimos(Number(pr.precio) * Number(ped.cantidad));
+          const importeFinal = precioConRedondeo(base, cubrirPaypal, comPct, comFija);
+          actualizar('pedidos', ped, { estado: 'PENDIENTE', importe: importeFinal });
+          const concepto = ('Tienda ' + (pr.nombre_es || pr.nombre_va) + (ped.talla ? ' ' + ped.talla : '') + ' ' + fam.ref).slice(0, 100);
+          const pago = crearPago(fam, 'TIENDA', { refId: ped.id, concepto: concepto, importe: importeFinal }, 'PAYPAL');
+          let urlPago = '';
+          if (env.paypal) {
+            try {
+              const res = env.paypal.crear({ pagoId: pago.id, importe: pago.importe, concepto: pago.concepto, referencia: pago.referencia });
+              actualizar('pagos', pago, { paypal_orden: res.ordenId, metodo: 'PAYPAL' });
+              urlPago = res.url || '';
+            } catch (e) { anotar('PayPal', e && e.message); }
+          }
+          if (!urlPago && config().url_app) urlPago = urlApp('#/pago?pagoId=' + encodeURIComponent(pago.id));
+          const descVa = ped.cantidad + ' × ' + (pr.nombre_va || pr.nombre_es) + (ped.talla ? ' (' + ped.talla + ')' : '') + ' — ' + importeTexto(importeFinal);
+          const descEs = ped.cantidad + ' × ' + (pr.nombre_es || pr.nombre_va) + (ped.talla ? ' (' + ped.talla + ')' : '') + ' — ' + importeTexto(importeFinal);
+          lineasVa.push('• ' + descVa + ' [Ref. ' + pago.referencia + ']');
+          lineasEs.push('• ' + descEs + ' [Ref. ' + pago.referencia + ']');
+          if (urlPago) {
+            enlacesVa.push('Pagar ' + descVa + ' amb PayPal:\n' + urlPago);
+            enlacesEs.push('Pagar ' + descEs + ' con PayPal:\n' + urlPago);
+          }
+          totalFam += importeFinal; totalGlobal += importeFinal; nPedidos++;
+        });
+        const plazoVa = limitePago ? '\nData límit de pagament: ' + diaFmt(limitePago) + '.' : '';
+        const plazoEs = limitePago ? '\nFecha límite de pago: ' + diaFmt(limitePago) + '.' : '';
+        const bloqueVa = 'Ja està obert el pagament de la teua comanda de la botiga de l’AFA:\n\n' + lineasVa.join('\n') + '\n\nTotal a pagar: ' + importeTexto(totalFam) + plazoVa
+          + (enlacesVa.length ? '\n\n' + enlacesVa.join('\n\n') : '');
+        const bloqueEs = 'Ya está abierto el pago de tu pedido de la tienda del AFA:\n\n' + lineasEs.join('\n') + '\n\nTotal a pagar: ' + importeTexto(totalFam) + plazoEs
+          + (enlacesEs.length ? '\n\n' + enlacesEs.join('\n\n') : '');
+        envios.push({
+          correos: correosDe(fam),
+          clave: 'tienda:' + (prodFiltro ? prodFiltro.id : 'lote') + ':' + hoy() + ':' + fam.id,
+          texto: bloqueVa + '\n\n—\n\n' + bloqueEs + pie('#/tienda'),
+        });
+      });
+
+      let r = { enviados: 0, pendientes: 0 };
+      if (d.enviarCorreo !== false) r = repartirCada(envios, 'AFA: pagament de comanda / pago de pedido');
+      auditar(s.email, 'tienda.cobrar', prodFiltro ? prodFiltro.id : 'todos');
+      return { pedidos: nPedidos, familias: Object.keys(porFamilia).length, importeTotal: centimos(totalGlobal), enviados: r.enviados, pendientes: r.pendientes };
     }];
     A['junta.inscripcion.baja'] = ['junta', (d, s) => {
       const i = porId('inscripciones', d.id);
@@ -2768,7 +2928,7 @@
       const x = porId('sorteos', d.sorteoId); const f = porId('familias', d.familiaId);
       const l = leer('papeletas').filter((p) => p.sorteoId === x.id && p.familiaId === f.id && p.estado === 'PAGADA' && p.entrega === 'RECOGER');
       if (!l.length) throw fallo('NO_ENCONTRADO');
-      l.forEach((p) => actualizar('papeletas', p, { entrega: 'ENTREGADA' }));
+      actualizarVarios('papeletas', l, { entrega: 'ENTREGADA' });
       auditar(s.email, 'loteria.entregada', f.id);
       return { entregadas: l.length };
     }];
@@ -3050,6 +3210,38 @@
       }
       return { ok: false, error: codigo, mensaje: MENSAJES[codigo][i] + (detalle ? ' (' + detalle + ')' : '') };
     }
+    function correr(accion, d, token) {
+      const def = typeof accion === 'string' && tiene(A, accion) ? A[accion] : null;
+      if (!def) throw fallo('ACCION_DESCONOCIDA');
+      let s = null;
+      if (def[0] === 'opc') { if (token) { try { s = sesionDe(token); } catch (e) { if (!e.codigo) throw e; } } } else if (def[0] !== 'pub') s = sesionDe(token);
+      if (def[0] === 'junta') {
+        if (s.rol !== 'junta') throw fallo('SIN_PERMISO');
+        exigirCargo(s, tiene(CARGO_ACCION, accion) ? CARGO_ACCION[accion] : null);
+      }
+      // Para que la Junta sepa cuánta gente usa la app: una huella por persona, sin correo ni nombre.
+      if (s && env.visto) env.visto(huellaVisto(s.email));
+      return def[1](d, s);
+    }
+    // Varias lecturas en una sola petición: cada una con su permiso, y cada pestaña se lee una vez.
+    function lote(d, token) {
+      const lista = d.peticiones;
+      if (!Array.isArray(lista) || !lista.length || lista.length > 12) throw fallo('CAMPO_INVALIDO', 'peticiones');
+      const i = d.lang === 'va' ? 0 : 1;
+      return lista.map((x) => {
+        const accion = x && x.action;
+        try {
+          if (accion === 'lote' || (typeof accion === 'string' && tiene(A, accion) && LECTURAS.indexOf(accion) < 0)) throw fallo('SIN_PERMISO');
+          const datos = x && x.data && typeof x.data === 'object' && !Array.isArray(x.data) ? x.data : {};
+          return { ok: true, data: correr(accion, Object.assign({}, datos, { lang: d.lang }), token) };
+        } catch (e) {
+          const r = respuestaDe(e, i);
+          if (r.error === 'ERROR_INTERNO') anotar('Acción ' + String(accion).slice(0, 60), e && e.message);
+          if (r.error === 'PESTANA_PERDIDA') anotar('Pestaña ' + e.detalle, e.message);
+          return r;
+        }
+      });
+    }
     function ejecutar(peticion) {
       const p = peticion && typeof peticion === 'object' ? peticion : {};
       const d = p.data && typeof p.data === 'object' && !Array.isArray(p.data) ? p.data : {};
@@ -3057,17 +3249,7 @@
       cache = {}; cfg = null; salida = [];
       let r;
       try {
-        const def = typeof p.action === 'string' && tiene(A, p.action) ? A[p.action] : null;
-        if (!def) throw fallo('ACCION_DESCONOCIDA');
-        let s = null;
-        if (def[0] === 'opc') { if (p.token) { try { s = sesionDe(p.token); } catch (e) { if (!e.codigo) throw e; } } } else if (def[0] !== 'pub') s = sesionDe(p.token);
-        if (def[0] === 'junta') {
-          if (s.rol !== 'junta') throw fallo('SIN_PERMISO');
-          exigirCargo(s, tiene(CARGO_ACCION, p.action) ? CARGO_ACCION[p.action] : null);
-        }
-        // Para que la Junta sepa cuánta gente usa la app: una huella por persona, sin correo ni nombre.
-        if (s && env.visto) env.visto(huellaVisto(s.email));
-        r = { ok: true, data: def[1](d, s) };
+        r = { ok: true, data: p.action === 'lote' ? lote(d, p.token) : correr(p.action, d, p.token) };
       } catch (e) {
         r = respuestaDe(e, i);
         if (r.error === 'ERROR_INTERNO') anotar('Acción ' + String(p.action).slice(0, 60), e && e.message);
@@ -3082,6 +3264,7 @@
         const s = sesionDe(token);
         if (s.rol === 'junta') return 'info_jun';
         if (conSocios(s)) return 'info_soc';
+        if (betaCerrada()) return null; // un probador no comparte la copia que se sirve a los de fuera
       } catch (e) { if (!e.codigo) throw e; }
       return 'info';
     }
@@ -3096,11 +3279,11 @@
         return { sesionError: e.codigo };
       }
     }
-    return { tipo: (a) => (typeof a === 'string' && tiene(A, a) ? A[a][0] : null), nivelInfo: nivelInfo, vistaSesion: vistaSesion, ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
+    return { tipo: (a) => (a === 'lote' ? 'opc' : typeof a === 'string' && tiene(A, a) ? A[a][0] : null), nivelInfo: nivelInfo, vistaSesion: vistaSesion, ejecutar: ejecutar, terminar: terminar, tareas: { procesarCola: procesarCola, recordarTurnos: recordarTurnos, sincronizar: sincronizar, revisar: revisar, cobrarPaypal: cobrarPaypal, caducarReservas: () => caducarReservas() } };
   }
 
   // Acciones que no escriben: Codigo.gs las atiende sin esperar turno.
-  const LECTURAS = ['info.publica', 'campana.panel', 'auth.yo', 'pago.datos', 'pago.previo', 'familia.mia', 'turno.listar', 'consulta.mias', 'encuesta.listar', 'escritos.listar', 'cuentas.resumen', 'asamblea.listar', 'datos.exportar',
+  const LECTURAS = ['lote', 'info.publica', 'campana.panel', 'auth.yo', 'pago.datos', 'pago.previo', 'familia.mia', 'turno.listar', 'consulta.mias', 'encuesta.listar', 'escritos.listar', 'cuentas.resumen', 'asamblea.listar', 'datos.exportar',
     'junta.resumen', 'junta.loteria.titulares', 'junta.pago.porcobrar', 'junta.listar', 'junta.banco.cruzar', 'junta.turno.apuntados', 'junta.evento.asistentes', 'junta.carnet.verificar', 'junta.asamblea.acta', 'junta.pendientes', 'junta.union.listar', 'junta.cargo.listar'];
 
   globalThis.AFALogica = { crearApi: crearApi, TABLAS: TABLAS, CONTENIDO: CONTENIDO, ESQUEMAS: ESQUEMAS, ESTADOS: ESTADOS, SINO: SINO, NUMERICAS: NUMERICAS, CONFIG_INICIAL: CONFIG_INICIAL, MENSAJES: MENSAJES, LECTURAS: LECTURAS, LIMITES: LIMITES, CARGOS_JUNTA: CARGOS_JUNTA };

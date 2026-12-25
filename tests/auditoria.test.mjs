@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 const mundoSrc = readFileSync(new URL('./logica.test.mjs', import.meta.url), 'utf8');
 const trozo = mundoSrc.slice(mundoSrc.indexOf('const DIA'), mundoSrc.indexOf('// ---------- Acceso ----------'));
 import { createHmac, randomBytes } from 'node:crypto';
-import '../js/logica.js';
-import '../js/demo.js';
+import '../web/js/logica.js';
+import '../web/js/demo.js';
 const mundo = new Function('createHmac', 'randomBytes', 'assert', 'const { crearApi, TABLAS } = globalThis.AFALogica;\n' + trozo + '\nreturn mundo')(createHmac, randomBytes, assert);
 
 test('con el cupo de correos agotado, una familia y un desconocido reciben las mismas respuestas', () => {
@@ -215,17 +215,17 @@ test('nivelInfo y caché multinivel de Codigo.gs separan público, socias y Junt
   assert.equal(cache.info, undefined); assert.equal(cache.info_soc, undefined); assert.equal(cache.info_jun, undefined);
 });
 
-test('PWA: sw.js sin logica/demo, OpenGraph presente, cero innerHTML y config.js vacío o apuntando a Apps Script', () => {
-  const leerWeb = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+test('PWA: sw.js sin logica/demo, OpenGraph presente, cero innerHTML y config.js en modo DEMO', () => {
+  const leerWeb = (f) => readFileSync(new URL('../web/' + f, import.meta.url), 'utf8');
   const sw = leerWeb('sw.js');
   const app = leerWeb('js/app.js');
   const html = leerWeb('index.html');
-  assert.equal(/afa-app-(v\d+)/.exec(sw)?.[1], 'v40');
-  assert.equal(/var VERSION = '(v\d+)'/.exec(app)?.[1], 'v40');
+  assert.equal(/afa-app-(v\d+)/.exec(sw)?.[1], 'v41');
+  assert.equal(/var VERSION = '(v\d+)'/.exec(app)?.[1], 'v41');
   assert.doesNotMatch(sw, /js\/(logica|demo)\.js/);
   assert.match(html, /property="og:image" content="https:\/\/app-afa-mediterraneo\.github\.io\/img\/icon-512\.png"/);
   assert.match(html, /property="og:title" content="AFA CEIP Mediterráneo"/);
-  assert.match(leerWeb('js/config.js'), /apiUrl:\s*'(https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec)?'/);
+  assert.match(leerWeb('js/config.js'), /apiUrl:\s*''/);
   for (const f of ['app.js', 'familia.js', 'admin.js', 'participacion.js', 'expedientes.js', 'logica.js']) {
     // Única excepción: el panel de la campaña, en un marco aislado que no puede ejecutar nada.
     const codigo = leerWeb('js/' + f).replace(/function marcoPanel\(html\) \{[\s\S]*?\n  \}/, (m) => {
@@ -236,7 +236,7 @@ test('PWA: sw.js sin logica/demo, OpenGraph presente, cero innerHTML y config.js
 });
 
 test('segunda pasada: expedientes.js solo admite https sin credenciales y sw.js incluye apple-touch-icon', () => {
-  const leerWeb = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const leerWeb = (f) => readFileSync(new URL('../web/' + f, import.meta.url), 'utf8');
   const exp = leerWeb('js/expedientes.js');
   const i = exp.indexOf('  function enlaceSeguro(v)');
   const j = exp.indexOf('\n  const ESTADO_VA', i);
@@ -262,7 +262,7 @@ test('cobrar otra cosa que no sea el alta de socio no hace socia a la familia', 
 });
 
 test('el formulario de cobro no trae el alta de socio puesta de antemano', () => {
-  const s = readFileSync(new URL('../js/admin.js', import.meta.url), 'utf8');
+  const s = readFileSync(new URL('../web/js/admin.js', import.meta.url), 'utf8');
   assert.match(s, /CUOTA: \['Alta de soci \(quota\)', 'Alta de socio \(cuota\)'\]/);
   assert.match(s, /n: 'tipo', t: 'select', req: true[^\n]*Elige qué paga/);
 });
@@ -299,7 +299,7 @@ test('cargar dos veces el menú del comedor no lo duplica', () => {
 });
 
 test('el carnet guardado en el móvil no lleva alumnos, teléfono ni pagos', () => {
-  const s = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const s = readFileSync(new URL('../web/js/app.js', import.meta.url), 'utf8');
   const bloque = s.slice(s.indexOf('/* ini:carnet */'), s.indexOf('/* fin:carnet */'));
   const copiaCarnet = new Function(bloque + '\nreturn copiaCarnet')();
   const d = { familia: { ref: 'F-1', estado: 'SOCIA', telefono: '600000000', email: 'x@ejemplo.test' }, carnet: { ref: 'F-1', titular: 'X', curso: '2026-27', codigo: 'c' }, alumnos: [{}], pagos: [{}] };
@@ -315,13 +315,13 @@ test('la dirección de la app no conserva index.html al formar enlaces', () => {
 });
 
 test('ver el panel de la campaña es una lectura: no vacía la caché ni bloquea el refresco', () => {
-  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../web/js/app.js', import.meta.url), 'utf8');
   const re = new RegExp(/var SOLO_LECTURA = \/(.*)\/$/m.exec(app)[1]);
   assert.ok(re.test('campana.panel'));
 });
 
 test('envíos sin respuesta: se repiten con el mismo identificador solo si es seguro', () => {
-  const codigo = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const codigo = readFileSync(new URL('../web/js/app.js', import.meta.url), 'utf8');
   const envios = new Function(codigo.split('/* idem:inicio */')[1].split('/* idem:fin */')[0] + 'return envios;')();
   const memo = {}; const guardar = { leer: (k) => memo[k] || null, poner: (k, v) => { if (v == null) delete memo[k]; else memo[k] = v; } };
   let reloj = 0; let n = 0; const nuevo = () => 'id' + ++n; const ahora = () => reloj;

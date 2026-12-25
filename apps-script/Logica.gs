@@ -15,7 +15,7 @@
     // carpeta = categoría de la carpeta de Drive donde estaba el fichero la última vez.
     documentos: ['id', 'titulo_va', 'titulo_es', 'enlace', 'categoria', 'audiencia', 'vigente', 'publicado', 'fichero', 'carpeta'],
     contactos: ['id', 'orden', 'categoria', 'nombre_va', 'nombre_es', 'cargo_va', 'cargo_es', 'correo', 'telefono', 'web'],
-    productos: ['id', 'nombre_va', 'nombre_es', 'precio', 'tallas', 'disponible', 'descripcion_va', 'descripcion_es', 'venta', 'adjunto'],
+    productos: ['id', 'nombre_va', 'nombre_es', 'precio', 'tallas', 'disponible', 'descripcion_va', 'descripcion_es', 'venta', 'adjunto', 'fecha_limite'],
     sorteos: ['id', 'nombre_va', 'nombre_es', 'numero', 'fecha', 'precio_papeleta', 'donativo', 'disponibles', 'abierto', 'virtual_desde', 'virtual_hasta', 'premio_papeleta'],
     encuestas: ['id', 'pregunta_va', 'pregunta_es', 'opciones', 'abierta'],
     turnos: ['id', 'titulo_va', 'titulo_es', 'fecha', 'hora', 'lugar', 'plazas', 'abierta'],
@@ -83,7 +83,7 @@
     'junta.banco.cruzar': TESORERIA, 'junta.banco.confirmar': TESORERIA, 'junta.banco.descartar': TESORERIA, 'junta.config.guardar': TESORERIA,
     'junta.asamblea.guardar': SECRETARIA, 'junta.asamblea.convocar': SECRETARIA, 'junta.asamblea.acta': SECRETARIA, 'junta.asamblea.sala': SECRETARIA, 'junta.familia.baja': SECRETARIA,
     'junta.punto.guardar': SECRETARIA, 'junta.punto.estado': SECRETARIA, 'junta.socios.importar': SECRETARIA, 'junta.union.listar': SECRETARIA, 'junta.union.responder': SECRETARIA, 'junta.escritos.importar': SECRETARIA,
-    'junta.recordatorio.cuota': TESORERIA, 'junta.loteria.avisar': GESTION, 'junta.sincronizar': GESTION, 'junta.difundir': GESTION, 'junta.consulta.responder': GESTION,
+    'junta.recordatorio.cuota': TESORERIA, 'junta.tienda.cobrar': TESORERIA, 'junta.loteria.avisar': GESTION, 'junta.sincronizar': GESTION, 'junta.difundir': GESTION, 'junta.consulta.responder': GESTION,
     'junta.cargo.listar': PRESIDENCIA, 'junta.cargo.guardar': PRESIDENCIA, 'junta.cargo.quitar': PRESIDENCIA,
   };
   const CARGO_ESCRIBIR = { sorteos: GESTION, movimientos: TESORERIA, documentos: SECRETARIA, escritos: SECRETARIA, reclamaciones: SECRETARIA };
@@ -362,7 +362,7 @@
     comercios: { nombre: ['linea', true], descuento_va: ['linea'], descuento_es: ['linea'], direccion: ['linea'] },
     documentos: { titulo_va: ['linea'], titulo_es: ['linea'], enlace: ['enlace'], categoria: [Object.keys(CATEGORIAS).join('|'), false, 'OTRO'], audiencia: ['PUBLICO|SOCIOS|JUNTA'], vigente: ['sino', false, 'SI'], publicado: ['sino', false, 'SI'] },
     contactos: { orden: ['entero'], categoria: ['AFA|CENTRO|AYUNTAMIENTO|URGENCIAS|OTRO', false, 'OTRO'], nombre_va: ['linea'], nombre_es: ['linea'], cargo_va: ['linea'], cargo_es: ['linea'], correo: ['correo'], telefono: ['telefono'], web: ['enlace'] },
-    productos: { nombre_va: ['linea'], nombre_es: ['linea'], precio: ['euros'], tallas: ['linea'], disponible: ['sino', false, 'SI'], descripcion_va: ['largo'], descripcion_es: ['largo'], venta: ['SOLICITUD|PAGO', false, 'PAGO'], adjunto: ['adjunto'] },
+    productos: { nombre_va: ['linea'], nombre_es: ['linea'], precio: ['euros'], tallas: ['linea'], disponible: ['sino', false, 'SI'], descripcion_va: ['largo'], descripcion_es: ['largo'], venta: ['SOLICITUD|PAGO', false, 'PAGO'], adjunto: ['adjunto'], fecha_limite: ['fecha'] },
     sorteos: { nombre_va: ['linea'], nombre_es: ['linea'], numero: ['linea', true], fecha: ['fecha', true], precio_papeleta: ['euros', true], donativo: ['euros', false, 0], disponibles: ['entero'], virtual_desde: ['entero'], virtual_hasta: ['entero'], premio_papeleta: ['euros'], abierto: ['sino', false, 'SI'] },
     encuestas: { pregunta_va: ['linea'], pregunta_es: ['linea'], opciones: ['opciones', true], abierta: ['sino', false, 'SI'] },
     turnos: { titulo_va: ['linea'], titulo_es: ['linea'], fecha: ['fecha'], hora: ['hora'], lugar: ['linea'], plazas: ['entero'], abierta: ['sino', false, 'SI'] },
@@ -377,7 +377,7 @@
     adjunto: ['fitxer', 'archivo'], alumnos: ['fills i filles', 'hijos e hijas'], apellidos: ['cognoms', 'apellidos'], asunto: ['assumpte', 'asunto'],
     cantidad: ['quantitat', 'cantidad'], cargo: ['càrrec', 'cargo'], categoria: ['categoria', 'categoría'], comprador: ['persona que compra', 'persona que compra'],
     concepto: ['concepte', 'concepto'], contacto: ['contacte', 'contacto'], correo: ['correu', 'correo'], email: ['correu', 'correo'], enlace: ['enllaç', 'enlace'],
-    fecha: ['data', 'fecha'], hora: ['hora', 'hora'], importe: ['import', 'importe'], lugar: ['lloc', 'lugar'], menu: ['menú', 'menú'], motivo: ['motiu', 'motivo'],
+    fecha: ['data', 'fecha'], fecha_limite: ['data límit', 'fecha límite'], hora: ['hora', 'hora'], importe: ['import', 'importe'], lugar: ['lloc', 'lugar'], menu: ['menú', 'menú'], motivo: ['motiu', 'motivo'],
     nivel: ['curs', 'curso'], nombre: ['nom', 'nombre'], numero: ['número', 'número'], opcion: ['opció', 'opción'], opciones: ['opcions', 'opciones'],
     personas: ['persones', 'personas'], plazas: ['places', 'plazas'], precio: ['preu', 'precio'], precio_no_socio: ['preu per a no socis', 'precio para no socios'],
     precio_papeleta: ['preu de la papereta', 'precio de la papeleta'], pregunta: ['pregunta', 'pregunta'], respuesta: ['resposta', 'respuesta'],
@@ -394,7 +394,7 @@
       case 'hora': { const m = /^([01]?\d|2[0-3])[:.]([0-5]\d)(?::\d\d)?\s*h?$/i.exec(String(valor).trim()); if (!m) throw fallo('CAMPO_INVALIDO', campo); return ('0' + m[1]).slice(-2) + ':' + m[2]; }
       case 'linea': return linea(valor, campo, 300);
       case 'largo': return texto(valor, campo, 5000);
-      case 'adjunto': { const s = String(valor); if (!/^(img|pdf):[A-Za-z0-9_-]{5,100}$/.test(s)) throw fallo('CAMPO_INVALIDO', campo); return s; }
+      case 'adjunto': { const s = String(valor); if (!/^(img|pdf):[A-Za-z0-9_-]{5,100}$/.test(s) && !(/^web:[a-z0-9/_-]{3,120}\.(?:jpg|jpeg|png|webp)$/i.test(s) && s.indexOf('..') < 0)) throw fallo('CAMPO_INVALIDO', campo); return s; }
       case 'documentos': { const s = texto(valor, campo, 1000); if (/(javascript|data|vbscript|http):/i.test(s)) throw fallo('ENLACE_INVALIDO'); return s; }
       case 'euros': return euros(valor, campo, 0, 1000000);
       case 'entero': return entero(valor, campo, 0, 100000);
@@ -2060,9 +2060,20 @@
     A['evento.baja'] = ['fam', bajaPropia('asistentes')];
 
     // ---------- Tienda, lotería, consultas ----------
+    // Redondeo siempre al alza al euro entero (y cubriendo comisión PayPal 2,9% + 0,35 € si se indica) para que el AFA no sufra pérdidas.
+    function precioConRedondeo(coste, cubrirPaypal, comisionPct, comisionFija) {
+      const base = Number(coste) || 0;
+      if (!(base > 0)) return 0;
+      if (cubrirPaypal === false) return Math.ceil(base);
+      const pct = comisionPct == null ? 0.029 : Number(comisionPct);
+      const fija = comisionFija == null ? 0.35 : Number(comisionFija);
+      if (!(pct >= 0 && pct < 0.2 && fija >= 0 && fija <= 5)) throw fallo('CAMPO_INVALIDO', 'importe');
+      return Math.ceil((base + fija) / (1 - pct));
+    }
     A['tienda.pedir'] = ['fam', (d, s) => {
       const f = miFamilia(s); const p = porId('productos', d.productoId);
       if (p.disponible !== 'SI' || p.venta === 'SOLICITUD' || !(Number(p.precio) > 0)) throw fallo('NO_DISPONIBLE');
+      if (p.fecha_limite && p.fecha_limite < hoy()) throw fallo('CERRADO');
       const tallas = p.tallas.split(/[,;/]/).map((x) => x.trim()).filter(Boolean);
       const talla = linea(d.talla, 'talla', 40, true);
       if (tallas.length ? tallas.indexOf(talla) < 0 : talla) throw fallo('CAMPO_INVALIDO', 'talla');
@@ -2077,6 +2088,7 @@
       const lineas = d.items.map((x) => {
         const p = porId('productos', (x || {}).productoId);
         if (p.disponible !== 'SI' || p.venta !== 'SOLICITUD') throw fallo('NO_DISPONIBLE');
+        if (p.fecha_limite && p.fecha_limite < hoy()) throw fallo('CERRADO');
         const tallas = p.tallas.split(/[,;/]/).map((y) => y.trim()).filter(Boolean);
         const talla = linea(x.talla, 'talla', 40, true);
         if (tallas.length ? tallas.indexOf(talla) < 0 : talla) throw fallo('CAMPO_INVALIDO', 'talla');
@@ -2779,6 +2791,82 @@
       if (p.estado !== 'PAGADO') throw fallo('ESTADO_INVALIDO');
       auditar(s.email, 'pedido.entregar', p.id);
       return actualizar('pedidos', p, { estado: 'ENTREGADO' });
+    }];
+    // Cierra las solicitudes pendientes (todas o las de un producto), redondea al alza para evitar pérdidas por PayPal,
+    // crea el pago PENDIENTE y envía a cada familia un correo con el desglose y su enlace directo de pago por PayPal.
+    A['junta.tienda.cobrar'] = ['junta', (d, s) => {
+      const prodFiltro = d.productoId ? porId('productos', d.productoId) : null;
+      const limitePago = d.fechaLimitePago ? validarCampo('fecha', d.fechaLimitePago, 'fecha') : '';
+      const cubrirPaypal = d.cubrirPaypal !== false;
+      const comPct = d.comisionPct === undefined || d.comisionPct === '' ? null : Number(d.comisionPct);
+      const comFija = d.comisionFija === undefined || d.comisionFija === '' ? null : Number(d.comisionFija);
+      if (comPct !== null && !(comPct >= 0 && comPct < 0.2)) throw fallo('CAMPO_INVALIDO', 'importe');
+      if (comFija !== null && !(comFija >= 0 && comFija <= 5)) throw fallo('CAMPO_INVALIDO', 'importe');
+      const prods = {}; leer('productos').forEach((x) => { prods[x.id] = x; });
+      const fams = {}; leer('familias').forEach((x) => { if (x.estado !== 'BAJA') fams[x.id] = x; });
+      const candidatos = leer('pedidos').filter((ped) => {
+        if (ped.estado !== 'SOLICITADO') return false;
+        if (prodFiltro && ped.productoId !== prodFiltro.id) return false;
+        const pr = prods[ped.productoId];
+        return Boolean(pr && Number(pr.precio) > 0 && fams[ped.familiaId]);
+      });
+      if (!candidatos.length) throw fallo('NADA_QUE_PAGAR');
+
+      const porFamilia = {};
+      candidatos.forEach((ped) => { (porFamilia[ped.familiaId] = porFamilia[ped.familiaId] || []).push(ped); });
+      const envios = [];
+      let totalGlobal = 0; let nPedidos = 0;
+      const diaFmt = (iso) => iso.split('-').reverse().join('/');
+
+      Object.keys(porFamilia).forEach((fid) => {
+        const fam = fams[fid];
+        const lista = porFamilia[fid];
+        let totalFam = 0;
+        const lineasVa = []; const lineasEs = [];
+        const enlacesVa = []; const enlacesEs = [];
+        lista.forEach((ped) => {
+          const pr = prods[ped.productoId];
+          const base = centimos(Number(pr.precio) * Number(ped.cantidad));
+          const importeFinal = precioConRedondeo(base, cubrirPaypal, comPct, comFija);
+          actualizar('pedidos', ped, { estado: 'PENDIENTE', importe: importeFinal });
+          const concepto = ('Tienda ' + (pr.nombre_es || pr.nombre_va) + (ped.talla ? ' ' + ped.talla : '') + ' ' + fam.ref).slice(0, 100);
+          const pago = crearPago(fam, 'TIENDA', { refId: ped.id, concepto: concepto, importe: importeFinal }, 'PAYPAL');
+          let urlPago = '';
+          if (env.paypal) {
+            try {
+              const res = env.paypal.crear({ pagoId: pago.id, importe: pago.importe, concepto: pago.concepto, referencia: pago.referencia });
+              actualizar('pagos', pago, { paypal_orden: res.ordenId, metodo: 'PAYPAL' });
+              urlPago = res.url || '';
+            } catch (e) { anotar('PayPal', e && e.message); }
+          }
+          if (!urlPago && config().url_app) urlPago = urlApp('#/pago?pagoId=' + encodeURIComponent(pago.id));
+          const descVa = ped.cantidad + ' × ' + (pr.nombre_va || pr.nombre_es) + (ped.talla ? ' (' + ped.talla + ')' : '') + ' — ' + importeTexto(importeFinal);
+          const descEs = ped.cantidad + ' × ' + (pr.nombre_es || pr.nombre_va) + (ped.talla ? ' (' + ped.talla + ')' : '') + ' — ' + importeTexto(importeFinal);
+          lineasVa.push('• ' + descVa + ' [Ref. ' + pago.referencia + ']');
+          lineasEs.push('• ' + descEs + ' [Ref. ' + pago.referencia + ']');
+          if (urlPago) {
+            enlacesVa.push('Pagar ' + descVa + ' amb PayPal:\n' + urlPago);
+            enlacesEs.push('Pagar ' + descEs + ' con PayPal:\n' + urlPago);
+          }
+          totalFam += importeFinal; totalGlobal += importeFinal; nPedidos++;
+        });
+        const plazoVa = limitePago ? '\nData límit de pagament: ' + diaFmt(limitePago) + '.' : '';
+        const plazoEs = limitePago ? '\nFecha límite de pago: ' + diaFmt(limitePago) + '.' : '';
+        const bloqueVa = 'Ja està obert el pagament de la teua comanda de la botiga de l’AFA:\n\n' + lineasVa.join('\n') + '\n\nTotal a pagar: ' + importeTexto(totalFam) + plazoVa
+          + (enlacesVa.length ? '\n\n' + enlacesVa.join('\n\n') : '');
+        const bloqueEs = 'Ya está abierto el pago de tu pedido de la tienda del AFA:\n\n' + lineasEs.join('\n') + '\n\nTotal a pagar: ' + importeTexto(totalFam) + plazoEs
+          + (enlacesEs.length ? '\n\n' + enlacesEs.join('\n\n') : '');
+        envios.push({
+          correos: correosDe(fam),
+          clave: 'tienda:' + (prodFiltro ? prodFiltro.id : 'lote') + ':' + hoy() + ':' + fam.id,
+          texto: bloqueVa + '\n\n—\n\n' + bloqueEs + pie('#/tienda'),
+        });
+      });
+
+      let r = { enviados: 0, pendientes: 0 };
+      if (d.enviarCorreo !== false) r = repartirCada(envios, 'AFA: pagament de comanda / pago de pedido');
+      auditar(s.email, 'tienda.cobrar', prodFiltro ? prodFiltro.id : 'todos');
+      return { pedidos: nPedidos, familias: Object.keys(porFamilia).length, importeTotal: centimos(totalGlobal), enviados: r.enviados, pendientes: r.pendientes };
     }];
     A['junta.inscripcion.baja'] = ['junta', (d, s) => {
       const i = porId('inscripciones', d.id);
