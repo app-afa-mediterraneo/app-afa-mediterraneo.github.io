@@ -985,3 +985,83 @@ test('v40: una familia NO_SOCIA que acepta la privacidad no acaba obligada a pag
   assert.equal(ctx.location.hash, '#/inicio', 'NO_SOCIA no debe acabar en la pantalla de pago de cuota: ' + ctx.location.hash);
 });
 
+// ---------- v45: reducción de clics y sincronización de dossiers ----------
+test('v45: junta.pendientes incluye params directos a la pestaña o filtro correcto', () => {
+  const m = mundo(); const p = m.presi();
+  m.pon('banco', { id: 'b1', fecha: '2026-12-20', importe: 20, estado: 'PENDIENTE' });
+  m.pon('pedidos', { id: 'p1', familiaId: 'f1', productoId: 'pr1', cantidad: 1, importe: 10, estado: 'PAGADO' });
+  m.pon('pedidos', { id: 'p2', familiaId: 'f1', productoId: 'pr1', cantidad: 1, importe: 10, estado: 'LISTO' });
+  m.pon('documentos', { id: 'd1', titulo_va: 'Doc', titulo_es: 'Doc', categoria: 'ACTA', audiencia: 'SOCIOS', publicado: 'NO', vigente: 'SI' });
+  const pend = m.ok('junta.pendientes', {}, p);
+  const de = (re) => pend.find((x) => re.test(x.titulo_es));
+  assert.deepEqual(de(/Ingresos del banco por cruzar/).params, { pestana: 'banco' });
+  assert.deepEqual(de(/Pedidos pagados por confirmar al proveedor/).params, { estado: 'PAGADO' });
+  assert.deepEqual(de(/Pedidos listos para entregar/).params, { estado: 'LISTO' });
+  assert.deepEqual(de(/Documentos sin publicar/).params, { sinPublicar: '1' });
+});
+
+test('v45: junta-escritos tiene sincronización con Drive, importación plegada, filtros rápidos y chips de frentes sin ficha', async () => {
+  const ctx = crearDomSimulado();
+  vm.runInContext(web('app.js'), ctx);
+  vm.runInContext(web('expedientes.js'), ctx);
+  ctx.AFA.sesion = { email: 'secre@ejemplo.test', rol: 'junta', cargo: 'Secretaría', todo: false };
+  let sincs = 0;
+  const datos = {
+    escritos: [
+      { id: 'e1', n: '1', fecha: '2026-11-10', frente: 'Climatización', asunto: 'Escrito 1', estado: 'PENDIENTE', audiencia: 'OCULTO' },
+      { id: 'e2', n: '2', fecha: '2026-11-11', frente: 'Gimnasio', asunto: 'Escrito 2', estado: 'PENDIENTE', audiencia: 'SOCIOS' },
+    ],
+    reclamaciones: [
+      { id: 'r1', frente: 'Climatización', titulo_es: 'Clima', situacion_es: 'En curso', audiencia: 'SOCIOS', actualizado: '2026-12-01' },
+    ],
+  };
+  ctx.AFA.api = async (action, d) => {
+    if (action === 'junta.sincronizar') { sincs++; return { texto: 'Escritos nuevos: 0' }; }
+    return datos[d.tabla];
+  };
+  ctx.AFA.iniciar();
+  ctx.AFA.ir('junta-escritos');
+  await esperar(); await esperar();
+  const root = ctx.document.getElementById('principal');
+  const btnSync = root.querySelectorAll('button').find((b) => /Sincronizar con Drive/.test(b.textContent));
+  assert.ok(btnSync, 'debe haber botón Sincronizar con Drive en junta-escritos');
+  btnSync.click();
+  await esperar(); await esperar();
+  assert.equal(sincs, 1);
+  // La importación manual debe ir plegada dentro de <details>.
+  const details = root.querySelector('details');
+  assert.ok(details && /Importar/.test(details.textContent), 'importación manual debe estar plegada en <details>');
+  // Botones rápidos de filtro: Todos / Ocultos / Publicados.
+  const filtrosRapidos = root.querySelectorAll('button').filter((b) => /^(Todos|Ocultos|Publicados) \(\d+\)$/.test(b.textContent));
+  assert.equal(filtrosRapidos.length, 3, 'deben existir los 3 filtros rápidos de escritos');
+  // Chip rápido para frente sin reclamación (Gimnasio sí falta, Climatización ya existe).
+  const chipGim = root.querySelectorAll('button').find((b) => /Crear ficha: Gimnasio/.test(b.textContent));
+  const chipClima = root.querySelectorAll('button').find((b) => /Crear ficha: Climatización/.test(b.textContent));
+  assert.ok(chipGim && !chipClima, 'debe ofrecer chip rápido solo para frentes sin ficha');
+});
+
+test('v45: admin.js enlaza KPI de banco, sincronización con recarga y filtros iniciales de tienda y documentos', () => {
+  const adm = web('admin.js');
+  assert.match(adm, /const btnSincronizar = \(alTerminar\) =>/);
+  assert.match(adm, /if \(alTerminar\) alTerminar\(\)/);
+  assert.match(adm, /ingresosBanco/);
+  assert.match(adm, /pestana: 'banco'/);
+  assert.match(adm, /sinPublicar/);
+  assert.match(adm, /def: params\.estado/);
+  assert.match(adm, /btnSincronizar\(recargar\)/);
+});
+
+test('v45: familia.js reduce clics en tienda, inicio y PayPal y corrige fecha local con AFA.hoy()', () => {
+  const fam = web('familia.js');
+  const css = readFileSync(new URL('../css/afa.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(fam, /new Date\(\)\.toISOString\(\)\.slice\(0, 10\)/, 'tienda debe usar AFA.hoy() en lugar de UTC');
+  assert.match(fam, /AFA\.hoy\(\)/);
+  assert.match(fam, /cesta-barra/);
+  assert.match(css, /\.cesta-barra\b/);
+  assert.match(fam, /tipo: 'radio'/);
+  assert.match(fam, /x\.estado === 'PENDIENTE'/);
+  assert.match(fam, /location\.assign\(u\)/, 'paypalAuto debe redirigir directamente tras crear la orden');
+  assert.match(fam, /Pagar amb PayPal|Pagar con PayPal/);
+  assert.match(fam, /AFA\.repintar\(\)/);
+});
+

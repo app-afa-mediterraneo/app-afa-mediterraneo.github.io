@@ -497,3 +497,69 @@ test('la tarea diaria repone el aviso de cambios de la hoja y recuerda los turno
   g.haz('tareaDiaria'); assert.ok(g.disparadores.includes('alCambiarHoja'));
   assert.equal(g.correos.filter((c) => /turno/.test(c.subject)).length, 1);
 });
+
+// ---------- v45: sincronización de dossiers y carpetas duplicadas ----------
+test('v45: panelCampana_ encuentra el panel más reciente aunque haya carpetas AFA MEDITERRANEO duplicadas', () => {
+  const g = instalada();
+  // Primera carpeta AFA MEDITERRANEO vacía/sin panel.
+  const afa1 = g.raiz.createFolder('AFA MEDITERRANEO');
+  const tes1 = afa1.createFolder('04 TESORERIA');
+  const camp1 = tes1.createFolder('13 CAMPANA CLIMATIZACION (seguimiento)');
+  g.fichero('01 Dashboard Campana Climatizacion (COMPARTIBLE - sin datos personales).html', camp1, '<p>viejo</p>');
+  // Segunda carpeta AFA MEDITERRANEO con el panel más reciente.
+  const afa2 = g.raiz.createFolder('AFA MEDITERRANEO');
+  const tes2 = afa2.createFolder('04 TESORERIA');
+  const camp2 = tes2.createFolder('13 CAMPANA CLIMATIZACION (actual)');
+  g.fichero('01 Dashboard Campana Climatizacion (COMPARTIBLE - sin datos personales).html', camp2, '<p>nuevo sin datos personales</p>');
+  const r = g.ok('campana.panel');
+  assert.match(r.html, /nuevo sin datos personales/);
+});
+
+test('v45: escritos sincroniza desde AFA MEDITERRANEO/00 CONTROL Y SEGUIMIENTO ignorando otros ficheros y soportando duplicados', () => {
+  const g = instalada();
+  const cab = 'n\tfecha\tfrente\tasunto\tnotas\n';
+  // Carpeta duplicada sin el registro.
+  g.raiz.createFolder('AFA MEDITERRANEO');
+  // Copia antigua en APP AFA/Escritos.
+  g.fichero('viejo.tsv', g.dir('escritos'), cab + '01\t2026-09-01\tClimatización\tViejo\tSECRETO');
+  // Dossier real con el registro más reciente y otros ficheros que NO deben leerse.
+  const afa2 = g.raiz.createFolder('AFA MEDITERRANEO');
+  const ctrl = afa2.createFolder('00 CONTROL Y SEGUIMIENTO');
+  g.fichero('00 REGISTRO DE ESCRITOS (hoja de seguimiento).tsv', ctrl, cab + '01\t2026-09-01\tClimatización\tActualizado\tSECRETO\n02\t2026-09-02\tGimnasio\tNuevo\tPRIVADO');
+  g.fichero('otro.tsv', ctrl, cab + '99\t2026-12-31\tMal\tNO LEER\tSECRETO');
+  g.fichero('notas.md', ctrl, 'documento interno');
+  const r = g.ok('junta.sincronizar', {}, g.junta());
+  assert.equal(r.escritos.altas, 2);
+  const esc = g.lee('escritos');
+  assert.deepEqual(esc.map((e) => [e.n, e.asunto, e.audiencia]), [['01', 'Actualizado', 'OCULTO'], ['02', 'Nuevo', 'OCULTO']]);
+  assert.ok(!esc.some((e) => e.n === '99' || /NO LEER/.test(e.asunto)));
+  assert.ok(!JSON.stringify(g.libro.hojas.map((h) => h.c)).includes('SECRETO'));
+});
+
+test('v45: sincronizar informa de escritos publicados con cambios e invalida caché de campana.panel', () => {
+  const g = instalada();
+  const cab = 'n\tfecha\tfrente\tasunto\n';
+  const afa = g.raiz.createFolder('AFA MEDITERRANEO');
+  const ctrl = afa.createFolder('00 CONTROL Y SEGUIMIENTO');
+  const tes = afa.createFolder('04 TESORERIA');
+  const camp = tes.createFolder('13 CAMPANA CLIMATIZACION');
+  const pFile = g.fichero('01 Dashboard Campana Climatizacion (COMPARTIBLE - sin datos personales).html', camp, '<p>panel v1 sin datos personales</p>');
+  const f1 = g.fichero('00 REGISTRO DE ESCRITOS (hoja de seguimiento).tsv', ctrl, cab + '07\t2026-10-01\tClimatización\tOriginal');
+  g.haz('sincronizar');
+  const doc = g.lee('escritos').find((e) => e.n === '07');
+  g.ok('junta.guardar', { tabla: 'escritos', fila: { id: doc.id, audiencia: 'SOCIOS' } }, g.junta());
+  // Cachear panel v1.
+  assert.match(g.ok('campana.panel').html, /panel v1/);
+  // Actualizar registro y panel en Drive.
+  f1.setTrashed(true);
+  g.fichero('00 REGISTRO DE ESCRITOS (hoja de seguimiento).tsv', ctrl, cab + '07\t2026-10-01\tClimatización\tModificado');
+  pFile.setTrashed(true);
+  g.fichero('01 Dashboard Campana Climatizacion (COMPARTIBLE - sin datos personales).html', camp, '<p>panel v2 sin datos personales</p>');
+  const rApi = g.ok('junta.sincronizar', {}, g.junta());
+  assert.match(rApi.texto, /07/);
+  assert.match(rApi.texto, /revis|canvis|cambios/i);
+  assert.match(g.ok('campana.panel').html, /panel v2/, 'junta.sincronizar debe invalidar panel_v');
+  const rMenu = g.haz('sincronizar');
+  assert.match(rMenu, /07/);
+  assert.match(rMenu, /revis/i);
+});

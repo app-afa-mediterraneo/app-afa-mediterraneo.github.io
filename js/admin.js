@@ -232,21 +232,23 @@
     if (x && typeof x.mensaje === 'string') return x.mensaje;
     return Object.entries(x || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.entries(v).map(([a, b]) => `${a} ${Array.isArray(b) ? b.length : texto(b)}`).join(', ') : texto(v)}`).join('\n');
   }
-  const btnSincronizar = () => btn(T('Sincronitzar amb Drive', 'Sincronizar con Drive'), async () => {
+  const btnSincronizar = (alTerminar) => btn(T('Sincronitzar amb Drive', 'Sincronizar con Drive'), async () => {
     const x = await AFA.api('junta.sincronizar', {});
     AFA.limpiarCache();
     ui.dialogo(T('Sincronització feta', 'Sincronización hecha'), [parrafo(textoSincronizacion(x) || T('Tot està al dia.', 'Todo está al día.')), h('p', { class: 'adm-sub' }, T('Les actes, els comptes i els ingressos del banc esperen que els reviseu.', 'Las actas, las cuentas y los ingresos del banco esperan a que los reviséis.'))]);
+    if (alTerminar) alTerminar();
   }, 'secundario', 'actualizar');
 
   const kpi = (arriba, va, es, ir, clase, params) => h('a', { class: `adm-kpi ${clase || ''}`, href: `#/${ir}${params ? '?' + new URLSearchParams(params) : ''}` }, typeof arriba === 'string' ? h('strong', {}, arriba) : arriba, h('span', {}, T(va, es)));
 
   pantalla('junta', 'todos', {
     titulo: { va: 'Panell de la Junta', es: 'Panel de la Junta' }, corto: { va: 'Panell', es: 'Panel' }, icono: 'resumen', menu: true, orden: 1,
-    render: (cont) => montar(cont, () => AFA.api('junta.resumen', {}), (r, d) => {
+    render: (cont) => montar(cont, () => AFA.api('junta.resumen', {}), (r, d, recargar) => {
       const at = (n) => (num(n) > 0 ? 'atencion' : 'bien');
       const n = (v) => texto(v || 0);
       r.append(h('div', { class: 'adm-kpis' },
         PERMISO.dinero() && kpi(n(d.pagosPendientes), 'Pagaments per comprovar', 'Pagos por comprobar', 'junta-tesoreria', at(d.pagosPendientes)),
+        PERMISO.dinero() && num(d.ingresosBanco) > 0 && kpi(n(d.ingresosBanco), 'Ingressos del banc per creuar', 'Ingresos del banco por cruzar', 'junta-tesoreria', 'atencion', { pestana: 'banco' }),
         PERMISO.familias() && kpi(n(d.consultasAbiertas), 'Consultes sense resposta', 'Consultas sin responder', 'junta-consultas', at(d.consultasAbiertas)),
         PERMISO.familias() && kpi(n(d.familiasSocias), 'Famílies sòcies', 'Familias socias', 'junta-familias', 'bien', { estado: 'SOCIA' }),
         PERMISO.familias() && kpi(n(d.pendientesPago), 'Famílies sense quota', 'Familias sin cuota', 'junta-familias', at(d.pendientesPago), { estado: 'PENDIENTE_PAGO' }),
@@ -266,7 +268,7 @@
         PERMISO.dinero() && btn(T('Cobrar en mà', 'Cobrar en mano'), () => AFA.ir('junta-tesoreria', { pestana: 'registrar' }), 'secundario', 'pagos'),
         PERMISO.dinero() && btn(T('Creuar amb el banc', 'Cruzar con el banco'), () => AFA.ir('junta-tesoreria', { pestana: 'banco' }), 'secundario', 'banco'),
         btn(T('Verificar un carnet', 'Verificar un carnet'), () => AFA.ir('junta-carnet'), 'secundario', 'escanear'))));
-      if (PERMISO.familias()) r.append(ui.tarjeta(T('Carpetes del Drive', 'Carpetas del Drive'), h('p', {}, T('Es revisen soles cada dia. Si acabes de pujar un fitxer a «APP AFA», polsa el botó per a vore’l ja.', 'Se revisan solas cada día. Si acabas de subir un fichero a «APP AFA», pulsa el botón para verlo ya.')), acciones(btnSincronizar())));
+      if (PERMISO.familias()) r.append(ui.tarjeta(T('Carpetes del Drive', 'Carpetas del Drive'), h('p', {}, T('Es revisen soles cada dia. Si acabes de pujar un fitxer a «APP AFA», polsa el botó per a vore’l ja.', 'Se revisan solas cada día. Si acabas de subir un fichero a «APP AFA», pulsa el botón para verlo ya.')), acciones(btnSincronizar(recargar))));
     }),
   });
 
@@ -586,7 +588,7 @@
     } });
     z.append(ui.tarjeta(T('Creuar amb el banc', 'Cruzar con el banco'), h('ol', {}, h('li', {}, T('Descarrega els moviments del banc en CSV.', 'Descarga los movimientos del banco en CSV.')), h('li', {}, T('Carrega’ls ací i polsa «Creuar».', 'Cárgalos aquí y pulsa «Cruzar».')), h('li', {}, T('Revisa el resultat i confirma. Res es confirma sol.', 'Revisa el resultado y confirma. Nada se confirma solo.'))),
       nota(T('Si has deixat el fitxer en la carpeta «Banco» del Drive, no cal carregar res: polsa «Creuar».', 'Si has dejado el fichero en la carpeta «Banco» del Drive, no hace falta cargar nada: pulsa «Cruzar».')),
-      h('div', { class: 'campo' }, h('label', { htmlFor: 'adm-banco' }, T('Fitxer del banc (CSV)', 'Fichero del banco (CSV)')), fichero), f.nodo), res);
+      h('div', { class: 'campo' }, h('label', { htmlFor: 'adm-banco' }, T('Fitxer del banc (CSV)', 'Fichero del banco (CSV)')), fichero), f.nodo, acciones(btnSincronizar(recargar))), res);
 
     function resultado(x, ingresos, ilegibles) {
       // El concepto del banco solo se enseña en esta pantalla, para ayudar a identificar el ingreso.
@@ -661,6 +663,8 @@
       campos: [...DOS('titulo', 'Títol', 'Título', { req: true, max: 200 }), { n: 'categoria', t: 'select', et: ['Categoria', 'Categoría'], op: () => ops('ESTATUTOS', 'REGLAMENTO', 'FORMULARIO', 'ACTA', 'CUENTAS', 'PRIVACIDAD', 'OTRO') }, { n: 'audiencia', t: 'select', et: ['Qui el veu', 'Quién lo ve'], op: () => ops('PUBLICO', 'SOCIOS', 'JUNTA') }, { n: 'publicado', t: 'sino', def: 'SI', et: ['Publicat en l’app', 'Publicado en la app'], ay: ['Si no ho marques, només el veu la Junta ací.', 'Si no lo marcas, solo lo ve la Junta aquí.'] }, { n: 'vigente', t: 'sino', def: 'SI', et: ['Vigent', 'Vigente'] },
         { n: 'enlace', t: 'url', et: ['Enllaç de Drive', 'Enlace de Drive'], ay: ['L’obrirà qui tinga permís en Drive: revisa-ho en actes i comptes.', 'Lo abrirá quien tenga permiso en Drive: revísalo en actas y cuentas.'] }],
       alForm: (c) => c.categoria.addEventListener('change', () => { if (['ACTA', 'CUENTAS'].includes(c.categoria.value) && c.audiencia.value === 'PUBLICO') c.audiencia.value = 'SOCIOS'; }),
+      filtros: (params) => [{ n: 'publicado', et: ['Publicació', 'Publicación'], op: [['SI', T('Publicats', 'Publicados')], ['NO', T('Sense publicar', 'Sin publicar')]], def: params.sinPublicar === '1' ? 'NO' : '' }],
+      pasa: (f, e) => !e.publicado || (e.publicado === 'SI' ? esSi(f.publicado) : !esSi(f.publicado)),
       extra: (f, recargar) => [ui.enlace(T('Obrir', 'Abrir'), f.enlace), !esSi(f.publicado) && btn(T('Publicar', 'Publicar'), () => confirmar(T('Publicar el document', 'Publicar el documento'), `${bi(f, 'titulo')}\n${T('El voran', 'Lo verán')}: ${etq(f.audiencia).toLowerCase()}\n\n${T('Obri’l abans i comprova que és el que toca i que no està emplenat amb les dades de ningú.', 'Ábrelo antes y comprueba que es el que toca y que no está relleno con los datos de nadie.')}`, T('Publicar', 'Publicar'), async () => { await AFA.api('junta.guardar', { tabla: 'documentos', fila: { id: f.id, publicado: 'SI' } }); avisar(T('Publicat.', 'Publicado.')); recargar(); }, 'verde'), 'verde', 'ok')],
     },
     contactos: {
@@ -706,26 +710,29 @@
     const dlg = ui.dialogo(fila ? T('Editar', 'Editar') : T(s.nuevo[0], s.nuevo[1]), f.nodo);
   }
 
-  function gestor(cont, tabla, arriba) {
+  function gestor(cont, tabla, arriba, params) {
     const s = C[tabla];
+    const p = params || {};
     return montar(cont, () => listar(tabla), (r, filas, recargar) => {
       if (s.orden) filas = filas.slice().sort(s.orden);
+      const filtros = s.filtros ? s.filtros(p) : [];
       const l = listado({
-        filas, busca: (f) => [s.tit(f), ...s.sub(f), s.cuerpo ? s.cuerpo(f) : ''], vacio: T('Encara no hi ha res. Comença amb el botó de dalt.', 'Todavía no hay nada. Empieza con el botón de arriba.'),
+        filas, filtros, pasa: s.pasa,
+        busca: (f) => [s.tit(f), ...s.sub(f), s.cuerpo ? s.cuerpo(f) : ''], vacio: T('Encara no hi ha res. Comença amb el botó de dalt.', 'Todavía no hay nada. Empieza con el botón de arriba.'),
         item: (f) => itemDe(h('strong', {}, s.tit(f)), sub(...s.sub(f)), s.cuerpo && parrafo(s.cuerpo(f)), acciones((!s.puede || s.puede()) && btn(T('Editar', 'Editar'), () => editar(tabla, f, recargar), 'secundario', 'editar'), s.extra && s.extra(f, recargar),
           (!s.puede || s.puede()) && btn(T('Esborrar', 'Borrar'), () => confirmar(T('Esborrar', 'Borrar'), `${s.tit(f)}\n\n${T('No es pot desfer.', 'No se puede deshacer.')}`, T('Esborrar', 'Borrar'), async () => { await AFA.api('junta.borrar', { tabla, id: f.id }); avisar(T('Esborrat.', 'Borrado.')); recargar(); }, 'coral'), 'secundario', 'papelera'))),
       });
       r.append(ui.tarjeta(null, s.nota && nota(T(s.nota[0], s.nota[1])), acciones((!s.puede || s.puede()) && btn(T(s.nuevo[0], s.nuevo[1]), () => editar(tabla, null, recargar), 'primario', 'anadir'), arriba && arriba(filas, recargar)), l.nodo));
     });
   }
-  const pantallaGestor = (id, tabla, va, es, icono, extra, arriba) => pantalla(id, C[tabla].permiso || 'todos', Object.assign({ titulo: { va, es }, icono, menu: false, render: (cont) => gestor(cont, tabla, arriba) }, extra));
+  const pantallaGestor = (id, tabla, va, es, icono, extra, arriba) => pantalla(id, C[tabla].permiso || 'todos', Object.assign({ titulo: { va, es }, icono, menu: false, render: (cont, params) => gestor(cont, tabla, arriba, params) }, extra));
 
   pantallaGestor('junta-avisos', 'avisos', 'Publicar avisos', 'Publicar avisos', 'avisos', { corto: { va: 'Avisos', es: 'Avisos' }, menu: true, orden: 3 }, () => PERMISO.familias() && btn(T('Difondre un text', 'Difundir un texto'), () => AFA.ir('junta-difusion'), 'secundario', 'whatsapp'));
   pantallaGestor('junta-agenda', 'eventos', 'Agenda', 'Agenda', 'agenda');
   pantallaGestor('junta-comedor', 'comedor', 'Menú del menjador', 'Menú del comedor', 'comedor', null, (filas, recargar) => btn(T('Carregar el mes sencer', 'Cargar el mes entero'), () => { cargarMenu(filas, recargar); }));
   pantallaGestor('junta-encuestas', 'encuestas', 'Enquestes', 'Encuestas', 'encuestas');
   pantallaGestor('junta-comercios', 'comercios', 'Comerços amb descompte', 'Comercios con descuento', 'comercios');
-  pantallaGestor('junta-documentos', 'documentos', 'Documents', 'Documentos', 'documentos', null, () => btnSincronizar());
+  pantallaGestor('junta-documentos', 'documentos', 'Documents', 'Documentos', 'documentos', null, (filas, recargar) => btnSincronizar(recargar));
   pantallaGestor('junta-contactos', 'contactos', 'Contactes', 'Contactos', 'telefono');
 
   // Un solo acceso en el menú para lo que se toca de vez en cuando.
@@ -764,7 +771,7 @@
   }
 
   // Pantallas con dos pestañas: el contenido y lo que han pedido las familias.
-  const doble = (id, va, es, icono, a, b) => pantalla(id, 'todos', { titulo: { va, es }, icono, menu: false, render(cont, params) { cont.append(pestanas([a, b], params.pestana)); } });
+  const doble = (id, va, es, icono, a, b) => pantalla(id, 'todos', { titulo: { va, es }, icono, menu: false, render(cont, params) { cont.append(pestanas([{ ...a, pinta: (z) => a.pinta(z, params) }, { ...b, pinta: (z) => b.pinta(z, params) }], params.pestana)); } });
 
   doble('junta-actividades', 'Activitats', 'Actividades', 'extraescolares',
     { id: 'inscritos', et: ['Inscrits', 'Inscritos'], pinta: (z) => montar(z, () => Promise.all([listar('inscripciones'), listar('actividades'), listarO('alumnos'), listarO('familias')]), (r, [ins, acts, als, fams], recargar) => {
@@ -802,11 +809,11 @@
   });
 
   doble('junta-tienda', 'Botiga', 'Tienda', 'tienda',
-    { id: 'pedidos', et: ['Comandes', 'Pedidos'], pinta: (z) => montar(z, () => Promise.all([listar('pedidos'), listar('productos'), listarO('familias')]), (r, [ped, prods, fams], recargar) => {
+    { id: 'pedidos', et: ['Comandes', 'Pedidos'], pinta: (z, params) => montar(z, () => Promise.all([listar('pedidos'), listar('productos'), listarO('familias')]), (r, [ped, prods, fams], recargar) => {
       const pr = indice(prods), fa = indice(fams);
       const que = (p) => `${bi(pr.get(texto(p.productoId)), 'nombre')} ${texto(p.talla)}`.trim(), fam = (p) => fa.get(texto(p.familiaId));
       const l = listado({
-        filas: ped.slice().sort(porFecha), filtros: [{ n: 'prod', et: ['Producte', 'Producto'], op: prods.map((x) => [texto(x.id), bi(x, 'nombre')]) }, { n: 'estado', et: ['Estat', 'Estado'], op: opsDe(ped, 'estado') }],
+        filas: ped.slice().sort(porFecha), filtros: [{ n: 'prod', et: ['Producte', 'Producto'], op: prods.map((x) => [texto(x.id), bi(x, 'nombre')]) }, { n: 'estado', et: ['Estat', 'Estado'], op: opsDe(ped, 'estado'), def: params.estado }],
         busca: (p) => [famDe(fam(p), p), que(p)], pasa: (p, e) => (!e.prod || texto(p.productoId) === e.prod) && (!e.estado || p.estado === e.estado), vacio: T('Encara no hi ha comandes.', 'Todavía no hay pedidos.'),
         pie: (v) => { const m = new Map(); v.forEach((p) => m.set(que(p), (m.get(que(p)) || 0) + num(p.cantidad))); return nota(`${T('Total', 'Total')}: ${[...m].map(([k, n]) => `${n} × ${k}`).join(' · ')}`); },
         item: (p) => itemDe(cab(`${num(p.cantidad)} × ${que(p)}`, num(p.importe) ? h('strong', {}, euros(p.importe)) : null), sub(famDe(fam(p), p), fecha(p.fecha)), acciones(insignia(p.estado), (p.estado === 'SOLICITADO' || (p.estado === 'PENDIENTE' && PERMISO.dinero())) && btn(p.estado === 'PENDIENTE' ? T('Anul·lar la comanda', 'Anular el pedido') : T('Tancar la sol·licitud', 'Cerrar la solicitud'), async () => { if (p.estado === 'PENDIENTE' && !await ui.confirmar(T('Anul·lar la comanda', 'Anular el pedido'), T('S’anul·larà la comanda i el seu pagament pendent.', 'Se anulará el pedido y su pago pendiente.'), T('Anul·lar', 'Anular'), 'coral')) return; await AFA.api('junta.pedido.anular', { id: p.id }); recargar(); }, 'secundario'), p.estado === 'PAGADO' && PERMISO.familias() && btn(T('Confirmar comanda', 'Confirmar pedido'), () => confirmar(T('Confirmar comanda al proveïdor', 'Confirmar pedido al proveedor'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Confirmar', 'Confirmar'), async () => { await AFA.api('junta.tienda.encargar', { id: p.id, enviarCorreo: false }); avisar(T('Comanda confirmada al proveïdor.', 'Pedido confirmado al proveedor.')); recargar(); }, 'primario'), 'primario', 'ok'), p.estado === 'ENCARGADO' && PERMISO.familias() && btn(T('Llest per a recollir', 'Listo para recoger'), () => confirmar(T('Avisar: llest per a recollir', 'Avisar: listo para recoger'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}\n\n${T('S’enviarà un correu avisant que pot recollir-ho al local de l’AFA.', 'Se enviará un correo avisando de que puede recogerlo en el local del AFA.')}`, T('Avisar', 'Avisar'), async () => { await AFA.api('junta.tienda.listo', { id: p.id, enviarCorreo: true }); avisar(T('Família avisada per a recollir.', 'Familia avisada para recoger.')); recargar(); }, 'verde'), 'secundario', 'correo'), (p.estado === 'PAGADO' || p.estado === 'ENCARGADO' || p.estado === 'LISTO') && btn(T('Entregat', 'Entregado'), () => confirmar(T('Marcar com a entregat', 'Marcar como entregado'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Ja està entregat', 'Ya está entregado'), async () => { await AFA.api('junta.pedido.entregar', { id: p.id }); avisar(T('Comanda entregada.', 'Pedido entregado.')); recargar(); }, 'verde'), p.estado === 'LISTO' ? 'verde' : 'secundario', 'ok'))),

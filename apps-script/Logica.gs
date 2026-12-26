@@ -3132,7 +3132,10 @@
     A['junta.sincronizar'] = ['junta', (d, s) => {
       const r = sincronizar(s.email); const va = d.lang !== 'es'; const D = r.documentos; const l = [];
       l.push((va ? 'Documents nous: ' : 'Documentos nuevos: ') + D.nuevos + (va ? '. Retirats: ' : '. Retirados: ') + D.retirados + (va ? '. Sense publicar: ' : '. Sin publicar: ') + D.sinPublicar + '.');
-      if (r.escritos) l.push((va ? 'Escrits nous: ' : 'Escritos nuevos: ') + r.escritos.altas + (va ? '. Actualitzats: ' : '. Actualizados: ') + r.escritos.actualizadas + '.');
+      if (r.escritos) {
+        l.push((va ? 'Escrits nous: ' : 'Escritos nuevos: ') + r.escritos.altas + (va ? '. Actualitzats: ' : '. Actualizados: ') + r.escritos.actualizadas + '.');
+        if (r.escritos.revisar && r.escritos.revisar.length) l.push((va ? 'Escrits ja publicats amb canvis en el registre (revisa’ls): ' : 'Escritos ya publicados con cambios en el registro (revísalos): ') + r.escritos.revisar.join(', ') + '.');
+      }
       l.push((va ? 'Ingressos del banc nous: ' : 'Ingresos del banco nuevos: ') + r.banco.ingresos + '.');
       if (r.banco.noLeidos) l.push((va ? 'Fitxers del banc que no es poden llegir (guarda’ls en CSV): ' : 'Ficheros del banco que no se pueden leer (guárdalos en CSV): ') + r.banco.noLeidos + '.');
       if (r.banco.sinIngresos) l.push((va ? 'Fitxers del banc sense cap ingrés llegible (seguixen en la carpeta): ' : 'Ficheros del banco sin ningún ingreso legible (siguen en la carpeta): ') + r.banco.sinIngresos + '.');
@@ -3324,18 +3327,24 @@
 
     A['junta.pendientes'] = ['junta', (d, s) => {
       const out = []; const n = (t, cond) => leer(t).filter(cond).length;
-      const pon = (cargos, va, es, cuantos, pantalla) => { if ((!cargos || tieneCargo(s, cargos)) && cuantos > 0) out.push({ titulo_va: va, titulo_es: es, n: cuantos, pantalla: pantalla }); };
+      const pon = (cargos, va, es, cuantos, pantalla, params) => {
+        if ((!cargos || tieneCargo(s, cargos)) && cuantos > 0) {
+          const item = { titulo_va: va, titulo_es: es, n: cuantos, pantalla: pantalla };
+          if (params) item.params = params;
+          out.push(item);
+        }
+      };
       pon(TESORERIA, 'Falta posar l’IBAN de l’AFA', 'Falta poner el IBAN del AFA', config().iban ? 0 : 1, 'junta-config');
       pon(TESORERIA, 'Pagaments per comprovar', 'Pagos por comprobar', n('pagos', (p) => p.estado === 'PENDIENTE'), 'junta-tesoreria');
-      pon(TESORERIA, 'Ingressos del banc per creuar', 'Ingresos del banco por cruzar', bancoPendiente().length, 'junta-tesoreria');
+      pon(TESORERIA, 'Ingressos del banc per creuar', 'Ingresos del banco por cruzar', bancoPendiente().length, 'junta-tesoreria', { pestana: 'banco' });
       const enBanco = {}; bancoPendiente().forEach((b) => { if (b.referencia) enBanco[b.referencia] = true; });
       const dias = Number(config().dias_reserva_loteria);
-      pon(TESORERIA, 'Loteria per transferència a punt de caducar: creua el banc', 'Lotería por transferencia a punto de caducar: cruza el banco', n('pagos', (p) => p.tipo === 'LOTERIA' && p.estado === 'PENDIENTE' && p.metodo === 'TRANSFERENCIA' && !enBanco[p.referencia] && p.fecha && sumarDias(p.fecha, dias - 3) < hoy()), 'junta-tesoreria');
+      pon(TESORERIA, 'Loteria per transferència a punt de caducar: creua el banc', 'Lotería por transferencia a punto de caducar: cruza el banco', n('pagos', (p) => p.tipo === 'LOTERIA' && p.estado === 'PENDIENTE' && p.metodo === 'TRANSFERENCIA' && !enBanco[p.referencia] && p.fecha && sumarDias(p.fecha, dias - 3) < hoy()), 'junta-tesoreria', { pestana: 'banco' });
       pon(GESTION, 'Consultes sense respondre', 'Consultas sin responder', n('consultas', (c) => c.estado !== 'RESPONDIDA'), 'junta-consultas');
-      pon(null, 'Comandes pagades per confirmar al proveïdor', 'Pedidos pagados por confirmar al proveedor', n('pedidos', (p) => p.estado === 'PAGADO'), 'junta-tienda');
-      pon(null, 'Comandes llestes per a entregar', 'Pedidos listos para entregar', n('pedidos', (p) => p.estado === 'LISTO'), 'junta-tienda');
+      pon(null, 'Comandes pagades per confirmar al proveïdor', 'Pedidos pagados por confirmar al proveedor', n('pedidos', (p) => p.estado === 'PAGADO'), 'junta-tienda', { estado: 'PAGADO' });
+      pon(null, 'Comandes llestes per a entregar', 'Pedidos listos para entregar', n('pedidos', (p) => p.estado === 'LISTO'), 'junta-tienda', { estado: 'LISTO' });
       pon(SECRETARIA, 'Peticions per a unir-se a una família', 'Peticiones para unirse a una familia', n('tutores', (t) => t.estado === 'SOLICITADO' && (!t.familiaId || peticionViva(t))), 'junta-uniones');
-      pon(SECRETARIA, 'Documents sense publicar', 'Documentos sin publicar', n('documentos', (x) => x.publicado !== 'SI'), 'junta-documentos');
+      pon(SECRETARIA, 'Documents sense publicar', 'Documentos sin publicar', n('documentos', (x) => x.publicado !== 'SI'), 'junta-documentos', { sinPublicar: '1' });
       pon(SECRETARIA, 'Votacions obertes', 'Votaciones abiertas', n('puntos', (p) => p.estado === 'ABIERTA'), 'junta-asambleas');
       const bajas = {}; ['inscripciones', 'asistentes'].forEach((t) => leer(t).forEach((x) => { if (x.estado === 'BAJA' || x.estado === 'ESPERA') bajas[x.id] = true; }));
       pon(TESORERIA, 'Pagat i sense plaça', 'Pagado y sin plaza', n('pagos', (p) => p.estado === 'CONFIRMADO' && bajas[p.refId]), 'junta-tesoreria');

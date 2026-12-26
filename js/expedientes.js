@@ -581,6 +581,19 @@
 
     // --- Importar ---
     function pintarImportar() {
+      const btnSync = boton(t('Sincronitzar amb Drive', 'Sincronizar con Drive'), async () => {
+        btnSync.disabled = true;
+        est.decir(t('Sincronitzant amb Drive…', 'Sincronizando con Drive…'));
+        try {
+          const x = await AFA.api('junta.sincronizar', {});
+          if (typeof AFA.limpiarCache === 'function') AFA.limpiarCache();
+          await recargar((x && x.texto) || t('Sincronització feta.', 'Sincronización hecha.'));
+        } catch (e) {
+          est.decir(mensaje(e), true);
+        } finally {
+          btnSync.disabled = false;
+        }
+      }, 'primario');
       const area = control({ etiqueta: t('Pega ací la taula del registre, amb la fila de capçaleres', 'Pega aquí la tabla del registro, con la fila de cabeceras'), tipo: 'area', filas: 6 });
       const previa = el('div');
       const eImp = zonaEstado();
@@ -628,7 +641,8 @@
           el('div', 'exp-acciones', importar)].filter(Boolean));
       }, 'primario');
       const demo = !(window.AFA_CONFIG && window.AFA_CONFIG.apiUrl);
-      zonaImportar.append(AFA.ui.tarjeta(t('Importar el registre d\'escrits', 'Importar el registro de escritos'),
+      const manual = el('details', 'plegable',
+        el('summary', '', t('Importar enganxant el registre a mà', 'Importar pegando el registro a mano')),
         el('p', '', t('Tot entra ocult. Les notes, la carpeta i el justificant s\'esborren abans d\'enviar.', 'Todo entra oculto. Las notas, la carpeta y el justificante se borran antes de enviar.')),
         area.nodo,
         el('div', 'exp-acciones', revisar, demo && boton(t('Posar un exemple fictici', 'Poner un ejemplo ficticio'), () => {
@@ -636,7 +650,12 @@
           previa.replaceChildren();
           eImp.decir('');
         })),
-        eImp.nodo, previa));
+        eImp.nodo, previa);
+      zonaImportar.append(AFA.ui.tarjeta(t('Sincronitzar i importar el registre', 'Sincronizar e importar el registro'),
+        el('p', 'exp-sub', t('Llig el fitxer «00 REGISTRO DE ESCRITOS» del Drive de l\'AFA i de la carpeta «Escritos». Les files noves entren ocultes.',
+          'Lee el fichero «00 REGISTRO DE ESCRITOS» del Drive del AFA y de la carpeta «Escritos». Las filas nuevas entran ocultas.')),
+        el('div', 'exp-acciones', btnSync),
+        manual));
     }
 
     // --- Escritos ---
@@ -647,16 +666,37 @@
       cuenta.setAttribute('role', 'status');
       const vis = control({ etiqueta: t('Visibilitat', 'Visibilidad'), valor: filtroPrevio.vis || '',
         opciones: [['', t('Totes', 'Todas')], ...['OCULTO', 'JUNTA', 'SOCIOS', 'PUBLICO'].map((a) => [a, NOMBRE_AUD(a)])] });
-      const f = filtros(escritos, filtroPrevio, pintar, [vis]);
+      const nOcultos = escritos.filter((e) => audiencia(e) === 'OCULTO').length;
+      const nPublicados = escritos.filter(visibleFamilias).length;
+      const btnsRapidos = [
+        ['', `${t('Tots', 'Todos')} (${escritos.length})`],
+        ['OCULTO', `${t('Ocults', 'Ocultos')} (${nOcultos})`],
+        ['PUBLICADOS', `${t('Publicats', 'Publicados')} (${nPublicados})`],
+      ].map(([val, label]) => {
+        const b = el('button', 'adm-pestana', label);
+        b.type = 'button';
+        b.dataset.vis = val;
+        b.addEventListener('click', () => {
+          vis.c.value = val === 'PUBLICADOS' ? '' : val;
+          filtroPrevio.rapido = val;
+          pintar();
+        });
+        return b;
+      });
+      const barraRapida = el('div', 'adm-pestanas', btnsRapidos);
+      barraRapida.setAttribute('role', 'group');
+      const f = filtros(escritos, filtroPrevio, () => { filtroPrevio.rapido = vis.c.value; pintar(); }, [vis]);
       function pintar() {
-        filtroPrevio = { ...f.valores(), vis: vis.c.value };
-        const filas = escritos.filter((e) => f.pasa(e) && (!vis.c.value || audiencia(e) === vis.c.value));
+        const rapido = filtroPrevio.rapido !== undefined ? filtroPrevio.rapido : (vis.c.value || '');
+        filtroPrevio = { ...f.valores(), vis: vis.c.value, rapido };
+        btnsRapidos.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.vis === rapido)));
+        const filas = escritos.filter((e) => f.pasa(e) && (rapido === 'PUBLICADOS' ? visibleFamilias(e) : (!vis.c.value || audiencia(e) === vis.c.value)));
         cuenta.textContent = t(`${filas.length} de ${escritos.length} escrits`, `${filas.length} de ${escritos.length} escritos`);
         lista.replaceChildren(...filas.map(filaJunta));
         if (!filas.length) lista.append(el('p', '', escritos.length ? t('Cap escrit amb aquests filtres.', 'Ningún escrito con estos filtros.')
           : t('Encara no hi ha escrits. Importa el registre.', 'Todavía no hay escritos. Importa el registro.')));
       }
-      zonaEscritos.replaceChildren(AFA.ui.tarjeta(t('Escrits', 'Escritos'), f.nodo, cuenta, lista));
+      zonaEscritos.replaceChildren(AFA.ui.tarjeta(t('Escrits', 'Escritos'), barraRapida, f.nodo, cuenta, lista));
       pintar();
     }
     function filaJunta(e) {
@@ -699,6 +739,15 @@
       ], REVISAR_RECL, temas.length ? el('p', 'exp-sub', `${t('Temes dels escrits', 'Temas de los escritos')}: ${temas.join(' · ')}`) : null);
     }
     function pintarReclamaciones() {
+      const existentes = new Set(reclamaciones.map((r) => clave(r.frente)).filter(Boolean));
+      const sinFichaMap = new Map();
+      escritos.forEach((e) => {
+        const nom = txt(e.frente);
+        const k = clave(nom);
+        if (nom && k && !existentes.has(k) && !sinFichaMap.has(k)) sinFichaMap.set(k, nom);
+      });
+      const chipsSinFicha = [...sinFichaMap.values()].sort().map((frente) =>
+        boton(`+ ${t('Crear fitxa', 'Crear ficha')}: ${frente}`, () => editarReclamacion({ frente, audiencia: 'OCULTO' })));
       const filas = reclamaciones.map((r) => {
         const aud = audiencia(r);
         const n = escritos.filter((e) => txt(r.frente) && clave(e.frente) === clave(r.frente));
@@ -725,7 +774,7 @@
       });
       zonaReclamaciones.replaceChildren(AFA.ui.tarjeta(t('Reclamacions', 'Reclamaciones'),
         el('p', '', t('Expliquen a les famílies la situació de cada tema i el pas següent.', 'Explican a las familias la situación de cada tema y el siguiente paso.')),
-        el('div', 'exp-acciones', boton(t('Nova reclamació', 'Nueva reclamación'), () => editarReclamacion({ audiencia: 'OCULTO' }), 'primario')),
+        el('div', 'exp-acciones', boton(t('Nova reclamació', 'Nueva reclamación'), () => editarReclamacion({ audiencia: 'OCULTO' }), 'primario'), chipsSinFicha),
         filas.length ? filas : el('p', '', t('Encara no n\'hi ha cap.', 'Todavía no hay ninguna.'))));
     }
 

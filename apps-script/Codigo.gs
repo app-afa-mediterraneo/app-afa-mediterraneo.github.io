@@ -80,7 +80,7 @@ function doPost(e) {
       if (repetible && r.ok) { try { cache.put(repetible, JSON.stringify(r), 600); } catch (x) { /* demasiado grande: no se guarda */ } }
       if (env.db.cambiaLoPublico()) limpiarCacheInfo_(cache);
       // La beta se enciende en Configuración: el panel guardado para todo el mundo deja de valer.
-      if (p.action === 'junta.config.guardar') cache.put('panel_v', String(Date.now()), 21600);
+      if (p.action === 'junta.config.guardar' || p.action === 'junta.sincronizar') cache.put('panel_v', String(Date.now()), 21600);
       // Los correos salen con el candado ya suelto: mientras tanto la app sigue atendiendo.
       candado.releaseLock(); candado = null;
       r = api.terminar(r, turno_);
@@ -543,15 +543,30 @@ function textoDe_(f) {
 // del Drive del AFA: buscar por nombre en todo el Drive publicaría una copia superada o un fichero que alguien compartiera.
 var RUTA_PANEL = ['AFA MEDITERRANEO', '04 TESORERIA'];
 var PANEL_CAMPANA = '01 Dashboard Campana Climatizacion (COMPARTIBLE - sin datos personales).html';
-function panelCampana_() {
-  var c = DriveApp.getRootFolder();
-  for (var i = 0; i < RUTA_PANEL.length; i++) { var cs = c.getFoldersByName(RUTA_PANEL[i]); if (!cs.hasNext()) return null; c = cs.next(); }
-  var carpetas = c.getFolders(); var mejor = null;
-  while (carpetas.hasNext()) {
-    var k = carpetas.next(); if (!/^13 CAMPANA CLIMATIZACION/i.test(k.getName()) || k.isTrashed()) continue;
-    var fs = k.getFilesByName(PANEL_CAMPANA);
-    while (fs.hasNext()) { var f = fs.next(); if (!f.isTrashed() && (!mejor || f.getLastUpdated() > mejor.getLastUpdated())) mejor = f; }
+var RUTA_ESCRITOS = ['AFA MEDITERRANEO', '00 CONTROL Y SEGUIMIENTO'];
+var PATRON_ESCRITOS = /^00 REGISTRO DE ESCRITOS/i;
+function carpetasPorRuta_(ruta) {
+  var nivel = [DriveApp.getRootFolder()];
+  for (var i = 0; i < ruta.length && nivel.length; i++) {
+    var sig = [];
+    nivel.forEach(function (c) {
+      var cs = c.getFoldersByName(ruta[i]);
+      while (cs.hasNext()) { var k = cs.next(); if (!k.isTrashed()) sig.push(k); }
+    });
+    nivel = sig;
   }
+  return nivel;
+}
+function panelCampana_() {
+  var bases = carpetasPorRuta_(RUTA_PANEL); var mejor = null;
+  bases.forEach(function (c) {
+    var carpetas = c.getFolders();
+    while (carpetas.hasNext()) {
+      var k = carpetas.next(); if (!/^13 CAMPANA CLIMATIZACION/i.test(k.getName()) || k.isTrashed()) continue;
+      var fs = k.getFilesByName(PANEL_CAMPANA);
+      while (fs.hasNext()) { var f = fs.next(); if (!f.isTrashed() && (!mejor || f.getLastUpdated() > mejor.getLastUpdated())) mejor = f; }
+    }
+  });
   return mejor ? { html: mejor.getBlob().getDataAsString('UTF-8'), actualizado: Utilities.formatDate(mejor.getLastUpdated(), 'Europe/Madrid', 'yyyy-MM-dd') } : null;
 }
 // Carteles y fotos de la app: en «APP AFA/Adjuntos», visibles para quien tenga el enlace.
@@ -597,9 +612,15 @@ function crearCarpetas_() {
     },
     escritos: function () {
       var ultimo = null;
-      ficheros_(carpeta_('escritos'), 0, function (f) {
+      var elegir = function (f) {
         if ((/\.(tsv|csv|txt)$/i.test(f.getName()) || f.getMimeType() === 'application/vnd.google-apps.spreadsheet') && (!ultimo || f.getLastUpdated() > ultimo.getLastUpdated())) ultimo = f;
-      });
+      };
+      ficheros_(carpeta_('escritos'), 0, elegir);
+      try {
+        carpetasPorRuta_(RUTA_ESCRITOS).forEach(function (c) {
+          ficheros_(c, 0, function (f) { if (PATRON_ESCRITOS.test(f.getName())) elegir(f); });
+        });
+      } catch (e) { console.error('No se pudo leer el dossier de escritos: ' + (e && e.message)); }
       return ultimo ? textoDe_(ultimo) : null;
     },
     banco: function () {
@@ -926,8 +947,12 @@ function avisarCambios_(ss) {
 function sincronizar() {
   return conTurno_('Sincronizar', function () {
     var r = AFALogica.crearApi(crearEnv_(false)).tareas.sincronizar('hoja');
+    CacheService.getScriptCache().put('panel_v', String(Date.now()), 21600);
     var l = ['Documentos nuevos: ' + r.documentos.nuevos, 'Documentos retirados: ' + r.documentos.retirados, 'Documentos sin publicar: ' + r.documentos.sinPublicar];
-    if (r.escritos) l.push('Escritos nuevos: ' + r.escritos.altas + '. Actualizados: ' + r.escritos.actualizadas);
+    if (r.escritos) {
+      l.push('Escritos nuevos: ' + r.escritos.altas + '. Actualizados: ' + r.escritos.actualizadas);
+      if (r.escritos.revisar && r.escritos.revisar.length) l.push('Escritos ya publicados con cambios en el registro (revisar): ' + r.escritos.revisar.join(', '));
+    }
     l.push('Ingresos del banco nuevos: ' + r.banco.ingresos);
     if (r.banco.noLeidos) l.push('Ficheros del banco que no se pueden leer (guárdalos en CSV): ' + r.banco.noLeidos);
     if (r.banco.sinIngresos) l.push('Ficheros del banco sin ningún ingreso legible (siguen en la carpeta): ' + r.banco.sinIngresos);

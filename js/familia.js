@@ -178,6 +178,8 @@
     if (f && f.estado === 'SOCIA' && !f.consentimiento) tarea('familia', t('Revisa la teua fitxa', 'Revisa tu ficha'), t('La quota ja consta. Falta que acceptes la privacitat.', 'La cuota ya consta. Falta que aceptes la privacidad.'), '#/alta')
     if (m && (m.tutores || []).some(function (x) { return x.estado === 'SOLICITADO' })) tarea('familia', t('Algú demana unir-se a la teua família', 'Alguien pide unirse a tu familia'), t('Aprova-ho o rebutja-ho', 'Apruébalo o recházalo'), '#/cuenta')
     if (m && (m.pedidos || []).some(function (x) { return x.estado === 'LISTO' })) tarea('tienda', t('Tens una comanda llesta per a recollir', 'Tienes un pedido listo para recoger'), t('Passa pel local de l’AFA a arreplegar-la', 'Pasa por el local del AFA a recogerlo'), '#/tienda')
+    var pedPend = m ? (m.pedidos || []).filter(function (x) { return x.estado === 'PENDIENTE' }) : []
+    if (pedPend.length) tarea('pagos', pedPend.length === 1 ? t('Tens una comanda pendent de pagament', 'Tienes un pedido pendiente de pago') : t('Tens comandes pendents de pagament', 'Tienes pedidos pendientes de pago'), t('Paga abans de la data límit perquè s’encarregue', 'Paga antes de la fecha límite para que se encargue'), pedPend.length === 1 ? '#/pago?tipo=TIENDA&refId=' + encodeURIComponent(pedPend[0].id) : '#/tienda')
     if (f && debeRenovar(f, i.config)) tarea('actualizar', t('Renova per al curs ', 'Renueva para el curso ') + i.config.curso, t('Les dades ja estan posades: només cal revisar-les', 'Los datos ya están puestos: solo hay que revisarlos'), '#/renovar')
     else if (f && f.estado === 'PENDIENTE_PAGO') {
       var esperando = m.pagos.some(function (p) { return p.tipo === 'CUOTA' && p.estado === 'PENDIENTE' })
@@ -585,7 +587,7 @@
         }
         function paypalAuto(p) {
           var cont = h('div', { class: 'pila' }, h('p', {}, t('PayPal confirma el pagament al moment i reps el rebut ací mateix.', 'PayPal confirma el pago al momento y recibes el recibo aquí mismo.')))
-          var b = ui.boton(t('Preparar el pagament', 'Preparar el pago'), function () {
+          var b = ui.boton(t('Pagar amb PayPal', 'Pagar con PayPal'), function () {
             return AFA.api('pago.paypal.crear', { pagoId: p.id }).then(function (x) {
               // El servidor ya lo tiene como PayPal: si luego paga por transferencia, se le avisa del cambio.
               p.metodo = 'PAYPAL'
@@ -593,13 +595,14 @@
               if (!AFA.demo && !u) throw new Error(t('PayPal no ha donat una adreça vàlida. Prova amb transferència.', 'PayPal no ha dado una dirección válida. Prueba con transferencia.'))
               b.remove()
               if (AFA.demo) cont.appendChild(ui.aviso(t('DEMO: ací s’obriria PayPal. No es paga res.', 'DEMO: aquí se abriría PayPal. No se paga nada.'), 'info'))
-              else cont.appendChild(ui.enlace(t('Pagar ara en PayPal', 'Pagar ahora en PayPal'), u, 'paypal', 'externo'))
+              else cont.appendChild(ui.enlace(t('Obrir PayPal', 'Abrir PayPal'), u, 'paypal', 'externo'))
               cont.appendChild(ui.boton(t('Ja he pagat: comprovar', 'Ya he pagado: comprobar'), comprobar, 'verde', 'ok'))
               // Al volver de PayPal se comprueba sin tener que tocar nada.
               if (!AFA.demo) document.addEventListener('visibilitychange', function vuelta() {
                 if (!cont.isConnected) { document.removeEventListener('visibilitychange', vuelta); return }
                 if (document.visibilityState === 'visible') comprobar(true).catch(function () {})
               })
+              if (!AFA.demo && u) location.assign(u)
             })
           }, 'paypal', 'pagos')
           function comprobar(silencio) {
@@ -903,23 +906,35 @@
         cesta = cestaAlCambiar(cesta, cestaDe, quien); cestaDe = quien
         if (AFA.esJunta()) c.appendChild(h('div', { class: 'acciones' }, ui.boton(t('Afegir o canviar productes', 'Añadir o cambiar productos'), ir('junta-tienda', { pestana: 'productos' }), 'primario', 'anadir'), ui.boton(t('Vore el que han demanat', 'Ver lo que han pedido'), ir('junta-tienda', { pestana: 'pedidos' }), 'secundario')))
         var zonaCesta = h('div', {})
+        var barraCesta = h('div', {})
         var entra = function () { if (AFA.sesion) return true; AFA.volverA = '#/tienda'; AFA.ir('acceso'); return false }
+        var enviarSolicitud = function () {
+          if (!entra()) return
+          return AFA.api('tienda.solicitar', { items: cesta.map(function (x) { return { productoId: x.productoId, talla: x.talla, cantidad: x.cantidad } }) }).then(function () {
+            cesta = []; ui.aviso(t('Sol·licitud enviada', 'Solicitud enviada'), 'ok'); AFA.repintar()
+          })
+        }
         var pintaCesta = function () {
-          if (!cesta.length) { zonaCesta.replaceChildren(); return }
+          if (!cesta.length) { zonaCesta.replaceChildren(); barraCesta.replaceChildren(); return }
+          var totalUnidades = cesta.reduce(function (s, x) { return s + (Number(x.cantidad) || 0) }, 0)
           zonaCesta.replaceChildren(h('section', { class: 'tarjeta' }, h('h3', {}, t('La meua cistella', 'Mi cesta')),
             cesta.map(function (x, n) { return h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + x.nombre), x.talla ? h('small', {}, x.talla) : null), ui.boton(t('Llevar', 'Quitar'), function () { cesta.splice(n, 1); pintaCesta() }, 'secundario')) }),
             h('p', { class: 'nota' }, t('No pagues res encara. Quan tanque el termini, l’AFA confirmarà la comanda i t’enviarà un correu per a pagar. Tindràs uns dies; si no es paga, s’anul·la.', 'No pagas nada todavía. Cuando cierre el plazo, el AFA confirmará el pedido y te enviará un correo para pagar. Tendrás unos días; si no se paga, se anula.')),
-            h('div', { class: 'acciones' }, ui.boton(t('Enviar sol·licitud', 'Enviar solicitud'), function () {
-              if (!entra()) return
-              return AFA.api('tienda.solicitar', { items: cesta.map(function (x) { return { productoId: x.productoId, talla: x.talla, cantidad: x.cantidad } }) }).then(function () {
-                cesta = []; ui.aviso(t('Sol·licitud enviada', 'Solicitud enviada'), 'ok'); AFA.ir('tienda')
-              })
-            }, 'primario'))))
+            h('div', { class: 'acciones' }, ui.boton(t('Enviar sol·licitud', 'Enviar solicitud'), enviarSolicitud, 'primario'))))
+          barraCesta.replaceChildren(h('div', { class: 'cesta-barra' },
+            h('strong', {}, totalUnidades + (totalUnidades === 1 ? t(' article en la cistella', ' artículo en tu cesta') : t(' articles en la cistella', ' artículos en tu cesta'))),
+            ui.boton(t('Enviar sol·licitud', 'Enviar solicitud'), enviarSolicitud, 'primario')))
         }
         var pedir = function (p, tallas) {
           var sondeo = p.venta === 'SOLICITUD'
           if (!sondeo && !entra()) return
-          ui.dialogo(tr(p, 'nombre'), ui.formulario([tallas.length ? { etiqueta: t('Talla', 'Talla'), nombre: 'talla', tipo: 'select', requerido: true, opciones: [['', t('Tria', 'Elige')]].concat(tallas.map(function (x) { return [x, x] })) } : null, { etiqueta: t('Quantitat', 'Cantidad'), nombre: 'cantidad', tipo: 'number', valor: 1, min: 1, max: 20, paso: 1, requerido: true }], sondeo ? t('Afegir a la cistella', 'Añadir a la cesta') : t('Demanar', 'Pedir'), function (v) {
+          if (sondeo && !tallas.length) {
+            var ya = cesta.filter(function (x) { return x.productoId === p.id && !x.talla })[0]
+            if (ya) ya.cantidad = Math.min(20, (Number(ya.cantidad) || 1) + 1)
+            else cesta.push({ productoId: p.id, nombre: tr(p, 'nombre'), talla: '', cantidad: 1 })
+            pintaCesta(); ui.aviso(t('Afegit a la cistella', 'Añadido a la cesta'), 'ok'); return
+          }
+          ui.dialogo(tr(p, 'nombre'), ui.formulario([tallas.length ? { etiqueta: t('Talla', 'Talla'), nombre: 'talla', tipo: 'radio', requerido: true, opciones: tallas.map(function (x) { return [x, x] }) } : null, { etiqueta: t('Quantitat', 'Cantidad'), nombre: 'cantidad', tipo: 'number', valor: 1, min: 1, max: 20, paso: 1, requerido: true }], sondeo ? t('Afegir a la cistella', 'Añadir a la cesta') : t('Demanar', 'Pedir'), function (v) {
             if (sondeo) {
               if (tallas.length && !v.talla) throw new Error(t('Tria la talla', 'Elige la talla'))
               cesta = cesta.filter(function (x) { return x.productoId !== p.id || x.talla !== (v.talla || '') })
@@ -934,9 +949,8 @@
           c.appendChild(ui.aviso(t('Com funciona: 1. Reserva sense pagament fins a la data límit · 2. En tancar el termini, la Junta confirma i t’envia per correu l’enllaç de pagament · 3. Només s’encarrega al proveïdor el que s’ha pagat · 4. Quan arribe, t’avisarem per a recollir-ho al local de l’AFA.', 'Cómo funciona: 1. Reserva sin pago hasta la fecha límite · 2. Al cerrar el plazo, la Junta confirma y te envía por correo el enlace de pago · 3. Solo se encarga al proveedor lo pagado · 4. Cuando llegue, te avisaremos para recogerlo en el local del AFA.'), 'info'))
         }
         c.appendChild(zonaCesta)
-        pintaCesta()
         if (i.productos.some(function (p) { return /^web:/.test(p.adjunto || '') })) c.appendChild(h('p', { class: 'nota' }, t('Les imatges de la roba són orientatives.', 'Las imágenes de la ropa son orientativas.')))
-        var hoyDia = new Date().toISOString().slice(0, 10)
+        var hoyDia = AFA.hoy()
         c.appendChild(ui.lista(i.productos, function (p) {
           var hay = si(p.disponible)
           var cerrado = Boolean(p.fecha_limite && p.fecha_limite < hoyDia)
@@ -946,6 +960,8 @@
             p.fecha_limite ? h('p', { class: 'nota' }, (cerrado ? t('Termini tancat el ', 'Plazo cerrado el ') : t('Data límit: ', 'Fecha límite: ')) + ui.fecha(p.fecha_limite)) : null,
             hay && !cerrado ? h('div', { class: 'acciones' }, ui.boton(p.venta === 'SOLICITUD' ? t('M’interessa', 'Me interesa') : t('Demanar', 'Pedir'), function () { pedir(p, tallas) }, 'primario', 'tienda')) : ui.insignia(cerrado ? t('Termini tancat', 'Plazo cerrado') : t('Esgotat', 'Agotado'), 'gris'))
         }, t('La botiga encara no té productes.', 'La tienda todavía no tiene productos.')))
+        c.appendChild(barraCesta)
+        pintaCesta()
         if (m && m.pedidos.length) {
           var vivos = m.pedidos.filter(function (x) { return x.estado !== 'ANULADO' })
           if (vivos.length) c.appendChild(subtitulo(t('Les meues comandes i sol·licituds', 'Mis pedidos y solicitudes')))
@@ -953,8 +969,9 @@
             var p = busca(i.productos, x.productoId)
             var estado = x.estado === 'SOLICITADO' ? t('Sol·licitat', 'Solicitado') : x.estado === 'PENDIENTE' ? t('Pendent de pagament', 'Pendiente de pago') : x.estado === 'PAGADO' ? t('Pagat', 'Pagado') : x.estado === 'ENCARGADO' ? t('Comanda confirmada', 'Pedido confirmado') : x.estado === 'LISTO' ? t('Llest per a recollir al local de l’AFA', 'Listo para recoger en el local del AFA') : t('Entregat', 'Entregado')
             return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + (p ? tr(p, 'nombre') : '')), h('small', {}, [x.talla, ui.fecha(x.fecha), Number(x.importe) ? ui.euros(x.importe) : '', x.estado === 'PENDIENTE' && x.limite_pago ? t('paga fins al ', 'paga hasta el ') + ui.fecha(x.limite_pago) : ''].filter(Boolean).join(' · '))), ui.insignia(estado, x.estado === 'PENDIENTE' ? 'coral' : x.estado === 'LISTO' || x.estado === 'ENTREGADO' ? 'verde' : 'azul')),
-              x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' }, ui.boton('Pagar', ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: p ? tr(p, 'nombre') : '' }), 'secundario')) : null,
-              x.estado === 'SOLICITADO' || x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' }, ui.boton(x.estado === 'PENDIENTE' ? t('Anul·lar la comanda', 'Anular el pedido') : t('Retirar', 'Retirar'), function () { return (x.estado === 'PENDIENTE' ? ui.confirmar(t('Anul·lar la comanda', 'Anular el pedido'), t('S’anul·larà la comanda i el seu pagament pendent.', 'Se anulará el pedido y su pago pendiente.'), t('Anul·lar', 'Anular'), 'coral') : Promise.resolve(true)).then(function (ok) { if (ok) return AFA.api('tienda.retirar', { id: x.id }).then(function () { AFA.ir('tienda') }) }) }, 'secundario')) : null)
+              x.estado === 'SOLICITADO' || x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' },
+                x.estado === 'PENDIENTE' ? ui.boton('Pagar', ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: p ? tr(p, 'nombre') : '' }), 'primario', 'pagos') : null,
+                ui.boton(x.estado === 'PENDIENTE' ? t('Anul·lar la comanda', 'Anular el pedido') : t('Retirar', 'Retirar'), function () { return (x.estado === 'PENDIENTE' ? ui.confirmar(t('Anul·lar la comanda', 'Anular el pedido'), t('S’anul·larà la comanda i el seu pagament pendent.', 'Se anulará el pedido y su pago pendiente.'), t('Anul·lar', 'Anular'), 'coral') : Promise.resolve(true)).then(function (ok) { if (ok) return AFA.api('tienda.retirar', { id: x.id }).then(function () { AFA.repintar() }) }) }, 'secundario')) : null)
           }))
         }
       })

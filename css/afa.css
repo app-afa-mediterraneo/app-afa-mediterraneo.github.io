@@ -215,3 +215,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 
 /* Panel de la campaña incrustado */
 .panel-campana { display: block; width: 100%; min-height: 200px; border: 0; margin-top: 16px; background: #FFFDF7; border-radius: 16px; }
+
+/* Barra inferior de cesta en tienda */
+.cesta-barra { position: sticky; bottom: calc(var(--barra) + var(--sab) + 8px); z-index: 15; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #fff; border: 2px solid var(--azul); border-radius: 16px; padding: 10px 14px; margin: 12px 0; box-shadow: 0 6px 20px rgba(15, 72, 92, .18); }
+@media (min-width: 960px) { .cesta-barra { bottom: 16px; } }
