@@ -31,7 +31,7 @@
 .exp-item{padding:.9rem 0;border-top:1px solid #F1E3CB;overflow-wrap:anywhere}
 .exp-nota{background:#F1E3CB;color:#2E2E2E;border-left:4px solid #B94F3E;padding:.7rem .9rem;border-radius:6px;margin:.75rem 0}
 .exp-estado:empty{display:none}
-.exp-estado{margin:.75rem 0;font-weight:700;color:#0F485C}
+.exp-estado{margin:.75rem 0;font-weight:700;color:#0F485C;white-space:pre-line}
 .exp-estado.error{color:#B94F3E}
 .exp-check{display:flex;gap:.6rem;align-items:flex-start;margin:.9rem 0}
 .exp-check input{width:1.25rem;height:1.25rem;flex:none}
@@ -685,7 +685,7 @@
       });
       const barraRapida = el('div', 'adm-pestanas', btnsRapidos);
       barraRapida.setAttribute('role', 'group');
-      const f = filtros(escritos, filtroPrevio, () => { filtroPrevio.rapido = vis.c.value; pintar(); }, [vis]);
+      const f = filtros(escritos, filtroPrevio, (ev) => { if (ev && ev.target === vis.c) filtroPrevio.rapido = vis.c.value; pintar(); }, [vis]);
       function pintar() {
         const rapido = filtroPrevio.rapido !== undefined ? filtroPrevio.rapido : (vis.c.value || '');
         filtroPrevio = { ...f.valores(), vis: vis.c.value, rapido };

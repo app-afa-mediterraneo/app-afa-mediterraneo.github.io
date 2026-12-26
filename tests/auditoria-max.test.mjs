@@ -1065,3 +1065,40 @@ test('v45: familia.js reduce clics en tienda, inicio y PayPal y corrige fecha lo
   assert.match(fam, /AFA\.repintar\(\)/);
 });
 
+// ---------- v46: segunda verificación sobre v45 ----------
+test('v46: en junta-escritos el filtro rápido Publicados se conserva al buscar y .exp-estado respeta saltos de línea', async () => {
+  const ctx = crearDomSimulado();
+  vm.runInContext(web('app.js'), ctx);
+  vm.runInContext(web('expedientes.js'), ctx);
+  ctx.AFA.sesion = { email: 'secre@ejemplo.test', rol: 'junta', cargo: 'Secretaría', todo: false };
+  const datos = {
+    escritos: [
+      { id: 'e1', n: '1', fecha: '2026-11-10', frente: 'Climatización', asunto: 'Escrito clima oculto', estado: 'PENDIENTE', audiencia: 'OCULTO' },
+      { id: 'e2', n: '2', fecha: '2026-11-11', frente: 'Climatización', asunto: 'Escrito clima publicado', estado: 'PENDIENTE', audiencia: 'SOCIOS' },
+    ],
+    reclamaciones: [],
+  };
+  ctx.AFA.api = async (action, d) => datos[d.tabla];
+  ctx.AFA.iniciar();
+  ctx.AFA.ir('junta-escritos');
+  await esperar(); await esperar();
+  const root = ctx.document.getElementById('principal');
+  const btnPub = root.querySelectorAll('button').find((b) => b.textContent === 'Publicados (1)');
+  assert.ok(btnPub);
+  btnPub.click();
+  const buscar = root.querySelectorAll('input').find((i) => i.type === 'search');
+  assert.ok(buscar);
+  buscar.value = 'clima';
+  buscar.dispatchEvent({ type: 'input' });
+  assert.equal(btnPub.getAttribute('aria-pressed'), 'true', 'buscar no debe perder el filtro rápido Publicados');
+  const cuenta = root.querySelectorAll('p').find((p) => /de 2 escritos/.test(p.textContent));
+  assert.equal(cuenta.textContent, '1 de 2 escritos');
+  assert.match(web('expedientes.js'), /\.exp-estado\{[^}]*white-space:pre-line/);
+});
+
+test('v46: cesta de tienda evita doble envío simultáneo y banco ya no remite al panel para sincronizar', () => {
+  assert.match(web('familia.js'), /enviandoCesta/);
+  assert.doesNotMatch(web('admin.js'), /Sincronizar con Drive» en el panel/);
+  assert.doesNotMatch(web('admin.js'), /Sincronitzar amb Drive» en el panell/);
+});
+

@@ -596,7 +596,7 @@
       const concepto = (m) => { const i = conceptos.findIndex((c) => c.fecha === dia(m.fecha) && c.importe === num(m.importe)); return i < 0 ? null : sub(conceptos.splice(i, 1)[0].nota); };
       const guardados = (x.confirmables || []).concat(x.dudosos || [], x.sinPago || []).filter((i) => i.guardado).length;
       if (guardados) res.append(h('p', { class: 'adm-cuenta' }, `${guardados} ${T('ingressos de la carpeta «Banco»', 'ingresos de la carpeta «Banco»')}`));
-      if (!guardados && !ingresos.length) res.append(nota(T('No hi ha ingressos nous en la carpeta «Banco». Si acabes de deixar un fitxer, polsa «Sincronitzar amb Drive» en el panell.', 'No hay ingresos nuevos en la carpeta «Banco». Si acabas de dejar un fichero, pulsa «Sincronizar con Drive» en el panel.')));
+      if (!guardados && !ingresos.length) res.append(nota(T('No hi ha ingressos nous en la carpeta «Banco». Si acabes de deixar un fitxer, polsa «Sincronitzar amb Drive».', 'No hay ingresos nuevos en la carpeta «Banco». Si acabas de dejar un fichero, pulsa «Sincronizar con Drive».')));
       if (ingresos.length || ilegibles) res.append(h('p', { class: 'adm-cuenta' }, `${ingresos.length} ${T('ingressos llegits', 'ingresos leídos')}${ilegibles ? ` · ${ilegibles} ${T('línies sense data o import clar, no usades', 'líneas sin fecha o importe claro, no usadas')}` : ''}`));
       const pagoDe = (i) => i.pago || pagos.get(texto(i.pagoId || i.id)) || i;
       const movDe = (i) => i.movimiento || null;

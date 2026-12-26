@@ -908,11 +908,13 @@
         var zonaCesta = h('div', {})
         var barraCesta = h('div', {})
         var entra = function () { if (AFA.sesion) return true; AFA.volverA = '#/tienda'; AFA.ir('acceso'); return false }
+        var enviandoCesta = false
         var enviarSolicitud = function () {
-          if (!entra()) return
+          if (enviandoCesta || !entra()) return
+          enviandoCesta = true
           return AFA.api('tienda.solicitar', { items: cesta.map(function (x) { return { productoId: x.productoId, talla: x.talla, cantidad: x.cantidad } }) }).then(function () {
-            cesta = []; ui.aviso(t('Sol·licitud enviada', 'Solicitud enviada'), 'ok'); AFA.repintar()
-          })
+            cesta = []; enviandoCesta = false; ui.aviso(t('Sol·licitud enviada', 'Solicitud enviada'), 'ok'); AFA.repintar()
+          }, function (e) { enviandoCesta = false; throw e })
         }
         var pintaCesta = function () {
           if (!cesta.length) { zonaCesta.replaceChildren(); barraCesta.replaceChildren(); return }
