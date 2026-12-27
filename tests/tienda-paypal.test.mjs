@@ -292,18 +292,21 @@ test('tienda: no se recuerda el pago a quien ya tiene la transferencia en el ban
   assert.equal(m.correos.length, antes);
 });
 
-test('tienda: admin.js incluye la carga en 1 clic de las 10 prendas deportivas armonizadas AFA-01 a AFA-10 sin id', () => {
+test('tienda: admin.js incluye la carga en 1 clic de las 12 referencias AFA-01 a AFA-12 sin id ni precio inventado', () => {
   const admin = readFileSync(new URL('../js/admin.js', import.meta.url), 'utf8');
   const m = /const ROPA_AFA = (\[[\s\S]*?\]);/.exec(admin);
   assert.ok(m, 'falta la constante ROPA_AFA en admin.js');
   const lista = new Function('return ' + m[1])();
-  assert.equal(lista.length, 10);
+  assert.equal(lista.length, 12);
   const refs = lista.map((p) => p.nombre_es.slice(0, 6));
-  assert.deepEqual(refs, Array.from({ length: 10 }, (_, i) => `AFA-${String(i + 1).padStart(2, '0')}`));
+  assert.deepEqual(refs, Array.from({ length: 12 }, (_, i) => `AFA-${String(i + 1).padStart(2, '0')}`));
   for (const p of lista) {
     assert.equal(p.id, undefined, `la prenda ${p.nombre_es} no debe llevar id para evitar NO_ENCONTRADO`);
     assert.equal(p.venta, 'SOLICITUD');
-    assert.equal(p.fecha_limite, '2027-06-15');
+    assert.equal(p.fecha_limite, '2027-03-31');
+    assert.equal(p.precio, '');
+    assert.match(p.descripcion_es, /Precio orientativo: \d+-\d+ €\.$/);
+    assert.ok(readFileSync(new URL('../img/' + p.adjunto.slice(4), import.meta.url)).length > 10000);
     assert.equal(p.disponible, 'SI');
     assert.match(p.descripcion_es, /^Ref\. AFA-\d{2} · /);
     assert.match(p.adjunto, /^web:tienda\/[a-z0-9_-]+\.jpg$/);
@@ -316,15 +319,15 @@ test('tienda: admin.js incluye la carga en 1 clic de las 10 prendas deportivas a
     const g = sim.ok('junta.guardar', { tabla: 'productos', fila }, sim.teso());
     assert.equal(g.nombre_es, fila.nombre_es);
     assert.equal(g.venta, 'SOLICITUD');
-    assert.equal(g.fecha_limite, '2027-06-15');
+    assert.equal(g.fecha_limite, '2027-03-31');
   }
 });
 
 test('tienda: familia.js explica el procedimiento completo cuando hay productos con reserva previa', () => {
   const fam = readFileSync(new URL('../js/familia.js', import.meta.url), 'utf8');
   assert.match(fam, /p\.venta === 'SOLICITUD' && si\(p\.disponible\)/);
-  assert.match(fam, /Reserva sin pago hasta la fecha límite/);
-  assert.match(fam, /Solo se encarga al proveedor lo pagado/);
+  assert.match(fam, /Es un sondeo/);
+  assert.match(fam, /No es un pedido, no se paga nada y no te compromete/);
 });
 
 test('tienda: etapas post-pago de la Junta (PAGADO -> ENCARGADO -> LISTO -> ENTREGADO) con permisos y correos', () => {
@@ -454,4 +457,49 @@ test('tienda: anular una prenda no borra de la cola la petición de pago de las 
   m.ok('tienda.retirar', { id: m.T.pedidos[0].id }, a.token);
   const antes = m.correos.length; m.reloj += 3600000; m.api.tareas.procesarCola();
   assert.equal(m.correos.length, antes + 1);
+});
+
+test('sondeo: cuenta familias, unidades y tallas por prenda, sin anulados ni productos de venta directa', () => {
+  const admin = readFileSync(new URL('../js/admin.js', import.meta.url), 'utf8');
+  const bloque = /\/\* ini:sondeo \*\/([\s\S]*?)\/\* fin:sondeo \*\//.exec(admin);
+  assert.ok(bloque, 'falta el bloque ini:sondeo');
+  const resumen = new Function(bloque[1] + '\nreturn resumenSondeo')();
+  const prods = [{ id: 'a', venta: 'SOLICITUD', nombre_es: 'A' }, { id: 'b', venta: 'SOLICITUD', nombre_es: 'B' }, { id: 'c', venta: 'PAGO', nombre_es: 'C' }];
+  const ped = (familiaId, productoId, talla, cantidad, estado = 'SOLICITADO') => ({ familiaId, productoId, talla, cantidad, estado });
+  const r = resumen([ped('f1', 'b', '7-8', 1), ped('f1', 'b', '9-10', 2), ped('f2', 'b', '7-8', 1), ped('f3', 'a', '', 1), ped('f4', 'a', '', 5, 'ANULADO'), ped('f5', 'c', '', 1, 'PENDIENTE')], prods);
+  assert.equal(r.familias, 3);
+  assert.deepEqual(r.lista.map((f) => [f.producto.id, f.familias, f.unidades]), [['b', 2, 4], ['a', 1, 1]]);
+  assert.deepEqual(r.lista[0].tallas, { '7-8': 2, '9-10': 2 });
+});
+
+test('catálogo: las 10 prendas publicadas en la v51 se actualizan sin tocar foto, precio cambiado ni plazo propio', () => {
+  const admin = readFileSync(new URL('../js/admin.js', import.meta.url), 'utf8');
+  const bloque = admin.slice(admin.indexOf('  const ROPA_AFA = ['), admin.indexOf('  const cargarRopa ='));
+  const { ROPA_AFA, cambiosCatalogo, TEXTO_ANTIGUO } = new Function('texto', bloque + 'return { ROPA_AFA, cambiosCatalogo, TEXTO_ANTIGUO };')((v) => String(v ?? ''));
+  ROPA_AFA.forEach((p) => assert.doesNotMatch(p.descripcion_es, TEXTO_ANTIGUO));
+  const v51 = [
+    ['AFA-01 · Chaqueta Chándal Azul', 21, 'Ref. AFA-01 · Cremallera completa con tirador coral, banda arena en hombros y escudo circular. Sin capucha ni cordones (EN 14682).', 'web:tienda/prenda_afa01_chaqueta_azul.jpg'],
+    ['AFA-02 · Pantalón Jogger Grafito', 12, 'Ref. AFA-02 · Grafito sufrido para patio con bandas laterales azul/arena y onda bordada. Cintura elástica sin cordones sueltos.', 'web:tienda/prenda_afa04_jogger_grafito.jpg'],
+    ['AFA-03 · Mallas Escolares Azules', 12, 'Ref. AFA-03 · Algodón-elastano con cintura elástica sin cordones, vivo coral/arena y onda. Cómodas para Ed. Física y diario.', 'web:tienda/prenda_afa06_mallas_azules.jpg'],
+    ['AFA-04 · Sudadera Escolar Arena', 17, 'Ref. AFA-04 · Felpa cómoda de cuello redondo, SIN capucha ni cordones (norma EN 14682), logo AFA en el pecho.', 'web:tienda/prenda_afa07_sudadera_arena.jpg'],
+    ['AFA-05 · Camiseta Técnica Azul', 9, 'Ref. AFA-05 · Tejido transpirable de Ed. Física con ribetes arena/coral y logo AFA en el pecho.', 'web:tienda/prenda_afa08_camiseta_azul.jpg'],
+    ['AFA-06 · Pantalón Corto Grafito', 9, 'Ref. AFA-06 · Ligero y transpirable con panel lateral azul, cintura elástica y onda en la pernera.', 'web:tienda/prenda_afa09_short_grafito.jpg'],
+    ['AFA-07 · Chaqueta Infantil Ondulada (3–5 años)', 19, 'Ref. AFA-07 · Gama destacada Infantil: felpa bicolor arena/azul con corte ondulado, cremallera y remates en coral.', 'web:tienda/prenda_afa10_chaqueta_infantil.jpg'],
+    ['AFA-08 · Jogger Infantil con Rodilleras (3–5 años)', 13, 'Ref. AFA-08 · Azul Mediterráneo con rodilleras reforzadas en grafito, onda en el muslo y cintura 100 % elástica sin cordones sueltos.', 'web:tienda/prenda_afa11_jogger_infantil.jpg'],
+    ['AFA-09 · Camiseta Infantil Multicolor (3–5 años)', 9, 'Ref. AFA-09 · Algodón blanco cálido con onda multicolor (Blau, Coral, Arena y Verd) y lema en el pecho.', 'web:tienda/prenda_afa12_camiseta_infantil.jpg'],
+    ['AFA-10 · Bolsa de Deporte AFA', 5, 'Ref. AFA-10 · Mochila de cuerdas en Azul Mediterráneo con cordones coral y logo frontal. Ideal para muda y excursiones.', 'web:tienda/prenda_afa14_bolsa_deporte.jpg'],
+  ].map(([nombre_es, precio, descripcion_es, adjunto], i) => ({ id: 'p' + i, nombre_es, precio, descripcion_es, adjunto, fecha_limite: '2027-06-15' }));
+  v51.forEach((f) => {
+    const c = cambiosCatalogo(f);
+    assert.ok(c, f.nombre_es);
+    assert.equal(c.precio, '', f.nombre_es);
+    assert.equal(c.fecha_limite, '2027-03-31');
+    assert.equal('adjunto' in c, false);
+  });
+  const tocada = cambiosCatalogo({ ...v51[0], precio: 25, fecha_limite: '2027-05-01' });
+  assert.equal('precio' in tocada, false);
+  assert.equal('fecha_limite' in tocada, false);
+  // Misma referencia pero otra prenda (catálogos anteriores) o foto propia de la Junta: no se toca.
+  assert.equal(cambiosCatalogo({ ...v51[8], adjunto: 'web:tienda/prenda_afa14_bolsa_deporte.jpg' }), null);
+  assert.equal(cambiosCatalogo({ ...v51[0], adjunto: 'ID_DE_DRIVE' }), null);
 });

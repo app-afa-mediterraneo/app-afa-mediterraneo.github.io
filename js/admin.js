@@ -788,24 +788,69 @@
     }) },
     { id: 'actividades', et: ['Activitats', 'Actividades'], pinta: (z) => gestor(z, 'actividades') });
 
+  /* ini:sondeo */
+  // Interés por prenda: cuántas familias, cuántas unidades y en qué tallas. Las prendas sin respuestas también salen.
+  function resumenSondeo(pedidos, productos) {
+    const filas = new Map(productos.filter((p) => p.venta === 'SOLICITUD').map((p) => [String(p.id), { producto: p, familias: new Set(), unidades: 0, tallas: {} }]));
+    const todas = new Set();
+    for (const x of pedidos) {
+      const f = filas.get(String(x.productoId));
+      if (!f || x.estado === 'ANULADO') continue;
+      const n = Number(x.cantidad) || 0;
+      f.familias.add(x.familiaId); todas.add(x.familiaId); f.unidades += n;
+      if (x.talla) f.tallas[x.talla] = (f.tallas[x.talla] || 0) + n;
+    }
+    const lista = [...filas.values()].map((f) => ({ producto: f.producto, familias: f.familias.size, unidades: f.unidades, tallas: f.tallas }));
+    lista.sort((a, b) => b.familias - a.familias || b.unidades - a.unidades || String(a.producto.nombre_es).localeCompare(String(b.producto.nombre_es)));
+    return { familias: todas.size, lista };
+  }
+  /* fin:sondeo */
   const ROPA_AFA = [
-    { nombre_va: 'AFA-01 · Jaqueta Xandall Blava', nombre_es: 'AFA-01 · Chaqueta Chándal Azul', precio: 21, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-01 · Cremallera completa amb tirador coral, banda arena en muscles i escut circular. Sense caputxa ni cordons (EN 14682).', descripcion_es: 'Ref. AFA-01 · Cremallera completa con tirador coral, banda arena en hombros y escudo circular. Sin capucha ni cordones (EN 14682).', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa01_chaqueta_azul.jpg', fecha_limite: '2027-06-15' },
-    { nombre_va: 'AFA-02 · Pantaló Jogger Grafit', nombre_es: 'AFA-02 · Pantalón Jogger Grafito', precio: 12, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-02 · Grafit sofert per al pati amb bandes laterals blau/arena i ona brodada. Cintura elàstica sense cordons solts.', descripcion_es: 'Ref. AFA-02 · Grafito sufrido para patio con bandas laterales azul/arena y onda bordada. Cintura elástica sin cordones sueltos.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa04_jogger_grafito.jpg', fecha_limite: '2027-06-15' },
-    { nombre_va: 'AFA-03 · Malles Escolars Blaves', nombre_es: 'AFA-03 · Mallas Escolares Azules', precio: 12, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-03 · Cotó-elastà amb cintura elàstica sense cordons, viu coral/arena i ona. Còmodes per a Ed. Física i diari.', descripcion_es: 'Ref. AFA-03 · Algodón-elastano con cintura elástica sin cordones, vivo coral/arena y onda. Cómodas para Ed. Física y diario.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa06_mallas_azules.jpg', fecha_limite: '2027-06-15' },
-    { nombre_va: 'AFA-04 · Dessuadora Escolar Arena', nombre_es: 'AFA-04 · Sudadera Escolar Arena', precio: 17, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-04 · Felpa còmoda de coll redó, SENSE caputxa ni cordons (norma EN 14682), logo AFA en el pit.', descripcion_es: 'Ref. AFA-04 · Felpa cómoda de cuello redondo, SIN capucha ni cordones (norma EN 14682), logo AFA en el pecho.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa07_sudadera_arena.jpg', fecha_limite: '2027-06-15' },
-    { nombre_va: 'AFA-05 · Samarreta Tècnica Blava', nombre_es: 'AFA-05 · Camiseta Técnica Azul', precio: 9, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-05 · Teixit transpirable d’Ed. Física amb ribets arena/coral i logo AFA en el pit.', descripcion_es: 'Ref. AFA-05 · Tejido transpirable de Ed. Física con ribetes arena/coral y logo AFA en el pecho.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa08_camiseta_azul.jpg', fecha_limite: '2027-06-15' },
-    { nombre_va: 'AFA-06 · Pantaló Curt Grafit', nombre_es: 'AFA-06 · Pantalón Corto Grafito', precio: 9, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-06 · Lleuger i transpirable amb panell lateral blau, cintura elàstica i ona en el camal.', descripcion_es: 'Ref. AFA-06 · Ligero y transpirable con panel lateral azul, cintura elástica y onda en la pernera.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa09_short_grafito.jpg', fecha_limite: '2027-06-15' },
-    { nombre_va: 'AFA-07 · Jaqueta Infantil Ondulada (3–5 anys)', nombre_es: 'AFA-07 · Chaqueta Infantil Ondulada (3–5 años)', precio: 19, tallas: '3-4, 5-6', disponible: 'SI', descripcion_va: 'Ref. AFA-07 · Gama destacada Infantil: felpa bicolor arena/blau amb tall ondulat, cremallera i remats en coral.', descripcion_es: 'Ref. AFA-07 · Gama destacada Infantil: felpa bicolor arena/azul con corte ondulado, cremallera y remates en coral.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa10_chaqueta_infantil.jpg', fecha_limite: '2027-06-15' },
-    { nombre_va: 'AFA-08 · Jogger Infantil amb Genolleres (3–5 anys)', nombre_es: 'AFA-08 · Jogger Infantil con Rodilleras (3–5 años)', precio: 13, tallas: '3-4, 5-6', disponible: 'SI', descripcion_va: 'Ref. AFA-08 · Blau Mediterrani amb genolleres reforçades en grafit, ona en la cuixa i cintura 100 % elàstica sense cordons solts.', descripcion_es: 'Ref. AFA-08 · Azul Mediterráneo con rodilleras reforzadas en grafito, onda en el muslo y cintura 100 % elástica sin cordones sueltos.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa11_jogger_infantil.jpg', fecha_limite: '2027-06-15' },
-    { nombre_va: 'AFA-09 · Samarreta Infantil Multicolor (3–5 anys)', nombre_es: 'AFA-09 · Camiseta Infantil Multicolor (3–5 años)', precio: 9, tallas: '3-4, 5-6', disponible: 'SI', descripcion_va: 'Ref. AFA-09 · Cotó blanc càlid amb ona multicolor (Blau, Coral, Arena i Verd) i lema en el pit.', descripcion_es: 'Ref. AFA-09 · Algodón blanco cálido con onda multicolor (Blau, Coral, Arena y Verd) y lema en el pecho.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa12_camiseta_infantil.jpg', fecha_limite: '2027-06-15' },
-    { nombre_va: 'AFA-10 · Bossa d’Esport AFA', nombre_es: 'AFA-10 · Bolsa de Deporte AFA', precio: 5, tallas: '', disponible: 'SI', descripcion_va: 'Ref. AFA-10 · Motxilla de cordes en Blau Mediterrani amb cordons coral i logo frontal. Ideal per a muda i excursions.', descripcion_es: 'Ref. AFA-10 · Mochila de cuerdas en Azul Mediterráneo con cordones coral y logo frontal. Ideal para muda y excursiones.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa14_bolsa_deporte.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-01 · Jaqueta Xandall Blava', nombre_es: 'AFA-01 · Chaqueta Chándal Azul', precio: '', tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-01 · Cremallera completa amb tirador coral, muscles arena i escut AFA. Sense caputxa ni cordons. Preu orientatiu: 18-28 €.', descripcion_es: 'Ref. AFA-01 · Cremallera completa con tirador coral, hombros arena y escudo AFA. Sin capucha ni cordones. Precio orientativo: 18-28 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa01_chaqueta_azul.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-02 · Pantaló Jogger Grafit', nombre_es: 'AFA-02 · Pantalón Jogger Grafito', precio: '', tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-02 · Grafit sofert per al pati, bandes laterals blau i arena, cintura elàstica sense cordons. Preu orientatiu: 10-18 €.', descripcion_es: 'Ref. AFA-02 · Grafito sufrido para el patio, bandas laterales azul y arena, cintura elástica sin cordones. Precio orientativo: 10-18 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa04_jogger_grafito.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-03 · Malles Escolars Blaves', nombre_es: 'AFA-03 · Mallas Escolares Azules', precio: '', tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-03 · Cotó amb elastà, cintura elàstica, viu coral i arena. Preu orientatiu: 9-14 €.', descripcion_es: 'Ref. AFA-03 · Algodón con elastano, cintura elástica, vivo coral y arena. Precio orientativo: 9-14 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa06_mallas_azules.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-04 · Dessuadora Escolar Arena', nombre_es: 'AFA-04 · Sudadera Escolar Arena', precio: '', tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-04 · Coll redó, sense caputxa ni cordons, logo AFA al pit. Preu orientatiu: 14-22 €.', descripcion_es: 'Ref. AFA-04 · Cuello redondo, sin capucha ni cordones, logo AFA en el pecho. Precio orientativo: 14-22 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa07_sudadera_arena.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-05 · Samarreta Tècnica Blava', nombre_es: 'AFA-05 · Camiseta Técnica Azul', precio: '', tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-05 · Teixit transpirable per a Educació Física, ribets arena i coral. Preu orientatiu: 8-12 €.', descripcion_es: 'Ref. AFA-05 · Tejido transpirable para Educación Física, ribetes arena y coral. Precio orientativo: 8-12 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa08_camiseta_azul.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-06 · Pantaló Curt Grafit', nombre_es: 'AFA-06 · Pantalón Corto Grafito', precio: '', tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-06 · Lleuger, panell lateral blau, cintura elàstica sense cordons. Preu orientatiu: 7-12 €.', descripcion_es: 'Ref. AFA-06 · Ligero, panel lateral azul, cintura elástica sin cordones. Precio orientativo: 7-12 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa09_short_grafito.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-07 · Jaqueta Infantil Ondulada (3–6 anys)', nombre_es: 'AFA-07 · Chaqueta Infantil Ondulada (3–6 años)', precio: '', tallas: '3-4, 5-6', disponible: 'SI', descripcion_va: 'Ref. AFA-07 · Bicolor arena i blau amb tall d’ona i cremallera coral. Feta a mida: només ix si hi ha prou famílies. Preu orientatiu: 28-40 €.', descripcion_es: 'Ref. AFA-07 · Bicolor arena y azul con corte de ola y cremallera coral. Hecha a medida: solo sale si hay suficientes familias. Precio orientativo: 28-40 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa10_chaqueta_infantil.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-08 · Jogger Infantil amb Genolleres (3–6 anys)', nombre_es: 'AFA-08 · Jogger Infantil con Rodilleras (3–6 años)', precio: '', tallas: '3-4, 5-6', disponible: 'SI', descripcion_va: 'Ref. AFA-08 · Genolleres reforçades i cintura 100 % elàstica sense cordons. Fet a mida: només ix si hi ha prou famílies. Preu orientatiu: 18-28 €.', descripcion_es: 'Ref. AFA-08 · Rodilleras reforzadas y cintura 100 % elástica sin cordones. Hecho a medida: solo sale si hay suficientes familias. Precio orientativo: 18-28 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa11_jogger_infantil.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-09 · Samarreta Infantil AFA (3–6 anys)', nombre_es: 'AFA-09 · Camiseta Infantil AFA (3–6 años)', precio: '', tallas: '3-4, 5-6', disponible: 'SI', descripcion_va: 'Ref. AFA-09 · Cotó blanc amb el logo de l’AFA en gran. Preu orientatiu: 8-10 €.', descripcion_es: 'Ref. AFA-09 · Algodón blanco con el logo del AFA en grande. Precio orientativo: 8-10 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa12_camiseta_infantil.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-10 · Bossa d’Esport AFA', nombre_es: 'AFA-10 · Bolsa de Deporte AFA', precio: '', tallas: '', disponible: 'SI', descripcion_va: 'Ref. AFA-10 · Motxilla de cordes blava amb cordons coral. Per a la muda i les excursions. Preu orientatiu: 4-7 €.', descripcion_es: 'Ref. AFA-10 · Mochila de cuerdas azul con cordones coral. Para la muda y las excursiones. Precio orientativo: 4-7 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa14_bolsa_deporte.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-11 · Samarreta Famílies (adults)', nombre_es: 'AFA-11 · Camiseta Familias (adultos)', precio: '', tallas: 'S, M, L, XL, XXL', disponible: 'SI', descripcion_va: 'Ref. AFA-11 · Per a mares, pares i professorat: festes i eixides. Preu orientatiu: 9-13 €.', descripcion_es: 'Ref. AFA-11 · Para madres, padres y profesorado: fiestas y salidas. Precio orientativo: 9-13 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa15_camiseta_familias.jpg', fecha_limite: '2027-03-31' },
+    { nombre_va: 'AFA-12 · Pedaç Escut AFA (per a cosir)', nombre_es: 'AFA-12 · Parche Escudo AFA (para coser)', precio: '', tallas: '', disponible: 'SI', descripcion_va: 'Ref. AFA-12 · Escut brodat per a posar-lo en la roba llisa que ja tens. Preu orientatiu: 2-4 €.', descripcion_es: 'Ref. AFA-12 · Escudo bordado para ponerlo en la ropa lisa que ya tienes. Precio orientativo: 2-4 €.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa16_parche_escudo.jpg', fecha_limite: '2027-03-31' },
   ];
   const normProd = (s) => texto(s).toLowerCase().replace(/\s+/g, ' ');
+  const TEXTO_ANTIGUO = /EN 14682|multicolor|onda bordada|onda en la pernera|arena\/coral|coral\/arena|Mediterráneo con|Gama destacada/i;
+  const PRECIO_ANTIGUO = { 'afa-01': 21, 'afa-02': 12, 'afa-03': 12, 'afa-04': 17, 'afa-05': 9, 'afa-06': 9, 'afa-07': 19, 'afa-08': 13, 'afa-09': 9, 'afa-10': 5 };
   // Cada prenda se reconoce por su referencia AFA-NN, aunque se le cambie el nombre; así no se duplica.
   const refProd = (s) => (/afa-\d{2}/.exec(normProd(s)) || [normProd(s)])[0];
+  // Fila de un catálogo anterior que sigue siendo la misma prenda (misma referencia y misma foto): qué hay que cambiarle.
+  // La foto no se toca, el precio solo se vacía si es el que puso aquel catálogo y el plazo solo si es el suyo.
+  const cambiosCatalogo = (f) => {
+    const p = ROPA_AFA.find((x) => refProd(x.nombre_es) === refProd(f.nombre_es) && x.adjunto === f.adjunto);
+    if (!p || !TEXTO_ANTIGUO.test(f.descripcion_es || '')) return null;
+    const fila = { id: f.id, nombre_va: p.nombre_va, nombre_es: p.nombre_es, descripcion_va: p.descripcion_va, descripcion_es: p.descripcion_es, tallas: p.tallas };
+    if (Number(f.precio) === PRECIO_ANTIGUO[refProd(p.nombre_es)]) fila.precio = '';
+    if (String(f.fecha_limite || '').slice(0, 10) === '2027-06-15') fila.fecha_limite = p.fecha_limite;
+    return fila;
+  };
   const cargarRopa = (z) => gestor(z, 'productos', (filas, recargar) => {
     const ya = new Set(filas.map((p) => refProd(p.nombre_es || p.nombre_va)));
     const faltan = ROPA_AFA.filter((p) => !ya.has(refProd(p.nombre_es)));
+    const cambios = filas.map(cambiosCatalogo).filter(Boolean);
+    if (cambios.length) {
+      return btn(T(`Actualitzar el catàleg (${cambios.length} peces)`, `Actualizar el catálogo (${cambios.length} prendas)`), () => confirmar(
+        T('Actualitzar el catàleg', 'Actualizar el catálogo'),
+        `${T('Canviaran el nom, els textos i les talles de:', 'Cambiarán el nombre, los textos y las tallas de:')}\n${cambios.map((f) => f.nombre_es).join('\n')}`,
+        T('Actualitzar', 'Actualizar'), async () => {
+          try {
+            for (const fila of cambios) await AFA.api('junta.guardar', { tabla: 'productos', fila });
+            avisar(T('Catàleg actualitzat.', 'Catálogo actualizado.'));
+          } finally { recargar(); }
+        }, 'primario'), 'secundario', 'tienda');
+    }
+    const ajenas = filas.filter((f) => TEXTO_ANTIGUO.test(f.descripcion_es || '') && /^afa-\d{2}$/.test(refProd(f.nombre_es)));
+    if (ajenas.length) return nota(`${T('Hi ha peces d’un catàleg anterior que no es poden actualitzar soles. Revisa-les o esborra-les abans de carregar les noves:', 'Hay prendas de un catálogo anterior que no se pueden actualizar solas. Revísalas o bórralas antes de cargar las nuevas:')} ${ajenas.map((f) => f.nombre_es).join(' · ')}`);
     if (!faltan.length) return null;
     return btn(T(`Carregar roba esportiva AFA (${faltan.length} peces)`, `Cargar ropa deportiva AFA (${faltan.length} prendas)`), async () => {
       // Si falla a medias se recarga igual: el siguiente intento solo sube lo que falte.
@@ -846,7 +891,14 @@
           f.nodo,
         ]);
       };
-      if (total.size) r.append(ui.tarjeta(T('Sol·licituds per producte', 'Solicitudes por producto'), ...[...total].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), PERMISO.dinero() && acciones(btn(T('Tancar i confirmar la comanda', 'Cerrar y confirmar el pedido'), abrirCobro, 'paypal', 'pagos'))));
+      const sondeo = resumenSondeo(ped, prods);
+      const tallasDe = (f) => Object.keys(f.tallas).sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.localeCompare(b)).map((k) => `${k}: ${f.tallas[k]}`).join(' · ');
+      if (sondeo.lista.length) r.append(ui.tarjeta(T('Sondeig: interés per peça', 'Sondeo: interés por prenda'),
+        nota(`${sondeo.familias} ${sondeo.familias === 1 ? T('família ha contestat', 'familia ha contestado') : T('famílies han contestat', 'familias han contestado')}`),
+        nota(T('Descarrega la llista abans de tancar: qui no pague deixa de comptar.', 'Descarga la lista antes de cerrar: quien no pague deja de contar.')),
+        ...sondeo.lista.map((f) => h('div', {}, cab(bi(f.producto, 'nombre'), h('strong', {}, `${f.familias} ${T('fam.', 'fam.')} · ${f.unidades} ${T('uts.', 'uds.')}`)), tallasDe(f) && h('p', { class: 'nota' }, tallasDe(f)))),
+        acciones(btnCsv('Sondeo ropa', ['Prenda', 'Familias', 'Unidades', 'Tallas'], () => sondeo.lista.map((f) => [f.producto.nombre_es, f.familias, f.unidades, tallasDe(f)])),
+          total.size > 0 && PERMISO.dinero() && btn(T('Tancar i confirmar la comanda', 'Cerrar y confirmar el pedido'), abrirCobro, 'paypal', 'pagos'))));
       // Lo pagado es lo que se encarga al proveedor (etapa 1 post-pago).
       const pagadosLista = ped.filter((x) => x.estado === 'PAGADO');
       const pagados = new Map();

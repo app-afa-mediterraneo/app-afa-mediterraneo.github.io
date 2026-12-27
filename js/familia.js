@@ -911,21 +911,22 @@
         var enviandoCesta = false
         var enviarSolicitud = function () {
           if (enviandoCesta || !entra()) return
+          if (m && !m.familia) { ui.aviso(t('Primer dona d’alta la família (no cal pagar res)', 'Primero da de alta a tu familia (no hay que pagar nada)'), 'info'); AFA.ir('alta'); return }
           enviandoCesta = true
           return AFA.api('tienda.solicitar', { items: cesta.map(function (x) { return { productoId: x.productoId, talla: x.talla, cantidad: x.cantidad } }) }).then(function () {
-            cesta = []; enviandoCesta = false; ui.aviso(t('Sol·licitud enviada', 'Solicitud enviada'), 'ok'); AFA.repintar()
+            cesta = []; enviandoCesta = false; ui.aviso(t('Gràcies. Resposta guardada', 'Gracias. Respuesta guardada'), 'ok'); AFA.repintar()
           }, function (e) { enviandoCesta = false; throw e })
         }
         var pintaCesta = function () {
           if (!cesta.length) { zonaCesta.replaceChildren(); barraCesta.replaceChildren(); return }
           var totalUnidades = cesta.reduce(function (s, x) { return s + (Number(x.cantidad) || 0) }, 0)
-          zonaCesta.replaceChildren(h('section', { class: 'tarjeta' }, h('h3', {}, t('La meua cistella', 'Mi cesta')),
+          zonaCesta.replaceChildren(h('section', { class: 'tarjeta' }, h('h3', {}, t('El que m’interessa', 'Lo que me interesa')),
             cesta.map(function (x, n) { return h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + x.nombre), x.talla ? h('small', {}, x.talla) : null), ui.boton(t('Llevar', 'Quitar'), function () { cesta.splice(n, 1); pintaCesta() }, 'secundario')) }),
-            h('p', { class: 'nota' }, t('No pagues res encara. Quan tanque el termini, l’AFA confirmarà la comanda i t’enviarà un correu per a pagar. Tindràs uns dies; si no es paga, s’anul·la.', 'No pagas nada todavía. Cuando cierre el plazo, el AFA confirmará el pedido y te enviará un correo para pagar. Tendrás unos días; si no se paga, se anula.')),
-            h('div', { class: 'acciones' }, ui.boton(t('Enviar sol·licitud', 'Enviar solicitud'), enviarSolicitud, 'primario'))))
+            h('p', { class: 'nota' }, t('No és una comanda i no es paga res. Ho pots retirar quan vulgues.', 'No es un pedido y no se paga nada. Puedes retirarlo cuando quieras.')),
+            h('div', { class: 'acciones' }, ui.boton(t('Enviar la resposta', 'Enviar respuesta'), enviarSolicitud, 'primario'))))
           barraCesta.replaceChildren(h('div', { class: 'cesta-barra' },
-            h('strong', {}, totalUnidades + (totalUnidades === 1 ? t(' article en la cistella', ' artículo en tu cesta') : t(' articles en la cistella', ' artículos en tu cesta'))),
-            ui.boton(t('Enviar sol·licitud', 'Enviar solicitud'), enviarSolicitud, 'primario')))
+            h('strong', {}, totalUnidades + (totalUnidades === 1 ? t(' marcada, sense enviar', ' marcada, sin enviar') : t(' marcades, sense enviar', ' marcadas, sin enviar'))),
+            ui.boton(t('Enviar la resposta', 'Enviar respuesta'), enviarSolicitud, 'primario')))
         }
         var pedir = function (p, tallas) {
           var sondeo = p.venta === 'SOLICITUD'
@@ -934,24 +935,25 @@
             var ya = cesta.filter(function (x) { return x.productoId === p.id && !x.talla })[0]
             if (ya) ya.cantidad = Math.min(20, (Number(ya.cantidad) || 1) + 1)
             else cesta.push({ productoId: p.id, nombre: tr(p, 'nombre'), talla: '', cantidad: 1 })
-            pintaCesta(); ui.aviso(t('Afegit a la cistella', 'Añadido a la cesta'), 'ok'); return
+            pintaCesta(); ui.aviso(t('Marcada. Falta enviar la resposta', 'Marcada. Falta enviar la respuesta'), 'ok'); return
           }
-          ui.dialogo(tr(p, 'nombre'), ui.formulario([tallas.length ? { etiqueta: t('Talla', 'Talla'), nombre: 'talla', tipo: 'radio', requerido: true, opciones: tallas.map(function (x) { return [x, x] }) } : null, { etiqueta: t('Quantitat', 'Cantidad'), nombre: 'cantidad', tipo: 'number', valor: 1, min: 1, max: 20, paso: 1, requerido: true }], sondeo ? t('Afegir a la cistella', 'Añadir a la cesta') : t('Demanar', 'Pedir'), function (v) {
+          ui.dialogo(tr(p, 'nombre'), ui.formulario([tallas.length ? { etiqueta: t('Talla', 'Talla'), nombre: 'talla', tipo: 'radio', requerido: true, opciones: tallas.map(function (x) { return [x, x] }) } : null, { etiqueta: t('Quantitat', 'Cantidad'), nombre: 'cantidad', tipo: 'number', valor: 1, min: 1, max: 20, paso: 1, requerido: true }], sondeo ? t('Marcar', 'Marcar') : t('Demanar', 'Pedir'), function (v) {
             if (sondeo) {
               if (tallas.length && !v.talla) throw new Error(t('Tria la talla', 'Elige la talla'))
               cesta = cesta.filter(function (x) { return x.productoId !== p.id || x.talla !== (v.talla || '') })
               cesta.push({ productoId: p.id, nombre: tr(p, 'nombre'), talla: v.talla || '', cantidad: Math.max(1, Math.min(20, Number(v.cantidad) || 1)) })
-              cerrarDialogos(); pintaCesta(); ui.aviso(t('Afegit a la cistella', 'Añadido a la cesta'), 'ok'); return
+              cerrarDialogos(); pintaCesta(); ui.aviso(t('Marcada. Falta enviar la resposta', 'Marcada. Falta enviar la respuesta'), 'ok'); return
             }
             return AFA.api('tienda.pedir', Object.assign({ productoId: p.id }, v)).then(function (x) { cerrarDialogos(); ui.aviso(t('Comanda feta', 'Pedido hecho'), 'ok'); AFA.ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: tr(p, 'nombre') }) })
           }))
         }
         pieza(c, function () { return tarjetaAgenda(i, m) })
         if (i.productos.some(function (p) { return p.venta === 'SOLICITUD' && si(p.disponible) })) {
-          c.appendChild(ui.aviso(t('Com funciona: 1. Reserva sense pagament fins a la data límit · 2. En tancar el termini, la Junta confirma i t’envia per correu l’enllaç de pagament · 3. Només s’encarrega al proveïdor el que s’ha pagat · 4. Quan arribe, t’avisarem per a recollir-ho al local de l’AFA.', 'Cómo funciona: 1. Reserva sin pago hasta la fecha límite · 2. Al cerrar el plazo, la Junta confirma y te envía por correo el enlace de pago · 3. Solo se encarga al proveedor lo pagado · 4. Cuando llegue, te avisaremos para recogerlo en el local del AFA.'), 'info'))
+          c.appendChild(h('article', { class: 'tarjeta' }, AFA.adjunto('web:tienda/lookbook_coherente_chandal.jpg'), h('h3', {}, t('Roba esportiva AFA 2027-28: què t’interessa?', 'Ropa deportiva AFA 2027-28: ¿qué te interesa?')),
+            h('p', { class: 'texto-largo' }, t('És un sondeig: marca les peces i la talla i envia la resposta. No és una comanda, no es paga res i no et compromet. Si una peça ix avant, t’arribarà un correu amb el preu definitiu per a pagar-la. Si no la vols, no pagues: s’anul·la sola.', 'Es un sondeo: marca las prendas y la talla y envía la respuesta. No es un pedido, no se paga nada y no te compromete. Si una prenda sale adelante, te llegará un correo con el precio definitivo para pagarla. Si no la quieres, no pagues: se anula sola.'))))
         }
         c.appendChild(zonaCesta)
-        if (i.productos.some(function (p) { return /^web:/.test(p.adjunto || '') })) c.appendChild(h('p', { class: 'nota' }, t('Les imatges de la roba són orientatives.', 'Las imágenes de la ropa son orientativas.')))
+        if (i.productos.some(function (p) { return /^web:/.test(p.adjunto || '') })) c.appendChild(h('p', { class: 'nota' }, t('Imatges creades amb IA, orientatives: el color i el teixit finals depenen del proveïdor.', 'Imágenes creadas con IA, orientativas: el color y el tejido finales dependen del proveedor.')))
         var hoyDia = AFA.hoy()
         c.appendChild(ui.lista(i.productos, function (p) {
           var hay = si(p.disponible)
@@ -966,10 +968,10 @@
         pintaCesta()
         if (m && m.pedidos.length) {
           var vivos = m.pedidos.filter(function (x) { return x.estado !== 'ANULADO' })
-          if (vivos.length) c.appendChild(subtitulo(t('Les meues comandes i sol·licituds', 'Mis pedidos y solicitudes')))
+          if (vivos.length) c.appendChild(subtitulo(t('Les meues comandes i respostes', 'Mis pedidos y respuestas')))
           if (vivos.length) c.appendChild(ui.lista(vivos, function (x) {
             var p = busca(i.productos, x.productoId)
-            var estado = x.estado === 'SOLICITADO' ? t('Sol·licitat', 'Solicitado') : x.estado === 'PENDIENTE' ? t('Pendent de pagament', 'Pendiente de pago') : x.estado === 'PAGADO' ? t('Pagat', 'Pagado') : x.estado === 'ENCARGADO' ? t('Comanda confirmada', 'Pedido confirmado') : x.estado === 'LISTO' ? t('Llest per a recollir al local de l’AFA', 'Listo para recoger en el local del AFA') : t('Entregat', 'Entregado')
+            var estado = x.estado === 'SOLICITADO' ? t('T’interessa', 'Te interesa') : x.estado === 'PENDIENTE' ? t('Pendent de pagament', 'Pendiente de pago') : x.estado === 'PAGADO' ? t('Pagat', 'Pagado') : x.estado === 'ENCARGADO' ? t('Comanda confirmada', 'Pedido confirmado') : x.estado === 'LISTO' ? t('Llest per a recollir al local de l’AFA', 'Listo para recoger en el local del AFA') : t('Entregat', 'Entregado')
             return h('div', { class: 'tarjeta' }, h('div', { class: 'fila' }, h('div', { class: 'fila-texto' }, h('strong', {}, x.cantidad + ' × ' + (p ? tr(p, 'nombre') : '')), h('small', {}, [x.talla, ui.fecha(x.fecha), Number(x.importe) ? ui.euros(x.importe) : '', x.estado === 'PENDIENTE' && x.limite_pago ? t('paga fins al ', 'paga hasta el ') + ui.fecha(x.limite_pago) : ''].filter(Boolean).join(' · '))), ui.insignia(estado, x.estado === 'PENDIENTE' ? 'coral' : x.estado === 'LISTO' || x.estado === 'ENTREGADO' ? 'verde' : 'azul')),
               x.estado === 'SOLICITADO' || x.estado === 'PENDIENTE' ? h('div', { class: 'acciones' },
                 x.estado === 'PENDIENTE' ? ui.boton('Pagar', ir('pago', { tipo: 'TIENDA', refId: x.id, importe: x.importe, concepto: p ? tr(p, 'nombre') : '' }), 'primario', 'pagos') : null,
@@ -1386,7 +1388,7 @@
         [t('Qui és responsable', 'Quién es responsable'), ['AMPA del Colegio Público Mediterráneo (NIF G46277703). ' + CORREO]],
         [t('Per a què usem les dades', 'Para qué usamos los datos'), [t('Gestionar l’alta, la baixa i la condició de persona associada.', 'Gestionar el alta, la baja y la condición de persona asociada.'), t('Cobrar la quota i les activitats, i emetre els rebuts.', 'Cobrar la cuota y las actividades, y emitir los recibos.'), t('Convocar assemblees i gestionar el vot.', 'Convocar asambleas y gestionar el voto.'), t('Enviar avisos per correu, només si ho has acceptat.', 'Enviar avisos por correo, solo si lo has aceptado.')]],
         [t('Amb quina base', 'Con qué base'), [t('La relació associativa que demanes (art. 6.1.b RGPD).', 'La relación asociativa que solicitas (art. 6.1.b RGPD).'), t('L’obligació legal de portar la relació de persones associades i la comptabilitat (art. 14.1 de la Llei Orgànica 1/2002; art. 6.1.c RGPD).', 'La obligación legal de llevar la relación de personas asociadas y la contabilidad (art. 14.1 de la Ley Orgánica 1/2002; art. 6.1.c RGPD).'), t('El teu consentiment per als avisos per correu. El pots retirar en «El meu compte».', 'Tu consentimiento para los avisos por correo. Lo puedes retirar en «Mi cuenta».')]],
-        [t('Quines dades guardem', 'Qué datos guardamos'), [t('De la persona adulta: nom, correu i telèfon (opcional).', 'De la persona adulta: nombre, correo y teléfono (opcional).'), t('Si compres loteria en mà a algú de la Junta: el nom i el telèfon o correu que dones, i la foto del tiquet. S’esborren quatre mesos després del sorteig.', 'Si compras lotería en mano a alguien de la Junta: el nombre y el teléfono o correo que des, y la foto del ticket. Se borran cuatro meses después del sorteo.'), t('L’última vegada que has entrat, per a comptar quanta gent usa l’app. El recompte no diu qui.', 'La última vez que has entrado, para contar cuánta gente usa la app. El recuento no dice quién.'), t('De l’alumnat: nom, cognoms, etapa, nivell i grup.', 'Del alumnado: nombre, apellidos, etapa, nivel y grupo.'), t('Dels pagaments: import, data, referència i número de rebut.', 'De los pagos: importe, fecha, referencia y número de recibo.'), t('Si et convida una altra persona de la família, ella ens dona el teu nom i el teu correu. Si rebutges, s’esborren.', 'Si te invita otra persona de la familia, ella nos da tu nombre y tu correo. Si rechazas, se borran.')]],
+        [t('Quines dades guardem', 'Qué datos guardamos'), [t('De la persona adulta: nom, correu i telèfon (opcional).', 'De la persona adulta: nombre, correo y teléfono (opcional).'), t('Si compres loteria en mà a algú de la Junta: el nom i el telèfon o correu que dones, i la foto del tiquet. S’esborren quatre mesos després del sorteig.', 'Si compras lotería en mano a alguien de la Junta: el nombre y el teléfono o correo que des, y la foto del ticket. Se borran cuatro meses después del sorteo.'), t('L’última vegada que has entrat, per a comptar quanta gent usa l’app. El recompte no diu qui.', 'La última vez que has entrado, para contar cuánta gente usa la app. El recuento no dice quién.'), t('De l’alumnat: nom, cognoms, etapa, nivell i grup.', 'Del alumnado: nombre, apellidos, etapa, nivel y grupo.'), t('Dels pagaments: import, data, referència i número de rebut.', 'De los pagos: importe, fecha, referencia y número de recibo.'), t('De la Botiga: les peces, la talla i la quantitat que marques o demanes.', 'De la Tienda: las prendas, la talla y la cantidad que marcas o pides.'), t('Si et convida una altra persona de la família, ella ens dona el teu nom i el teu correu. Si rebutges, s’esborren.', 'Si te invita otra persona de la familia, ella nos da tu nombre y tu correo. Si rechazas, se borran.')]],
         [t('Què no guardem', 'Qué no guardamos'), [t('Dades de salut ni de necessitats educatives especials.', 'Datos de salud ni de necesidades educativas especiales.'), t('Comptes bancaris ni targetes de les famílies.', 'Cuentas bancarias ni tarjetas de las familias.')]],
         [t('El vot', 'El voto'), [t('En les votacions obertes consta què ha votat cada persona.', 'En las votaciones abiertas consta qué ha votado cada persona.'), t('En les secretes consta que has votat, però el vot es guarda a banda, sense nom i barrejat.', 'En las secretas consta que has votado, pero el voto se guarda aparte, sin nombre y barajado.'), t('No és un secret absolut: qui administra el full de càlcul podria intentar deduir-ho amb l’historial de versions. Si cal garantia plena, s’ha de votar amb urna.', 'No es un secreto absoluto: quien administra la hoja de cálculo podría intentar deducirlo con el historial de versiones. Si hace falta garantía plena, hay que votar con urna.')]],
         [t('Qui les veu', 'Quién los ve'), [t('Les persones de la Junta Directiva de l’AFA, que poden vore les dades de les famílies per a gestionar l’associació.', 'Las personas de la Junta Directiva del AFA, que pueden ver los datos de las familias para gestionar la asociación.'), t('Google, que allotja el full de càlcul i envia els correus. PayPal, si pagues amb PayPal.', 'Google, que aloja la hoja de cálculo y envía los correos. PayPal, si pagas con PayPal.'), t('GitHub, que allotja la web de l’app i registra l’adreça IP de qui entra.', 'GitHub, que aloja la web de la app y registra la dirección IP de quien entra.'), t('WhatsApp només s’obri si toques un botó de WhatsApp. L’app no li envia dades teues.', 'WhatsApp solo se abre si tocas un botón de WhatsApp. La app no le envía datos tuyos.')]],
