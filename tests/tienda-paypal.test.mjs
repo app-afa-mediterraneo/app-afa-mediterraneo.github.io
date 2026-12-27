@@ -305,7 +305,7 @@ test('tienda: admin.js incluye la carga en 1 clic de las 12 referencias AFA-01 a
     assert.equal(p.venta, 'SOLICITUD');
     assert.equal(p.fecha_limite, '2027-03-31');
     assert.equal(p.precio, '');
-    assert.match(p.descripcion_es, /Precio orientativo: \d+-\d+ €\.$/);
+    assert.match(p.descripcion_es, /Precio pendiente de presupuesto\.$/);
     assert.ok(readFileSync(new URL('../img/' + p.adjunto.slice(4), import.meta.url)).length > 10000);
     assert.equal(p.disponible, 'SI');
     assert.match(p.descripcion_es, /^Ref\. AFA-\d{2} · /);
@@ -502,4 +502,13 @@ test('catálogo: las 10 prendas publicadas en la v51 se actualizan sin tocar fot
   // Misma referencia pero otra prenda (catálogos anteriores) o foto propia de la Junta: no se toca.
   assert.equal(cambiosCatalogo({ ...v51[8], adjunto: 'web:tienda/prenda_afa14_bolsa_deporte.jpg' }), null);
   assert.equal(cambiosCatalogo({ ...v51[0], adjunto: 'ID_DE_DRIVE' }), null);
+});
+
+test('el catálogo de ropa no publica horquillas de precio (sin presupuesto)', () => {
+  for (const f of ['../js/admin.js', '../js/demo.js']) {
+    const texto = readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.doesNotMatch(texto, /Precio orientativo|Preu orientatiu/, f);
+    assert.equal(texto.match(/Precio pendiente de presupuesto\./g).length, texto.match(/Preu pendent de pressupost\./g).length, f);
+    assert.ok(texto.match(/Precio pendiente de presupuesto\./g).length >= 12, f);
+  }
 });
