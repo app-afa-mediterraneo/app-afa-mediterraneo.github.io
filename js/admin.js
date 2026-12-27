@@ -801,14 +801,18 @@
     { nombre_va: 'AFA-10 · Bossa d’Esport AFA', nombre_es: 'AFA-10 · Bolsa de Deporte AFA', precio: 5, tallas: '', disponible: 'SI', descripcion_va: 'Ref. AFA-10 · Motxilla de cordes en Blau Mediterrani amb cordons coral i logo frontal. Ideal per a muda i excursions.', descripcion_es: 'Ref. AFA-10 · Mochila de cuerdas en Azul Mediterráneo con cordones coral y logo frontal. Ideal para muda y excursiones.', venta: 'SOLICITUD', adjunto: 'web:tienda/prenda_afa14_bolsa_deporte.jpg', fecha_limite: '2027-06-15' },
   ];
   const normProd = (s) => texto(s).toLowerCase().replace(/\s+/g, ' ');
+  // Cada prenda se reconoce por su referencia AFA-NN, aunque se le cambie el nombre; así no se duplica.
+  const refProd = (s) => (/afa-\d{2}/.exec(normProd(s)) || [normProd(s)])[0];
   const cargarRopa = (z) => gestor(z, 'productos', (filas, recargar) => {
-    const ya = new Set(filas.map((p) => normProd(p.nombre_es || p.nombre_va)));
-    const faltan = ROPA_AFA.filter((p) => !ya.has(normProd(p.nombre_es)));
+    const ya = new Set(filas.map((p) => refProd(p.nombre_es || p.nombre_va)));
+    const faltan = ROPA_AFA.filter((p) => !ya.has(refProd(p.nombre_es)));
     if (!faltan.length) return null;
     return btn(T(`Carregar roba esportiva AFA (${faltan.length} peces)`, `Cargar ropa deportiva AFA (${faltan.length} prendas)`), async () => {
-      for (const fila of faltan) await AFA.api('junta.guardar', { tabla: 'productos', fila });
-      avisar(T(`S’han afegit ${faltan.length} peces a la botiga.`, `Se han añadido ${faltan.length} prendas a la tienda.`));
-      recargar();
+      // Si falla a medias se recarga igual: el siguiente intento solo sube lo que falte.
+      try {
+        for (const fila of faltan) await AFA.api('junta.guardar', { tabla: 'productos', fila });
+        avisar(T(`S’han afegit ${faltan.length} peces a la botiga.`, `Se han añadido ${faltan.length} prendas a la tienda.`));
+      } finally { recargar(); }
     }, 'secundario', 'tienda');
   });
 

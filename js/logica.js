@@ -1005,8 +1005,9 @@
         const porPagar = {}; const famsTienda = {}; leer('familias').forEach((f) => { famsTienda[f.id] = f; });
         porVencer().filter((x) => x.limite_pago >= hoy() && famsTienda[x.familiaId]).forEach((x) => { porPagar[claveAvisoPago(x)] = correosDe(famsTienda[x.familiaId]); });
         const pagado = (e) => /^tiendapago:/.test(e.clave) && !(porPagar[e.clave] || []).includes(e.email);
-        const conPendiente = {}; leer('pedidos').forEach((x) => { if (x.estado === 'PENDIENTE') conPendiente[x.id] = true; });
-        const cerrado = (e) => /^tienda:/.test(e.clave) && !conPendiente[e.clave.split(':')[2]];
+        // La petición de pago (tienda:familia:…) se quita solo si a esa familia ya no le queda nada pendiente.
+        const conPendiente = {}; leer('pedidos').forEach((x) => { if (x.estado === 'PENDIENTE') conPendiente[x.familiaId] = true; });
+        const cerrado = (e) => { const k = e.clave.split(':'); return k[0] === 'tienda' && Boolean(famsTienda[k[1]]) && !conPendiente[k[1]]; };
         borrarVarios('cola_correos', leer('cola_correos').filter((e) => sobra(e) || pasado(e) || pagado(e) || cerrado(e)).map((e) => e.id));
         const cola = leer('cola_correos').filter((e) => !enCurso(e) && recibe(e.email));
         // Primero las convocatorias, luego los turnos, que caducan, y después lo demás.
@@ -1228,7 +1229,8 @@
         const cuotas = leer('pagos').filter((x) => x.familiaId === p.familiaId && x.tipo === 'CUOTA' && x.estado === 'CONFIRMADO');
         if (f && f.estado === 'SOCIA' && f.curso === p.refId && !cuotas.some((x) => x.refId === p.refId)) actualizar('familias', f, Object.assign({ estado: 'PENDIENTE_PAGO' }, cuotas.length ? {} : { alta: '' }));
       } else if (p.tipo === 'TIENDA' && p.refId) {
-        leer('pedidos').filter((x) => x.id === p.refId && x.estado === 'PAGADO').forEach((x) => actualizar('pedidos', x, { estado: 'PENDIENTE', limite_pago: x.limite_pago ? sumarDias(hoy(), DIAS_PAGO_TIENDA) : '' }));
+        // Si la prenda ya se había encargado, vuelve a pendiente sin plazo: no se anula sola.
+        leer('pedidos').filter((x) => x.id === p.refId && ['PAGADO', 'ENCARGADO', 'LISTO'].indexOf(x.estado) >= 0).forEach((x) => actualizar('pedidos', x, { estado: 'PENDIENTE', limite_pago: x.estado === 'PAGADO' && x.limite_pago ? sumarDias(hoy(), DIAS_PAGO_TIENDA) : '' }));
       } else if (p.tipo === 'LOTERIA') {
         // El plazo para pagarlas vuelve a contar desde hoy.
         actualizarVarios('papeletas', leer('papeletas').filter((x) => x.pagoId === p.id && x.estado === 'PAGADA'), { estado: 'RESERVADA', pagoId: '', fecha: hoy() });

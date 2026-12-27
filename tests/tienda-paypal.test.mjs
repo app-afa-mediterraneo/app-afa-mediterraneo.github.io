@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import '../web/js/logica.js';
+import '../js/logica.js';
 
 const { crearApi, TABLAS } = globalThis.AFALogica;
 const CODIGO = /\b[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}\b/;
@@ -293,7 +293,7 @@ test('tienda: no se recuerda el pago a quien ya tiene la transferencia en el ban
 });
 
 test('tienda: admin.js incluye la carga en 1 clic de las 10 prendas deportivas armonizadas AFA-01 a AFA-10 sin id', () => {
-  const admin = readFileSync(new URL('../web/js/admin.js', import.meta.url), 'utf8');
+  const admin = readFileSync(new URL('../js/admin.js', import.meta.url), 'utf8');
   const m = /const ROPA_AFA = (\[[\s\S]*?\]);/.exec(admin);
   assert.ok(m, 'falta la constante ROPA_AFA en admin.js');
   const lista = new Function('return ' + m[1])();
@@ -321,7 +321,7 @@ test('tienda: admin.js incluye la carga en 1 clic de las 10 prendas deportivas a
 });
 
 test('tienda: familia.js explica el procedimiento completo cuando hay productos con reserva previa', () => {
-  const fam = readFileSync(new URL('../web/js/familia.js', import.meta.url), 'utf8');
+  const fam = readFileSync(new URL('../js/familia.js', import.meta.url), 'utf8');
   assert.match(fam, /p\.venta === 'SOLICITUD' && si\(p\.disponible\)/);
   assert.match(fam, /Reserva sin pago hasta la fecha límite/);
   assert.match(fam, /Solo se encarga al proveedor lo pagado/);
@@ -417,8 +417,8 @@ test('tienda: etapas post-pago de la Junta (PAGADO -> ENCARGADO -> LISTO -> ENTR
 });
 
 test('tienda: admin.js y familia.js muestran las etapas ENCARGADO y LISTO en el local del AFA', () => {
-  const admin = readFileSync(new URL('../web/js/admin.js', import.meta.url), 'utf8');
-  const fam = readFileSync(new URL('../web/js/familia.js', import.meta.url), 'utf8');
+  const admin = readFileSync(new URL('../js/admin.js', import.meta.url), 'utf8');
+  const fam = readFileSync(new URL('../js/familia.js', import.meta.url), 'utf8');
   assert.match(admin, /ENCARGADO:/);
   assert.match(admin, /LISTO:/);
   assert.match(admin, /junta\.tienda\.encargar/);
@@ -429,4 +429,29 @@ test('tienda: admin.js y familia.js muestran las etapas ENCARGADO y LISTO en el 
   assert.match(fam, /LISTO:/);
   assert.match(fam, /Tienes un pedido listo para recoger/);
   assert.match(fam, /Pasa por el local del AFA a recogerlo/);
+});
+
+// Revisión del 27/12.
+for (const etapa of ['encargar', 'listo']) {
+  test('tienda: anular el cobro de un pedido ya en «' + etapa + '» lo deja pendiente y sin caducidad', () => {
+    const m = mundo(); const a = m.familia('ana'); pedido(m, a); m.ok('junta.tienda.cobrar', {}, m.teso());
+    const id = tiendaDe(m, a).pago.id; m.ok('junta.pago.confirmar', { id }, m.teso());
+    const pid = tiendaDe(m, a).ped.id;
+    m.ok('junta.tienda.encargar', { id: pid }, m.presi());
+    if (etapa === 'listo') m.ok('junta.tienda.listo', { id: pid }, m.presi());
+    m.ok('junta.pago.anular', { id, motivo: 'cobro equivocado' }, m.teso());
+    assert.equal(tiendaDe(m, a).ped.estado, 'PENDIENTE');
+    dia(m, '2027-02-01'); m.api.tareas.caducarTienda();
+    assert.equal(tiendaDe(m, a).ped.estado, 'PENDIENTE', 'la prenda ya está pedida: no se anula sola');
+  });
+}
+test('tienda: anular una prenda no borra de la cola la petición de pago de las demás', () => {
+  let falla = false;
+  const m = mundo({ enviarCorreo: (x, asunto, texto) => { if (falla) throw new Error('cupo'); const c = CODIGO.exec(asunto); if (c) m.ultimo = c[0]; m.correos.push({ a: x, asunto, texto }); } });
+  const a = m.familia('ana'); pedido(m, a, 30); pedido(m, a, 20);
+  falla = true; m.ok('junta.tienda.cobrar', {}, m.teso()); falla = false;
+  assert.equal(m.T.cola_correos.length, 1);
+  m.ok('tienda.retirar', { id: m.T.pedidos[0].id }, a.token);
+  const antes = m.correos.length; m.reloj += 3600000; m.api.tareas.procesarCola();
+  assert.equal(m.correos.length, antes + 1);
 });
