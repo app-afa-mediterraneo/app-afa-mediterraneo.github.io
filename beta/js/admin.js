@@ -63,12 +63,12 @@
     ESTATUTOS: ['Estatuts', 'Estatutos'], REGLAMENTO: ['Reglament', 'Reglamento'], FORMULARIO: ['Formularis', 'Formularios'], ACTA: ['Actes', 'Actas'],
     CUENTAS: ['Comptes', 'Cuentas'], PRIVACIDAD: ['Privacitat', 'Privacidad'], OTRO: ['Altres', 'Otros'],
     AFA: ['AFA', 'AFA'], CENTRO: ['Centre', 'Centro'], AYUNTAMIENTO: ['Ajuntament', 'Ayuntamiento'], URGENCIAS: ['Urgències', 'Urgencias'],
-    ENTREGADO: ['Entregat', 'Entregado'], VALIDA: ['Vàlida', 'Válida'], SOLICITADO: ['Sol·licitat', 'Solicitado'], PAGADO: ['Pagat', 'Pagado'], PAGADA: ['Pagada', 'Pagada'], RESERVADA: ['Reservada', 'Reservada'],
+    ENTREGADO: ['Entregat', 'Entregado'], VALIDA: ['Vàlida', 'Válida'], SOLICITADO: ['Sol·licitat', 'Solicitado'], PAGADO: ['Pagat', 'Pagado'], ENCARGADO: ['Confirmat al proveïdor', 'Confirmado al proveedor'], LISTO: ['Llest per a recollir', 'Listo para recoger'], PAGADA: ['Pagada', 'Pagada'], RESERVADA: ['Reservada', 'Reservada'],
     INSCRITA: ['Inscrita', 'Inscrita'], ACTIVA: ['Activa', 'Activa'], ACTIVO: ['Actiu', 'Activo'], INVITADO: ['Convidat', 'Invitado'],
     ESPERA: ['Llista d’espera', 'Lista de espera'], ANULADA: ['Anul·lada', 'Anulada'],
   };
   const etq = (c) => (ETIQ[c] ? T(ETIQ[c][0], ETIQ[c][1]) : texto(c).replace(/_/g, ' ').toLowerCase());
-  const VERDES = ['SOCIA', 'CONFIRMADO', 'PAGADA', 'PAGADO', 'ENTREGADO', 'ABIERTA', 'RESPONDIDA', 'CONVOCADA', 'INSCRITA', 'ACTIVA', 'ACTIVO'];
+  const VERDES = ['SOCIA', 'CONFIRMADO', 'PAGADA', 'PAGADO', 'LISTO', 'ENTREGADO', 'ABIERTA', 'RESPONDIDA', 'CONVOCADA', 'INSCRITA', 'ACTIVA', 'ACTIVO'];
   const CORALES = ['RECHAZADO', 'ANULADO', 'BAJA', 'ANULADA', 'PENDIENTE', 'PENDIENTE_PAGO', 'ESPERA'];
   const insignia = (c) => (c ? ui.insignia(etq(c), VERDES.includes(c) ? 'verde' : CORALES.includes(c) ? 'coral' : 'azul') : null);
   const ops = (...cs) => cs.map((c) => [c, etq(c)]);
@@ -78,6 +78,7 @@
   const acciones = (...bs) => h('div', { class: 'adm-acciones' }, bs);
   const cab = (titulo, derecha) => h('div', { class: 'adm-cab' }, h('strong', {}, titulo), h('div', {}, derecha));
   const sub = (...t) => { const s = t.filter(Boolean).join(' · '); return s ? h('div', { class: 'adm-sub' }, s) : null; };
+  const enDias = (n) => new Date(Date.parse(AFA.hoy() + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
   const parrafo = (t) => (t ? h('p', { class: 'adm-texto' }, t) : null);
   const nota = (t) => h('p', { class: 'adm-nota' }, t);
   const itemDe = (...n) => h('article', { class: 'adm-item' }, n);
@@ -231,21 +232,23 @@
     if (x && typeof x.mensaje === 'string') return x.mensaje;
     return Object.entries(x || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.entries(v).map(([a, b]) => `${a} ${Array.isArray(b) ? b.length : texto(b)}`).join(', ') : texto(v)}`).join('\n');
   }
-  const btnSincronizar = () => btn(T('Sincronitzar amb Drive', 'Sincronizar con Drive'), async () => {
+  const btnSincronizar = (alTerminar) => btn(T('Sincronitzar amb Drive', 'Sincronizar con Drive'), async () => {
     const x = await AFA.api('junta.sincronizar', {});
     AFA.limpiarCache();
     ui.dialogo(T('Sincronització feta', 'Sincronización hecha'), [parrafo(textoSincronizacion(x) || T('Tot està al dia.', 'Todo está al día.')), h('p', { class: 'adm-sub' }, T('Les actes, els comptes i els ingressos del banc esperen que els reviseu.', 'Las actas, las cuentas y los ingresos del banco esperan a que los reviséis.'))]);
+    if (alTerminar) alTerminar();
   }, 'secundario', 'actualizar');
 
   const kpi = (arriba, va, es, ir, clase, params) => h('a', { class: `adm-kpi ${clase || ''}`, href: `#/${ir}${params ? '?' + new URLSearchParams(params) : ''}` }, typeof arriba === 'string' ? h('strong', {}, arriba) : arriba, h('span', {}, T(va, es)));
 
   pantalla('junta', 'todos', {
     titulo: { va: 'Panell de la Junta', es: 'Panel de la Junta' }, corto: { va: 'Panell', es: 'Panel' }, icono: 'resumen', menu: true, orden: 1,
-    render: (cont) => montar(cont, () => AFA.api('junta.resumen', {}), (r, d) => {
+    render: (cont) => montar(cont, () => AFA.api('junta.resumen', {}), (r, d, recargar) => {
       const at = (n) => (num(n) > 0 ? 'atencion' : 'bien');
       const n = (v) => texto(v || 0);
       r.append(h('div', { class: 'adm-kpis' },
         PERMISO.dinero() && kpi(n(d.pagosPendientes), 'Pagaments per comprovar', 'Pagos por comprobar', 'junta-tesoreria', at(d.pagosPendientes)),
+        PERMISO.dinero() && num(d.ingresosBanco) > 0 && kpi(n(d.ingresosBanco), 'Ingressos del banc per creuar', 'Ingresos del banco por cruzar', 'junta-tesoreria', 'atencion', { pestana: 'banco' }),
         PERMISO.familias() && kpi(n(d.consultasAbiertas), 'Consultes sense resposta', 'Consultas sin responder', 'junta-consultas', at(d.consultasAbiertas)),
         PERMISO.familias() && kpi(n(d.familiasSocias), 'Famílies sòcies', 'Familias socias', 'junta-familias', 'bien', { estado: 'SOCIA' }),
         PERMISO.familias() && kpi(n(d.pendientesPago), 'Famílies sense quota', 'Familias sin cuota', 'junta-familias', at(d.pendientesPago), { estado: 'PENDIENTE_PAGO' }),
@@ -265,7 +268,7 @@
         PERMISO.dinero() && btn(T('Cobrar en mà', 'Cobrar en mano'), () => AFA.ir('junta-tesoreria', { pestana: 'registrar' }), 'secundario', 'pagos'),
         PERMISO.dinero() && btn(T('Creuar amb el banc', 'Cruzar con el banco'), () => AFA.ir('junta-tesoreria', { pestana: 'banco' }), 'secundario', 'banco'),
         btn(T('Verificar un carnet', 'Verificar un carnet'), () => AFA.ir('junta-carnet'), 'secundario', 'escanear'))));
-      if (PERMISO.familias()) r.append(ui.tarjeta(T('Carpetes del Drive', 'Carpetas del Drive'), h('p', {}, T('Es revisen soles cada dia. Si acabes de pujar un fitxer a «APP AFA», polsa el botó per a vore’l ja.', 'Se revisan solas cada día. Si acabas de subir un fichero a «APP AFA», pulsa el botón para verlo ya.')), acciones(btnSincronizar())));
+      if (PERMISO.familias()) r.append(ui.tarjeta(T('Carpetes del Drive', 'Carpetas del Drive'), h('p', {}, T('Es revisen soles cada dia. Si acabes de pujar un fitxer a «APP AFA», polsa el botó per a vore’l ja.', 'Se revisan solas cada día. Si acabas de subir un fichero a «APP AFA», pulsa el botón para verlo ya.')), acciones(btnSincronizar(recargar))));
     }),
   });
 
@@ -585,7 +588,7 @@
     } });
     z.append(ui.tarjeta(T('Creuar amb el banc', 'Cruzar con el banco'), h('ol', {}, h('li', {}, T('Descarrega els moviments del banc en CSV.', 'Descarga los movimientos del banco en CSV.')), h('li', {}, T('Carrega’ls ací i polsa «Creuar».', 'Cárgalos aquí y pulsa «Cruzar».')), h('li', {}, T('Revisa el resultat i confirma. Res es confirma sol.', 'Revisa el resultado y confirma. Nada se confirma solo.'))),
       nota(T('Si has deixat el fitxer en la carpeta «Banco» del Drive, no cal carregar res: polsa «Creuar».', 'Si has dejado el fichero en la carpeta «Banco» del Drive, no hace falta cargar nada: pulsa «Cruzar».')),
-      h('div', { class: 'campo' }, h('label', { htmlFor: 'adm-banco' }, T('Fitxer del banc (CSV)', 'Fichero del banco (CSV)')), fichero), f.nodo), res);
+      h('div', { class: 'campo' }, h('label', { htmlFor: 'adm-banco' }, T('Fitxer del banc (CSV)', 'Fichero del banco (CSV)')), fichero), f.nodo, acciones(btnSincronizar(recargar))), res);
 
     function resultado(x, ingresos, ilegibles) {
       // El concepto del banco solo se enseña en esta pantalla, para ayudar a identificar el ingreso.
@@ -593,7 +596,7 @@
       const concepto = (m) => { const i = conceptos.findIndex((c) => c.fecha === dia(m.fecha) && c.importe === num(m.importe)); return i < 0 ? null : sub(conceptos.splice(i, 1)[0].nota); };
       const guardados = (x.confirmables || []).concat(x.dudosos || [], x.sinPago || []).filter((i) => i.guardado).length;
       if (guardados) res.append(h('p', { class: 'adm-cuenta' }, `${guardados} ${T('ingressos de la carpeta «Banco»', 'ingresos de la carpeta «Banco»')}`));
-      if (!guardados && !ingresos.length) res.append(nota(T('No hi ha ingressos nous en la carpeta «Banco». Si acabes de deixar un fitxer, polsa «Sincronitzar amb Drive» en el panell.', 'No hay ingresos nuevos en la carpeta «Banco». Si acabas de dejar un fichero, pulsa «Sincronizar con Drive» en el panel.')));
+      if (!guardados && !ingresos.length) res.append(nota(T('No hi ha ingressos nous en la carpeta «Banco». Si acabes de deixar un fitxer, polsa «Sincronitzar amb Drive».', 'No hay ingresos nuevos en la carpeta «Banco». Si acabas de dejar un fichero, pulsa «Sincronizar con Drive».')));
       if (ingresos.length || ilegibles) res.append(h('p', { class: 'adm-cuenta' }, `${ingresos.length} ${T('ingressos llegits', 'ingresos leídos')}${ilegibles ? ` · ${ilegibles} ${T('línies sense data o import clar, no usades', 'líneas sin fecha o importe claro, no usadas')}` : ''}`));
       const pagoDe = (i) => i.pago || pagos.get(texto(i.pagoId || i.id)) || i;
       const movDe = (i) => i.movimiento || null;
@@ -660,6 +663,8 @@
       campos: [...DOS('titulo', 'Títol', 'Título', { req: true, max: 200 }), { n: 'categoria', t: 'select', et: ['Categoria', 'Categoría'], op: () => ops('ESTATUTOS', 'REGLAMENTO', 'FORMULARIO', 'ACTA', 'CUENTAS', 'PRIVACIDAD', 'OTRO') }, { n: 'audiencia', t: 'select', et: ['Qui el veu', 'Quién lo ve'], op: () => ops('PUBLICO', 'SOCIOS', 'JUNTA') }, { n: 'publicado', t: 'sino', def: 'SI', et: ['Publicat en l’app', 'Publicado en la app'], ay: ['Si no ho marques, només el veu la Junta ací.', 'Si no lo marcas, solo lo ve la Junta aquí.'] }, { n: 'vigente', t: 'sino', def: 'SI', et: ['Vigent', 'Vigente'] },
         { n: 'enlace', t: 'url', et: ['Enllaç de Drive', 'Enlace de Drive'], ay: ['L’obrirà qui tinga permís en Drive: revisa-ho en actes i comptes.', 'Lo abrirá quien tenga permiso en Drive: revísalo en actas y cuentas.'] }],
       alForm: (c) => c.categoria.addEventListener('change', () => { if (['ACTA', 'CUENTAS'].includes(c.categoria.value) && c.audiencia.value === 'PUBLICO') c.audiencia.value = 'SOCIOS'; }),
+      filtros: (params) => [{ n: 'publicado', et: ['Publicació', 'Publicación'], op: [['SI', T('Publicats', 'Publicados')], ['NO', T('Sense publicar', 'Sin publicar')]], def: params.sinPublicar === '1' ? 'NO' : '' }],
+      pasa: (f, e) => !e.publicado || (e.publicado === 'SI' ? esSi(f.publicado) : !esSi(f.publicado)),
       extra: (f, recargar) => [ui.enlace(T('Obrir', 'Abrir'), f.enlace), !esSi(f.publicado) && btn(T('Publicar', 'Publicar'), () => confirmar(T('Publicar el document', 'Publicar el documento'), `${bi(f, 'titulo')}\n${T('El voran', 'Lo verán')}: ${etq(f.audiencia).toLowerCase()}\n\n${T('Obri’l abans i comprova que és el que toca i que no està emplenat amb les dades de ningú.', 'Ábrelo antes y comprueba que es el que toca y que no está relleno con los datos de nadie.')}`, T('Publicar', 'Publicar'), async () => { await AFA.api('junta.guardar', { tabla: 'documentos', fila: { id: f.id, publicado: 'SI' } }); avisar(T('Publicat.', 'Publicado.')); recargar(); }, 'verde'), 'verde', 'ok')],
     },
     contactos: {
@@ -705,26 +710,29 @@
     const dlg = ui.dialogo(fila ? T('Editar', 'Editar') : T(s.nuevo[0], s.nuevo[1]), f.nodo);
   }
 
-  function gestor(cont, tabla, arriba) {
+  function gestor(cont, tabla, arriba, params) {
     const s = C[tabla];
+    const p = params || {};
     return montar(cont, () => listar(tabla), (r, filas, recargar) => {
       if (s.orden) filas = filas.slice().sort(s.orden);
+      const filtros = s.filtros ? s.filtros(p) : [];
       const l = listado({
-        filas, busca: (f) => [s.tit(f), ...s.sub(f), s.cuerpo ? s.cuerpo(f) : ''], vacio: T('Encara no hi ha res. Comença amb el botó de dalt.', 'Todavía no hay nada. Empieza con el botón de arriba.'),
+        filas, filtros, pasa: s.pasa,
+        busca: (f) => [s.tit(f), ...s.sub(f), s.cuerpo ? s.cuerpo(f) : ''], vacio: T('Encara no hi ha res. Comença amb el botó de dalt.', 'Todavía no hay nada. Empieza con el botón de arriba.'),
         item: (f) => itemDe(h('strong', {}, s.tit(f)), sub(...s.sub(f)), s.cuerpo && parrafo(s.cuerpo(f)), acciones((!s.puede || s.puede()) && btn(T('Editar', 'Editar'), () => editar(tabla, f, recargar), 'secundario', 'editar'), s.extra && s.extra(f, recargar),
           (!s.puede || s.puede()) && btn(T('Esborrar', 'Borrar'), () => confirmar(T('Esborrar', 'Borrar'), `${s.tit(f)}\n\n${T('No es pot desfer.', 'No se puede deshacer.')}`, T('Esborrar', 'Borrar'), async () => { await AFA.api('junta.borrar', { tabla, id: f.id }); avisar(T('Esborrat.', 'Borrado.')); recargar(); }, 'coral'), 'secundario', 'papelera'))),
       });
       r.append(ui.tarjeta(null, s.nota && nota(T(s.nota[0], s.nota[1])), acciones((!s.puede || s.puede()) && btn(T(s.nuevo[0], s.nuevo[1]), () => editar(tabla, null, recargar), 'primario', 'anadir'), arriba && arriba(filas, recargar)), l.nodo));
     });
   }
-  const pantallaGestor = (id, tabla, va, es, icono, extra, arriba) => pantalla(id, C[tabla].permiso || 'todos', Object.assign({ titulo: { va, es }, icono, menu: false, render: (cont) => gestor(cont, tabla, arriba) }, extra));
+  const pantallaGestor = (id, tabla, va, es, icono, extra, arriba) => pantalla(id, C[tabla].permiso || 'todos', Object.assign({ titulo: { va, es }, icono, menu: false, render: (cont, params) => gestor(cont, tabla, arriba, params) }, extra));
 
   pantallaGestor('junta-avisos', 'avisos', 'Publicar avisos', 'Publicar avisos', 'avisos', { corto: { va: 'Avisos', es: 'Avisos' }, menu: true, orden: 3 }, () => PERMISO.familias() && btn(T('Difondre un text', 'Difundir un texto'), () => AFA.ir('junta-difusion'), 'secundario', 'whatsapp'));
   pantallaGestor('junta-agenda', 'eventos', 'Agenda', 'Agenda', 'agenda');
   pantallaGestor('junta-comedor', 'comedor', 'Menú del menjador', 'Menú del comedor', 'comedor', null, (filas, recargar) => btn(T('Carregar el mes sencer', 'Cargar el mes entero'), () => { cargarMenu(filas, recargar); }));
   pantallaGestor('junta-encuestas', 'encuestas', 'Enquestes', 'Encuestas', 'encuestas');
   pantallaGestor('junta-comercios', 'comercios', 'Comerços amb descompte', 'Comercios con descuento', 'comercios');
-  pantallaGestor('junta-documentos', 'documentos', 'Documents', 'Documentos', 'documentos', null, () => btnSincronizar());
+  pantallaGestor('junta-documentos', 'documentos', 'Documents', 'Documentos', 'documentos', null, (filas, recargar) => btnSincronizar(recargar));
   pantallaGestor('junta-contactos', 'contactos', 'Contactes', 'Contactos', 'telefono');
 
   // Un solo acceso en el menú para lo que se toca de vez en cuando.
@@ -763,7 +771,7 @@
   }
 
   // Pantallas con dos pestañas: el contenido y lo que han pedido las familias.
-  const doble = (id, va, es, icono, a, b) => pantalla(id, 'todos', { titulo: { va, es }, icono, menu: false, render(cont, params) { cont.append(pestanas([a, b], params.pestana)); } });
+  const doble = (id, va, es, icono, a, b) => pantalla(id, 'todos', { titulo: { va, es }, icono, menu: false, render(cont, params) { cont.append(pestanas([{ ...a, pinta: (z) => a.pinta(z, params) }, { ...b, pinta: (z) => b.pinta(z, params) }], params.pestana)); } });
 
   doble('junta-actividades', 'Activitats', 'Actividades', 'extraescolares',
     { id: 'inscritos', et: ['Inscrits', 'Inscritos'], pinta: (z) => montar(z, () => Promise.all([listar('inscripciones'), listar('actividades'), listarO('alumnos'), listarO('familias')]), (r, [ins, acts, als, fams], recargar) => {
@@ -780,15 +788,43 @@
     }) },
     { id: 'actividades', et: ['Activitats', 'Actividades'], pinta: (z) => gestor(z, 'actividades') });
 
+  const ROPA_AFA = [
+    { nombre_va: 'AFA-01 · Jaqueta Xandall Blau Mediterrani', nombre_es: 'AFA-01 · Chaqueta Chándal Azul Mediterráneo', precio: 21, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-01 · Cremallera completa, coll alçat sense caputxa ni cordons (EN 14682), banda arena en muscles i logo en el pit.', descripcion_es: 'Ref. AFA-01 · Cremallera completa, cuello alzado sin capucha ni cordones (EN 14682), banda arena en hombros y logo en el pecho.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_medio.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-02 · Jaqueta Xandall Grafit', nombre_es: 'AFA-02 · Chaqueta Chándal Grafito', precio: 21, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-02 · Cremallera completa en grafit fosc amb vius blau/coral en coll i cremallera, sense caputxa ni cordons.', descripcion_es: 'Ref. AFA-02 · Cremallera completa en grafito oscuro con vivos azul/coral en cuello y cremallera, sin capucha ni cordones.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_oscuro.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-03 · Jaqueta Xandall Arena Clara', nombre_es: 'AFA-03 · Chaqueta Chándal Arena Clara', precio: 21, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-03 · Felpa en arena clara amb cremallera i interior del coll en coral, sense caputxa ni cordons, logo en el pit.', descripcion_es: 'Ref. AFA-03 · Felpa en arena clara con cremallera e interior del cuello en coral, sin capucha ni cordones, logo en el pecho.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_femenino.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-04 · Pantaló Jogger Grafit (llis)', nombre_es: 'AFA-04 · Pantalón Jogger Grafito (liso)', precio: 11, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-04 · Cintura 100 % elàstica sense cordons, punys elàstics, llis sense logo en camal (màxima resistència al pati).', descripcion_es: 'Ref. AFA-04 · Cintura 100 % elástica sin cordones, puños elásticos, liso sin logo en pernera (máxima resistencia al patio).', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_oscuro.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-05 · Pantaló Jogger Blau Mediterrani (llis)', nombre_es: 'AFA-05 · Pantalón Jogger Azul Mediterráneo (liso)', precio: 11, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-05 · Cintura 100 % elàstica sense cordons, punys elàstics, llis sense logo en camal.', descripcion_es: 'Ref. AFA-05 · Cintura 100 % elástica sin cordones, puños elásticos, liso sin logo en pernera.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_claro.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-06 · Malles Escolars Blau Mediterrani (llises)', nombre_es: 'AFA-06 · Mallas Escolares Azul Mediterráneo (lisas)', precio: 11, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-06 · Cotó-elastà amb cintura elàstica sense cordons, llises sense logo. Molt còmodes per a Ed. Física i diari.', descripcion_es: 'Ref. AFA-06 · Algodón-elastano con cintura elástica sin cordones, lisas sin logo. Muy cómodas para Ed. Física y diario.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_femenino.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-07 · Dessuadora Escolar Coll Redó (Arena / Blau)', nombre_es: 'AFA-07 · Sudadera Escolar Cuello Redondo (Arena / Azul)', precio: 17, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-07 · Felpa còmoda de coll redó, sense caputxa ni cordons (EN 14682), logo AFA en pit esquerre.', descripcion_es: 'Ref. AFA-07 · Felpa cómoda de cuello redondo, sin capucha ni cordones (EN 14682), logo AFA en pecho izquierdo.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_claro.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-08 · Samarreta Tècnica Ed. Física (Blanc / Blau / Coral)', nombre_es: 'AFA-08 · Camiseta Técnica Ed. Física (Blanco / Azul / Coral)', precio: 9, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-08 · Mànega curta coll redó transpirable amb logo AFA en pit esquerre. Disponible en 3 colors.', descripcion_es: 'Ref. AFA-08 · Manga corta cuello redondo transpirable con logo AFA en pecho izquierdo. Disponible en 3 colores.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_masculino.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-09 · Pantaló Curt Esportiu Grafit (llis)', nombre_es: 'AFA-09 · Pantalón Corto Deportivo Grafito (liso)', precio: 9, tallas: '3-4, 5-6, 7-8, 9-10, 11-12', disponible: 'SI', descripcion_va: 'Ref. AFA-09 · Teixit lleuger transpirable d’Ed. Física, cintura elàstica sense cordons, llis sense logo.', descripcion_es: 'Ref. AFA-09 · Tejido ligero transpirable de Ed. Física, cintura elástica sin cordones, liso sin logo.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_masculino.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-10 · Dessuadora Infantil Bicolor Arena/Blau (3–5 anys)', nombre_es: 'AFA-10 · Sudadera Infantil Bicolor Arena/Azul (3–5 años)', precio: 17, tallas: '3-4, 5-6', disponible: 'SI', descripcion_va: 'Ref. AFA-10 · Coll redó sense caputxa ni cordons; cos bicolor arena/blau amb coll, punys i baix en coral.', descripcion_es: 'Ref. AFA-10 · Cuello redondo sin capucha ni cordones; cuerpo bicolor arena/azul con cuello, puños y bajo en coral.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_infantil.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-11 · Jogger Infantil amb Genolleres (Blau / Grafit)', nombre_es: 'AFA-11 · Jogger Infantil con Rodilleras (Azul / Grafito)', precio: 12, tallas: '3-4, 5-6', disponible: 'SI', descripcion_va: 'Ref. AFA-11 · Cintura 100 % elàstica (autonomia al bany) amb genolleres reforçades en grafit, sense cordons.', descripcion_es: 'Ref. AFA-11 · Cintura 100 % elástica (autonomía en el baño) con rodilleras reforzadas en grafito, sin cordones.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_infantil.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-12 · Samarreta Infantil Ona Multicolor (3–5 anys)', nombre_es: 'AFA-12 · Camiseta Infantil Onda Multicolor (3–5 años)', precio: 9, tallas: '3-4, 5-6', disponible: 'SI', descripcion_va: 'Ref. AFA-12 · Cotó blanc càlid amb ona multicolor ampliada (Blau, Coral, Arena i Verd) en el pit.', descripcion_es: 'Ref. AFA-12 · Algodón blanco cálido con onda multicolor ampliada (Blau, Coral, Arena y Verd) en el pecho.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_infantil.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-13 · Mini Motxilla Infantil Coral/Blau (3–5 anys)', nombre_es: 'AFA-13 · Mini Mochila Infantil Coral/Azul (3–5 años)', precio: 13, tallas: '', disponible: 'SI', descripcion_va: 'Ref. AFA-13 · Grandària adaptada a Ed. Infantil (3–5 anys) per a esmorzar i muda, amb butxaques laterals.', descripcion_es: 'Ref. AFA-13 · Tamaño adaptado a Ed. Infantil (3–5 años) para almuerzo y muda, con bolsillos laterales.', venta: 'SOLICITUD', adjunto: 'web:tienda/lookbook_infantil.jpg', fecha_limite: '2027-06-15' },
+    { nombre_va: 'AFA-14 · Motxilla de Cordes / Bossa d’Esport AFA', nombre_es: 'AFA-14 · Mochila de Cuerdas / Bolsa de Deporte AFA', precio: 5, tallas: '', disponible: 'SI', descripcion_va: 'Ref. AFA-14 · Bossa en Blau Mediterrani amb cordons en Coral Calma i logo frontal. Per a muda, Ed. Física i excursions.', descripcion_es: 'Ref. AFA-14 · Bolsa en Azul Mediterráneo con cordones en Coral Calma y logo frontal. Para muda, Ed. Física y excursiones.', venta: 'SOLICITUD', adjunto: 'web:tienda/sudadera_mochila.jpg', fecha_limite: '2027-06-15' },
+  ];
+  const normProd = (s) => texto(s).toLowerCase().replace(/\s+/g, ' ');
+  const cargarRopa = (z) => gestor(z, 'productos', (filas, recargar) => {
+    const ya = new Set(filas.map((p) => normProd(p.nombre_es || p.nombre_va)));
+    const faltan = ROPA_AFA.filter((p) => !ya.has(normProd(p.nombre_es)));
+    if (!faltan.length) return null;
+    return btn(T(`Carregar roba esportiva AFA (${faltan.length} peces)`, `Cargar ropa deportiva AFA (${faltan.length} prendas)`), async () => {
+      for (const fila of faltan) await AFA.api('junta.guardar', { tabla: 'productos', fila });
+      avisar(T(`S’han afegit ${faltan.length} peces a la botiga.`, `Se han añadido ${faltan.length} prendas a la tienda.`));
+      recargar();
+    }, 'secundario', 'tienda');
+  });
+
   doble('junta-tienda', 'Botiga', 'Tienda', 'tienda',
-    { id: 'pedidos', et: ['Comandes', 'Pedidos'], pinta: (z) => montar(z, () => Promise.all([listar('pedidos'), listar('productos'), listarO('familias')]), (r, [ped, prods, fams], recargar) => {
+    { id: 'pedidos', et: ['Comandes', 'Pedidos'], pinta: (z, params) => montar(z, () => Promise.all([listar('pedidos'), listar('productos'), listarO('familias')]), (r, [ped, prods, fams], recargar) => {
       const pr = indice(prods), fa = indice(fams);
       const que = (p) => `${bi(pr.get(texto(p.productoId)), 'nombre')} ${texto(p.talla)}`.trim(), fam = (p) => fa.get(texto(p.familiaId));
       const l = listado({
-        filas: ped.slice().sort(porFecha), filtros: [{ n: 'prod', et: ['Producte', 'Producto'], op: prods.map((x) => [texto(x.id), bi(x, 'nombre')]) }, { n: 'estado', et: ['Estat', 'Estado'], op: opsDe(ped, 'estado') }],
+        filas: ped.slice().sort(porFecha), filtros: [{ n: 'prod', et: ['Producte', 'Producto'], op: prods.map((x) => [texto(x.id), bi(x, 'nombre')]) }, { n: 'estado', et: ['Estat', 'Estado'], op: opsDe(ped, 'estado'), def: params.estado }],
         busca: (p) => [famDe(fam(p), p), que(p)], pasa: (p, e) => (!e.prod || texto(p.productoId) === e.prod) && (!e.estado || p.estado === e.estado), vacio: T('Encara no hi ha comandes.', 'Todavía no hay pedidos.'),
         pie: (v) => { const m = new Map(); v.forEach((p) => m.set(que(p), (m.get(que(p)) || 0) + num(p.cantidad))); return nota(`${T('Total', 'Total')}: ${[...m].map(([k, n]) => `${n} × ${k}`).join(' · ')}`); },
-        item: (p) => itemDe(cab(`${num(p.cantidad)} × ${que(p)}`, num(p.importe) ? h('strong', {}, euros(p.importe)) : null), sub(famDe(fam(p), p), fecha(p.fecha)), acciones(insignia(p.estado), (p.estado === 'SOLICITADO' || (p.estado === 'PENDIENTE' && PERMISO.dinero())) && btn(p.estado === 'PENDIENTE' ? T('Anul·lar la comanda', 'Anular el pedido') : T('Tancar la sol·licitud', 'Cerrar la solicitud'), async () => { if (p.estado === 'PENDIENTE' && !await ui.confirmar(T('Anul·lar la comanda', 'Anular el pedido'), T('S’anul·larà la comanda i el seu pagament pendent.', 'Se anulará el pedido y su pago pendiente.'), T('Anul·lar', 'Anular'), 'coral')) return; await AFA.api('junta.pedido.anular', { id: p.id }); recargar(); }, 'secundario'), p.estado === 'PAGADO' && btn(T('Entregat', 'Entregado'), () => confirmar(T('Marcar com a entregat', 'Marcar como entregado'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Ja està entregat', 'Ya está entregado'), async () => { await AFA.api('junta.pedido.entregar', { id: p.id }); avisar(T('Comanda entregada.', 'Pedido entregado.')); recargar(); }, 'verde'), 'verde', 'ok'))),
+        item: (p) => itemDe(cab(`${num(p.cantidad)} × ${que(p)}`, num(p.importe) ? h('strong', {}, euros(p.importe)) : null), sub(famDe(fam(p), p), fecha(p.fecha)), acciones(insignia(p.estado), (p.estado === 'SOLICITADO' || (p.estado === 'PENDIENTE' && PERMISO.dinero())) && btn(p.estado === 'PENDIENTE' ? T('Anul·lar la comanda', 'Anular el pedido') : T('Tancar la sol·licitud', 'Cerrar la solicitud'), async () => { if (p.estado === 'PENDIENTE' && !await ui.confirmar(T('Anul·lar la comanda', 'Anular el pedido'), T('S’anul·larà la comanda i el seu pagament pendent.', 'Se anulará el pedido y su pago pendiente.'), T('Anul·lar', 'Anular'), 'coral')) return; await AFA.api('junta.pedido.anular', { id: p.id }); recargar(); }, 'secundario'), p.estado === 'PAGADO' && PERMISO.familias() && btn(T('Confirmar comanda', 'Confirmar pedido'), () => confirmar(T('Confirmar comanda al proveïdor', 'Confirmar pedido al proveedor'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Confirmar', 'Confirmar'), async () => { await AFA.api('junta.tienda.encargar', { id: p.id, enviarCorreo: false }); avisar(T('Comanda confirmada al proveïdor.', 'Pedido confirmado al proveedor.')); recargar(); }, 'primario'), 'primario', 'ok'), p.estado === 'ENCARGADO' && PERMISO.familias() && btn(T('Llest per a recollir', 'Listo para recoger'), () => confirmar(T('Avisar: llest per a recollir', 'Avisar: listo para recoger'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}\n\n${T('S’enviarà un correu avisant que pot recollir-ho al local de l’AFA.', 'Se enviará un correo avisando de que puede recogerlo en el local del AFA.')}`, T('Avisar', 'Avisar'), async () => { await AFA.api('junta.tienda.listo', { id: p.id, enviarCorreo: true }); avisar(T('Família avisada per a recollir.', 'Familia avisada para recoger.')); recargar(); }, 'verde'), 'secundario', 'correo'), (p.estado === 'PAGADO' || p.estado === 'ENCARGADO' || p.estado === 'LISTO') && btn(T('Entregat', 'Entregado'), () => confirmar(T('Marcar com a entregat', 'Marcar como entregado'), `${num(p.cantidad)} × ${que(p)}\n${famDe(fam(p), p)}`, T('Ja està entregat', 'Ya está entregado'), async () => { await AFA.api('junta.pedido.entregar', { id: p.id }); avisar(T('Comanda entregada.', 'Pedido entregado.')); recargar(); }, 'verde'), p.estado === 'LISTO' ? 'verde' : 'secundario', 'ok'))),
       });
       // Cuántas unidades se han pedido de cada cosa y talla, para decidir si se encarga.
       const solicitados = ped.filter((x) => x.estado === 'SOLICITADO');
@@ -798,23 +834,72 @@
         const prodsConSol = [...new Set(solicitados.map((x) => texto(x.productoId)))].map((id) => pr.get(id)).filter(Boolean);
         const f = formulario([
           { n: 'productoId', t: 'select', et: ['Producte', 'Producto'], op: [['', T('Tots els productes amb preu', 'Todos los productos con precio')]].concat(prodsConSol.map((x) => [texto(x.id), `${bi(x, 'nombre')}${num(x.precio) > 0 ? ` (${euros(x.precio)})` : ` · ${T('sense preu', 'sin precio')}`}`])) },
-          { n: 'fechaLimitePago', t: 'date', et: ['Data límit de pagament (opcional)', 'Fecha límite de pago (opcional)'], ay: ['Apareixerà en el correu que rebran les famílies.', 'Aparecerá en el correo que recibirán las familias.'] },
-          { n: 'cubrirPaypal', t: 'sino', def: 'SI', et: ['Arredonir a l’alça cobrint comissió PayPal', 'Redondear al alza cubriendo comisión PayPal'], ay: ['Suma la comissió de PayPal (2,9 % + 0,35 €) i arredonix sempre a l’euro superior perquè l’AFA no patisca pèrdues.', 'Suma la comisión de PayPal (2,9 % + 0,35 €) y redondea siempre al euro superior para que el AFA no sufra pérdidas.'] },
-        ], { cubrirPaypal: 'SI' }, T('Enviar enllaços de pagament PayPal', 'Enviar enlaces de pago PayPal'), async (v) => {
-          const res = await AFA.api('junta.tienda.cobrar', { productoId: v.productoId || '', fechaLimitePago: v.fechaLimitePago || '', cubrirPaypal: esSi(v.cubrirPaypal), enviarCorreo: true });
+          { n: 'fechaLimitePago', t: 'date', req: true, et: ['Data límit de pagament', 'Fecha límite de pago'], ay: ['Passada eixa data, el que no s’haja pagat s’anul·la.', 'Pasada esa fecha, lo que no se haya pagado se anula.'] },
+        ], { fechaLimitePago: enDias(7) }, T('Confirmar i demanar el pagament', 'Confirmar y pedir el pago'), async (v) => {
+          const res = await AFA.api('junta.tienda.cobrar', { productoId: v.productoId || '', fechaLimitePago: v.fechaLimitePago || '', enviarCorreo: true });
           dlg.close();
           avisar(`${res.pedidos} ${T('comandes passades a pagament', 'pedidos pasados a pago')} · ${euros(res.importeTotal)} · ${res.enviados} ${T('correus enviats', 'correos enviados')}${res.pendientes ? ` (${res.pendientes} ${T('en cua', 'en cola')})` : ''}`);
           recargar();
         });
-        const dlg = ui.dialogo(T('Obrir pagament per PayPal', 'Abrir pago por PayPal'), [
+        const dlg = ui.dialogo(T('Confirmar la comanda', 'Confirmar el pedido'), [
           nota(T('Les sol·licituds passaran a «Pendent de pagament» i cada família rebrà un correu amb el que ha de pagar i el seu enllaç de PayPal.', 'Las solicitudes pasarán a «Pendiente de pago» y cada familia recibirá un correo con lo que tiene que pagar y su enlace de PayPal.')),
           f.nodo,
         ]);
       };
-      if (total.size) r.append(ui.tarjeta(T('Sol·licituds per producte', 'Solicitudes por producto'), ...[...total].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), PERMISO.dinero() && acciones(btn(T('Tancar i enviar enllaç PayPal', 'Cerrar y enviar enlace PayPal'), abrirCobro, 'paypal', 'pagos'))));
+      if (total.size) r.append(ui.tarjeta(T('Sol·licituds per producte', 'Solicitudes por producto'), ...[...total].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), PERMISO.dinero() && acciones(btn(T('Tancar i confirmar la comanda', 'Cerrar y confirmar el pedido'), abrirCobro, 'paypal', 'pagos'))));
+      // Lo pagado es lo que se encarga al proveedor (etapa 1 post-pago).
+      const pagadosLista = ped.filter((x) => x.estado === 'PAGADO');
+      const pagados = new Map();
+      for (const p of pagadosLista) pagados.set(que(p), (pagados.get(que(p)) || 0) + num(p.cantidad));
+      const abrirEncargar = () => {
+        const prodsConPag = [...new Set(pagadosLista.map((x) => texto(x.productoId)))].map((id) => pr.get(id)).filter(Boolean);
+        const f = formulario([
+          { n: 'productoId', t: 'select', et: ['Producte', 'Producto'], op: [['', T('Tots els productes pagats', 'Todos los productos pagados')]].concat(prodsConPag.map((x) => [texto(x.id), bi(x, 'nombre')])) },
+          { n: 'enviarCorreo', t: 'sino', def: 'NO', et: ['Avisar per correu a les famílies', 'Avisar por correo a las familias'], ay: ['Opcional: confirma que la comanda ja s’ha encarregat al proveïdor.', 'Opcional: confirma que el pedido ya se ha encargado al proveedor.'] },
+        ], {}, T('Confirmar comanda al proveïdor', 'Confirmar pedido al proveedor'), async (v) => {
+          const res = await AFA.api('junta.tienda.encargar', { productoId: v.productoId || '', enviarCorreo: v.enviarCorreo === 'SI' });
+          dlg.close();
+          avisar(`${res.pedidos} ${T('comandes confirmades', 'pedidos confirmados')}${v.enviarCorreo === 'SI' ? ` · ${res.enviados} ${T('correus enviats', 'correos enviados')}` : ''}`);
+          recargar();
+        });
+        const dlg = ui.dialogo(T('Confirmar comanda al proveïdor', 'Confirmar pedido al proveedor'), [
+          nota(T('Marca les comandes pagades com a confirmades i encarregades al proveïdor.', 'Marca los pedidos pagados como confirmados y encargados al proveedor.')),
+          f.nodo,
+        ]);
+      };
+      if (pagados.size) r.append(ui.tarjeta(T('Pagat: per a encarregar al proveïdor', 'Pagado: para encargar al proveedor'), ...[...pagados].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), acciones(PERMISO.familias() && btn(T('Confirmar comanda al proveïdor', 'Confirmar pedido al proveedor'), abrirEncargar, 'primario', 'ok'), btnCsv('Encargo proveedor', ['Producto y talla', 'Unidades'], () => [...pagados].sort()))));
+      // Confirmado al proveedor: al llegar al local del AFA se avisa a las familias (etapa 2 post-pago).
+      const encargadosLista = ped.filter((x) => x.estado === 'ENCARGADO');
+      const encargados = new Map();
+      for (const p of encargadosLista) encargados.set(que(p), (encargados.get(que(p)) || 0) + num(p.cantidad));
+      const abrirListo = () => {
+        const prodsConEnc = [...new Set(encargadosLista.map((x) => texto(x.productoId)))].map((id) => pr.get(id)).filter(Boolean);
+        const f = formulario([
+          { n: 'productoId', t: 'select', et: ['Producte', 'Producto'], op: [['', T('Tots els productes confirmats', 'Todos los productos confirmados')]].concat(prodsConEnc.map((x) => [texto(x.id), bi(x, 'nombre')])) },
+          { n: 'horario', t: 'textarea', et: ['Horari o indicacions de recollida (opcional)', 'Horario o indicaciones de recogida (opcional)'], ay: ['Exemple: Dimarts i dijous de 16:30 a 17:30 al local de l’AFA.', 'Ejemplo: Martes y jueves de 16:30 a 17:30 en el local del AFA.'] },
+        ], {}, T('Avisar: llest per a recollir', 'Avisar: listo para recoger'), async (v) => {
+          const res = await AFA.api('junta.tienda.listo', { productoId: v.productoId || '', horario: v.horario || '', enviarCorreo: true });
+          dlg.close();
+          avisar(`${res.pedidos} ${T('comandes llestes', 'pedidos listos')} · ${res.enviados} ${T('correus enviats', 'correos enviados')}${res.pendientes ? ` (${res.pendientes} ${T('en cua', 'en cola')})` : ''}`);
+          recargar();
+        });
+        const dlg = ui.dialogo(T('Llest per a recollir al local de l’AFA', 'Listo para recoger en el local del AFA'), [
+          nota(T('Cada família rebrà un correu avisant que la seua comanda ja està llesta per a recollir en el local de l’AFA.', 'Cada familia recibirá un correo avisando de que su pedido ya está listo para recoger en el local del AFA.')),
+          f.nodo,
+        ]);
+      };
+      if (encargados.size) r.append(ui.tarjeta(T('Confirmat al proveïdor (en espera)', 'Confirmado al proveedor (en espera)'), ...[...encargados].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n)))), acciones(PERMISO.familias() && btn(T('Avisar: llest per a recollir al local de l’AFA', 'Avisar: listo para recoger en el local del AFA'), abrirListo, 'verde', 'correo'))));
+      // Listos para recoger en el local del AFA.
+      const listosLista = ped.filter((x) => x.estado === 'LISTO');
+      const listos = new Map();
+      for (const p of listosLista) listos.set(que(p), (listos.get(que(p)) || 0) + num(p.cantidad));
+      if (listos.size) r.append(ui.tarjeta(T('Llestos per a recollir al local de l’AFA', 'Listos para recoger en el local del AFA'), ...[...listos].sort().map(([nombre, n]) => cab(nombre, h('strong', {}, String(n))))));
+      const ag = h('div', {});
+      r.append(ag);
+      AFA.api('junta.agendas', {}).then((a) => ag.append(ui.tarjeta(T('Agendes a imprimir', 'Agendas a imprimir'), cab(T('Curs que ve', 'Curso que viene'), h('strong', {}, String(a.cursoQueViene))), cab(T('Aquest curs', 'Este curso'), h('strong', {}, String(a.esteCurso))), nota(T('Una per cada fill o filla de Primària de les famílies sòcies.', 'Una por cada hijo o hija de Primaria de las familias socias.'))))).catch(() => {});
       r.append(ui.tarjeta(null, l.nodo, acciones(btnCsv('Pedidos', ['Fecha', 'Familia', 'Producto', 'Talla', 'Cantidad', 'Importe', 'Estado'], () => l.visibles().map((p) => [dia(p.fecha), famDe(fam(p), p), (pr.get(texto(p.productoId)) || {}).nombre_es, texto(p.talla), num(p.cantidad), num(p.importe), p.estado])))));
     }) },
-    { id: 'productos', et: ['Productes', 'Productos'], pinta: (z) => gestor(z, 'productos') });
+    { id: 'productos', et: ['Productes', 'Productos'], pinta: cargarRopa });
 
   // Venta en mano: quien vende apunta los números, cómo se ha cobrado y, si quiere, la foto del ticket.
   const METODOS_LOTERIA = () => [['EFECTIVO', T('Efectiu', 'Efectivo')], ['DATAFONO', T('Datàfon', 'Datáfono')], ['PAYPAL', 'PayPal'], ['TRANSFERENCIA', T('Transferència', 'Transferencia')]];
