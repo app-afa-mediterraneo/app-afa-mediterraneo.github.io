@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import '../js/logica.js';
+import '../web/js/logica.js';
 
 const { crearApi, TABLAS } = globalThis.AFALogica;
 const CODIGO = /\b[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}\b/;
@@ -292,26 +292,20 @@ test('tienda: no se recuerda el pago a quien ya tiene la transferencia en el ban
   assert.equal(m.correos.length, antes);
 });
 
-test('tienda: admin.js incluye la carga en 1 clic de las 6 prendas deportivas sin id', () => {
-  const admin = readFileSync(new URL('../js/admin.js', import.meta.url), 'utf8');
+test('tienda: admin.js incluye la carga en 1 clic de las 14 prendas deportivas AFA-01 a AFA-14 sin id', () => {
+  const admin = readFileSync(new URL('../web/js/admin.js', import.meta.url), 'utf8');
   const m = /const ROPA_AFA = (\[[\s\S]*?\]);/.exec(admin);
   assert.ok(m, 'falta la constante ROPA_AFA en admin.js');
   const lista = new Function('return ' + m[1])();
-  assert.equal(lista.length, 6);
-  const nombres = [
-    'Chándal completo AFA (Azul Mediterráneo y Grafito)',
-    'Chándal completo AFA (Grafito — máxima resistencia)',
-    'Sudadera escolar AFA (Arena o Azul, sin cordones)',
-    'Camiseta técnica Ed. Física AFA (Azul, Arena o Coral)',
-    'Mallas escolares / Pantalón corto deportivo AFA',
-    'Mochila de cuerdas / Bolsa de deporte AFA',
-  ];
-  assert.deepEqual(lista.map((p) => p.nombre_es), nombres);
+  assert.equal(lista.length, 14);
+  const refs = lista.map((p) => p.nombre_es.slice(0, 6));
+  assert.deepEqual(refs, Array.from({ length: 14 }, (_, i) => `AFA-${String(i + 1).padStart(2, '0')}`));
   for (const p of lista) {
     assert.equal(p.id, undefined, `la prenda ${p.nombre_es} no debe llevar id para evitar NO_ENCONTRADO`);
     assert.equal(p.venta, 'SOLICITUD');
     assert.equal(p.fecha_limite, '2027-06-15');
     assert.equal(p.disponible, 'SI');
+    assert.match(p.descripcion_es, /^Ref\. AFA-\d{2} · /);
     assert.match(p.adjunto, /^web:tienda\/[a-z0-9_-]+\.jpg$/);
   }
   assert.match(admin, /Cargar ropa deportiva AFA/);
@@ -327,7 +321,7 @@ test('tienda: admin.js incluye la carga en 1 clic de las 6 prendas deportivas si
 });
 
 test('tienda: familia.js explica el procedimiento completo cuando hay productos con reserva previa', () => {
-  const fam = readFileSync(new URL('../js/familia.js', import.meta.url), 'utf8');
+  const fam = readFileSync(new URL('../web/js/familia.js', import.meta.url), 'utf8');
   assert.match(fam, /p\.venta === 'SOLICITUD' && si\(p\.disponible\)/);
   assert.match(fam, /Reserva sin pago hasta la fecha límite/);
   assert.match(fam, /Solo se encarga al proveedor lo pagado/);
@@ -423,8 +417,8 @@ test('tienda: etapas post-pago de la Junta (PAGADO -> ENCARGADO -> LISTO -> ENTR
 });
 
 test('tienda: admin.js y familia.js muestran las etapas ENCARGADO y LISTO en el local del AFA', () => {
-  const admin = readFileSync(new URL('../js/admin.js', import.meta.url), 'utf8');
-  const fam = readFileSync(new URL('../js/familia.js', import.meta.url), 'utf8');
+  const admin = readFileSync(new URL('../web/js/admin.js', import.meta.url), 'utf8');
+  const fam = readFileSync(new URL('../web/js/familia.js', import.meta.url), 'utf8');
   assert.match(admin, /ENCARGADO:/);
   assert.match(admin, /LISTO:/);
   assert.match(admin, /junta\.tienda\.encargar/);
