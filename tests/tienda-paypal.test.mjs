@@ -292,14 +292,14 @@ test('tienda: no se recuerda el pago a quien ya tiene la transferencia en el ban
   assert.equal(m.correos.length, antes);
 });
 
-test('tienda: admin.js incluye la carga en 1 clic de las 9 prendas deportivas armonizadas AFA-01 a AFA-09 sin id', () => {
+test('tienda: admin.js incluye la carga en 1 clic de las 10 prendas deportivas armonizadas AFA-01 a AFA-10 sin id', () => {
   const admin = readFileSync(new URL('../web/js/admin.js', import.meta.url), 'utf8');
   const m = /const ROPA_AFA = (\[[\s\S]*?\]);/.exec(admin);
   assert.ok(m, 'falta la constante ROPA_AFA en admin.js');
   const lista = new Function('return ' + m[1])();
-  assert.equal(lista.length, 9);
+  assert.equal(lista.length, 10);
   const refs = lista.map((p) => p.nombre_es.slice(0, 6));
-  assert.deepEqual(refs, Array.from({ length: 9 }, (_, i) => `AFA-${String(i + 1).padStart(2, '0')}`));
+  assert.deepEqual(refs, Array.from({ length: 10 }, (_, i) => `AFA-${String(i + 1).padStart(2, '0')}`));
   for (const p of lista) {
     assert.equal(p.id, undefined, `la prenda ${p.nombre_es} no debe llevar id para evitar NO_ENCONTRADO`);
     assert.equal(p.venta, 'SOLICITUD');
