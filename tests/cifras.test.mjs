@@ -96,3 +96,10 @@ test('el panel de la campaña sale del servidor sin el número de cuenta', () =>
   assert.doesNotMatch(r.data.html, /ES\d{2}(\s?\d{4}){5}/);
   assert.match(r.data.html, /Transferencia/);
 });
+
+test('la página promete lo mismo que las reglas: lo recaudado cada lunes y lo gastado cada mes', async () => {
+  const h = (await import('node:fs')).readFileSync(new URL('../climatizacion/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(h, /Cuentas publicadas cada semana|Comptes publicats cada setmana/);
+  assert.match(h, /Cada lunes lo recaudado, cada mes lo gastado/);
+  assert.match(h, /Cada dilluns el recaptat, cada mes el gastat/);
+});
