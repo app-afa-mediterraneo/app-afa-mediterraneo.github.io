@@ -2202,9 +2202,17 @@
       const x = env.panelCampana ? env.panelCampana() : null;
       if (!x || !/sin datos personales/i.test(x.html)) return { html: '', actualizado: '' };
       const html = String(x.html).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/@font-face\s*\{[^}]*\}/gi, '')
+        .replace(/ES\d{2}(?:(?:\s|&nbsp;)?\d{4}){5}/g, '—') // la cuenta solo se da a socios y maestros
         .replace('</head>', '<style>.pay-card,.toast,.no-print,button{display:none!important}body{overflow:hidden}.wrap{padding-left:0!important;padding-right:0!important}.grid-2{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))!important}table{table-layout:auto;word-break:break-word}</style></head>');
       // «privado»: en beta no se guarda en la copia que comparte todo el mundo.
       return Object.assign({ html: html, actualizado: x.actualizado }, betaCerrada() ? { privado: true } : null);
+    }];
+    // Las cifras de la campaña para su página pública: solo cuatro datos agregados, también con la beta cerrada.
+    // Salen de la marca que escribe la tesorería en el panel; sin marca no se enseña ninguna cifra.
+    A['campana.cifras'] = ['opc', () => {
+      const x = env.panelCampana ? env.panelCampana() : null;
+      const m = x && /sin datos personales/i.test(x.html) && /<meta name="afa-resumen" content="recaudado=(\d+(?:\.\d{1,2})?);aportaciones=(\d+);objetivo=(\d+(?:\.\d{1,2})?);fecha=(\d{4}-\d{2}-\d{2})">/.exec(x.html);
+      return m ? { recaudado: Number(m[1]), aportaciones: Number(m[2]), objetivo: Number(m[3]), fecha: m[4] } : {};
     }];
     A['consulta.enviar'] = ['fam', (d, s) => {
       if (leer('consultas').filter((c) => c.email === s.email && c.fecha === hoy()).length >= L.consultasDia) throw fallo('LIMITE');
@@ -3387,7 +3395,7 @@
       return lista.map((x) => {
         const accion = x && x.action;
         try {
-          if (accion === 'lote' || (typeof accion === 'string' && tiene(A, accion) && LECTURAS.indexOf(accion) < 0)) throw fallo('SIN_PERMISO');
+          if (accion === 'lote' || accion === 'campana.cifras' || (typeof accion === 'string' && tiene(A, accion) && LECTURAS.indexOf(accion) < 0)) throw fallo('SIN_PERMISO');
           const datos = x && x.data && typeof x.data === 'object' && !Array.isArray(x.data) ? x.data : {};
           return { ok: true, data: correr(accion, Object.assign({}, datos, { lang: d.lang }), token) };
         } catch (e) {
@@ -3439,7 +3447,7 @@
   }
 
   // Acciones que no escriben: Codigo.gs las atiende sin esperar turno.
-  const LECTURAS = ['lote', 'info.publica', 'campana.panel', 'auth.yo', 'pago.datos', 'pago.previo', 'familia.mia', 'turno.listar', 'consulta.mias', 'encuesta.listar', 'escritos.listar', 'cuentas.resumen', 'asamblea.listar', 'datos.exportar',
+  const LECTURAS = ['lote', 'info.publica', 'campana.panel', 'campana.cifras', 'auth.yo', 'pago.datos', 'pago.previo', 'familia.mia', 'turno.listar', 'consulta.mias', 'encuesta.listar', 'escritos.listar', 'cuentas.resumen', 'asamblea.listar', 'datos.exportar',
     'junta.resumen', 'junta.agendas', 'junta.loteria.titulares', 'junta.pago.porcobrar', 'junta.listar', 'junta.banco.cruzar', 'junta.turno.apuntados', 'junta.evento.asistentes', 'junta.carnet.verificar', 'junta.asamblea.acta', 'junta.pendientes', 'junta.union.listar', 'junta.cargo.listar'];
 
   globalThis.AFALogica = { crearApi: crearApi, TABLAS: TABLAS, CONTENIDO: CONTENIDO, ESQUEMAS: ESQUEMAS, ESTADOS: ESTADOS, SINO: SINO, NUMERICAS: NUMERICAS, CONFIG_INICIAL: CONFIG_INICIAL, MENSAJES: MENSAJES, LECTURAS: LECTURAS, LIMITES: LIMITES, CARGOS_JUNTA: CARGOS_JUNTA };

@@ -46,7 +46,8 @@ function doPost(e) {
     }
     // El panel de la campaña pesa: se guarda diez minutos para no leer el Drive en cada visita.
     var versionPanel = cache.get('panel_v') || 'p'; // se lee antes que el panel, como la de la información
-    if (p.action === 'campana.panel') { var panel = leerTrozos_(cache, 'panel', versionPanel); if (panel) return ContentService.createTextOutput(panel).setMimeType(ContentService.MimeType.JSON); }
+    var enCache = p.action === 'campana.panel' ? 'panel' : p.action === 'campana.cifras' ? 'cifras' : '';
+    if (enCache) { var panel = leerTrozos_(cache, enCache, versionPanel); if (panel) return ContentService.createTextOutput(panel).setMimeType(ContentService.MimeType.JSON); }
     var lectura = AFALogica.LECTURAS.indexOf(p.action) >= 0;
     // Lo inventado o sin sesión se rechaza sin ocupar el turno de escritura.
     var tipo = AFALogica.crearApi({}).tipo(p.action);
@@ -72,7 +73,7 @@ function doPost(e) {
     repetible = !lectura && p.token && p.data && typeof p.data.peticion === 'string' && /^[a-z0-9]{8,40}$/.test(p.data.peticion) ? 'pet_' + p.data.peticion + '_' + String(p.token).slice(-24) : '';
     if (repetible) { var hecha = cache.get(repetible); if (hecha) return ContentService.createTextOutput(hecha).setMimeType(ContentService.MimeType.JSON); }
     var r = api.ejecutar(p);
-    if (p.action === 'campana.panel' && r.ok && !r.data.privado) { try { guardarTrozos_(cache, 'panel', versionPanel, JSON.stringify(r), 600); } catch (x) { /* sin caché */ } }
+    if (enCache && r.ok && !r.data.privado) { try { guardarTrozos_(cache, enCache, versionPanel, JSON.stringify(r), 600); } catch (x) { /* sin caché */ } }
     // Con un fallo a medias no consta qué se llegó a escribir: el reintento avisa en vez de repetirlo (un cobro no se anota dos veces).
     if (repetible && r.error === 'ERROR_INTERNO') guardarComprobar_();
     if (!lectura) {

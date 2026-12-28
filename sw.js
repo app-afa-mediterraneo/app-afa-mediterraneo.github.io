@@ -1,7 +1,7 @@
 /* Service worker del AFA: red primero, siempre.
  * La copia guardada solo se usa si no hay conexión, y solo para los ficheros de la app (nunca datos:
  * las llamadas a Apps Script son de otro origen y no pasan por aquí). */
-var CACHE = 'afa-app-v53'
+var CACHE = 'afa-app-v54'
 var FICHEROS = ['./', 'index.html', 'manifest.webmanifest', 'css/afa.css', 'css/admin.css', 'js/config.js', 'js/vendor/qr.js', 'js/app.js', 'js/familia.js', 'js/admin.js', 'js/expedientes.js', 'js/participacion.js',
   'img/logo.svg', 'img/favicon.png', 'img/apple-touch-icon.png', 'img/icon-192.png', 'img/fonts/Montserrat_700Bold.ttf', 'img/fonts/NunitoSans_400Regular.ttf', 'img/fonts/NunitoSans_700Bold.ttf']
 
@@ -21,7 +21,7 @@ self.addEventListener('activate', function (e) {
 
 self.addEventListener('fetch', function (e) {
   var r = e.request
-  if (r.method !== 'GET' || new URL(r.url).origin !== self.location.origin || /\/sw\.js(\?|$)/.test(r.url)) return
+  if (r.method !== 'GET' || new URL(r.url).origin !== self.location.origin || /\/sw\.js(\?|$)/.test(r.url) || /\/climatizacion\//.test(r.url)) return
   var limpia = r.url.split(/[?#]/)[0]
   function guardada() { return caches.match(limpia).then(function (m) { return m || (r.mode === 'navigate' ? caches.match('index.html') : undefined) }) }
   // «no-cache» obliga a preguntar al servidor si el fichero ha cambiado.
