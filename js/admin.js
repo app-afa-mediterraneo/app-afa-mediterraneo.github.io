@@ -230,7 +230,8 @@
     if (typeof x === 'string') return x;
     if (x && typeof x.texto === 'string') return x.texto;
     if (x && typeof x.mensaje === 'string') return x.mensaje;
-    return Object.entries(x || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.entries(v).map(([a, b]) => `${a} ${Array.isArray(b) ? b.length : texto(b)}`).join(', ') : texto(v)}`).join('\n');
+    const valor = (v) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.entries(v).map(([a, b]) => `${a} ${valor(b)}`).join(', ') : v === null ? '—' : texto(v));
+    return Object.entries(x || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${valor(v)}`).join('\n');
   }
   const btnSincronizar = (alTerminar) => btn(T('Sincronitzar amb Drive', 'Sincronizar con Drive'), async () => {
     const x = await AFA.api('junta.sincronizar', {});

@@ -1223,7 +1223,8 @@
     // Un cobro confirmado por error se anula: vuelve atrás lo que dio (cuota, pedido o papeletas) y el ingreso del banco queda libre.
     // El recibo se queda con su número, que no se repite. No devuelve dinero.
     function anularPago(pago, motivo, gestor) {
-      const p = actualizar('pagos', pago, { estado: 'ANULADO', gestor: gestor, movimiento: '', motivo: motivo });
+      const libro = MARCA_LIBRO.exec(pago.motivo || '');
+      const p = actualizar('pagos', pago, { estado: 'ANULADO', gestor: gestor, movimiento: '', motivo: libro ? (motivo + ' ' + libro[0].trim()).trim() : motivo });
       if (p.tipo === 'CUOTA') {
         const f = leer('familias').filter((x) => x.id === p.familiaId)[0];
         const cuotas = leer('pagos').filter((x) => x.familiaId === p.familiaId && x.tipo === 'CUOTA' && x.estado === 'CONFIRMADO');
@@ -1586,20 +1587,10 @@
       const vistos = {}; const enFichero = {}; let max = maxRef(); const nuevas = []; const hijos = []; const apuntes = [];
       // Un mismo alumno: nombre, apellidos, etapa y curso (dos homónimos de cursos distintos no son el mismo).
       const claveHijo = (a) => claveAlumno(a) + '|' + a.etapa + '|' + Number(a.nivel);
-      // Apunte a 0 €: deja constancia de la cuota (no se vuelve a cobrar y vale para el margen de renovación) sin sumar dinero.
-      const apunte = (f) => ({ fecha: hoy(), familiaId: f.id, tipo: 'CUOTA', refId: curso, concepto: 'Cuota ' + curso + ' abonada antes de la app ' + f.ref, importe: 0, estado: 'CONFIRMADO' });
       const curso = config().curso;
       const celda = (c, k) => (orden[k] >= 0 && c[orden[k]]) || '';
       // «Nombre|Apellidos|ETAPA|curso|grupo», un hijo detrás de otro separados por «;».
-      const leerHijos = (x) => x.split(';').filter((h) => h.trim()).map((h) => { const v = h.split('|').map((y) => y.trim()); return alumno({ nombre: v[0], apellidos: v[1], etapa: v[2], nivel: v[3], grupo: v[4] }); });
-      // Quien ya pagó queda como socia del curso sin apunte de dinero: el ingreso ya consta en la tesorería.
-      const marcar = (f) => {
-        if (cuotaPagada(f, curso)) return;
-        if (f.estado !== 'SOCIA' || f.curso !== curso) { actualizar('familias', f, { estado: 'SOCIA', curso: curso }); r.marcadas++; }
-        // Un pago con orden de PayPal puede estar ya cobrado: se deja para que lo compruebe Tesorería.
-        leer('pagos').filter((p) => p.familiaId === f.id && p.tipo === 'CUOTA' && p.estado === 'PENDIENTE' && !p.paypal_orden).forEach((p) => actualizar('pagos', p, { estado: 'RECHAZADO', motivo: 'Ya pagada antes de la app' }));
-        insertar('pagos', apunte(f));
-      };
+      const marcar = (f) => { if (marcarPagada(f, curso)) r.marcadas++; };
       ls.slice(desde).forEach((l, i) => {
         const c = celdas(l, sep);
         try {
@@ -1628,7 +1619,7 @@
           // Sin consentimiento: cada familia lo da al entrar y completar el alta.
           nuevas.push({ id: nuevoId(), ref: refFamilia(max + 1), email: email, nombre: linea(c[orden.nombre], 'nombre', 100), telefono: tel, estado: pagada ? 'SOCIA' : 'PENDIENTE_PAGO', curso: curso, comunicaciones: 'NO' });
           suyos.forEach((x) => hijos.push(Object.assign(x, { familiaId: nuevas[nuevas.length - 1].id })));
-          if (pagada) apuntes.push(apunte(nuevas[nuevas.length - 1]));
+          if (pagada) apuntes.push(apunteCuota(nuevas[nuevas.length - 1], curso));
           max++; r.altas++;
         } catch (e) { r.errores.push({ linea: i + 1 + desde, motivo: e.detalle || e.codigo }); }
       });
@@ -1636,6 +1627,134 @@
       insertarVarios('alumnos', hijos);
       insertarVarios('pagos', apuntes);
       auditar(actor, 'socios.importar', r.altas + ' altas, ' + r.marcadas + ' marcadas como pagadas');
+      return r;
+    }
+    // Apunte a 0 €: deja constancia de la cuota (no se vuelve a cobrar y vale para el margen de renovación) sin sumar dinero.
+    const apunteCuota = (f, curso) => ({ fecha: hoy(), familiaId: f.id, tipo: 'CUOTA', refId: curso, concepto: 'Cuota ' + curso + ' abonada antes de la app ' + f.ref, importe: 0, estado: 'CONFIRMADO' });
+    const MARCA_LIBRO = /(?:^| )tes:(\d{4}-\d{2}):(F\d+)$/;
+    const leerHijos = (x) => String(x || '').split(';').filter((h) => h.trim()).map((h) => { const v = h.split('|').map((y) => y.trim()); return alumno({ nombre: v[0], apellidos: v[1], etapa: v[2], nivel: v[3], grupo: v[4] }); });
+    // Un mismo alumno: nombre, apellidos, etapa y curso (dos homónimos de cursos distintos no son el mismo).
+    const claveHijo = (a) => claveAlumno(a) + '|' + a.etapa + '|' + Number(a.nivel);
+    // Quien ya pagó queda como socia del curso sin apunte de dinero: el ingreso ya consta en la tesorería.
+    function marcarPagada(f, curso) {
+      if (cuotaPagada(f, curso)) return false;
+      const cambia = f.estado !== 'SOCIA' || f.curso !== curso;
+      if (cambia) actualizar('familias', f, { estado: 'SOCIA', curso: curso });
+      // Un pago con orden de PayPal puede estar ya cobrado: se deja para que lo compruebe Tesorería.
+      leer('pagos').filter((p) => p.familiaId === f.id && p.tipo === 'CUOTA' && p.estado === 'PENDIENTE' && !p.paypal_orden).forEach((p) => actualizar('pagos', p, { estado: 'RECHAZADO', motivo: 'Ya pagada antes de la app' }));
+      insertar('pagos', apunteCuota(f, curso));
+      return cambia;
+    }
+
+    // ---------- Libro de tesorería (carpeta «Tesorería») ----------
+    // Los dos ficheros los genera «herramientas/exportar_tesoreria.py». Las filas que vienen del libro llevan id «tes-…».
+    function tabla(texto, columnas) {
+      const ls = renglones(texto, 2000); const sep = separador(ls[0]);
+      const cab = celdas(ls[0], sep).map(sinTildes);
+      columnas.forEach((k) => { if (cab.indexOf(k) < 0) throw fallo('CABECERAS_INVALIDAS', columnas.join(', ')); });
+      const fin = /^fin\t(\d+)\s*$/.exec(ls[ls.length - 1]);
+      if (!fin || Number(fin[1]) !== ls.length - 2) throw fallo('CAMPO_INVALIDO', 'fichero incompleto, vuelve a generarlo');
+      return ls.slice(1, -1).map((l, i) => { const c = celdas(l, sep); const o = { linea: i + 2 }; columnas.forEach((k) => { o[k] = String(c[cab.indexOf(k)] || '').trim(); }); return o; });
+    }
+    // Todo o nada: con una línea mala no se toca ninguna cuenta.
+    function importarCuentas(texto) {
+      const filas = tabla(texto, ['id', 'partida', 'tipo', 'concepto', 'importe', 'fecha']).map((x) => {
+        const tipo = mayus(x.tipo); const importe = num(x.importe); const fecha = fechaIso(x.fecha);
+        if (!/^[a-z0-9-]{1,40}$/.test(x.id) || !x.partida || !x.concepto || (tipo !== 'INGRESO' && tipo !== 'GASTO') || !(importe >= 0) || !fecha) throw fallo('CAMPO_INVALIDO', 'línea ' + x.linea);
+        return { id: 'tes-' + x.id, fecha: fecha, tipo: tipo, concepto: x.concepto.slice(0, 200), importe: centimos(importe), partida: x.partida.slice(0, 60), publicado: 'SI' };
+      });
+      const r = { cambios: 0, retirados: 0, ocultados: 0 };
+      if (!filas.length) return r;
+      const hay = {}; leer('movimientos').forEach((m) => { hay[m.id] = m; });
+      const en = {}; filas.forEach((f) => { en[f.id] = true; });
+      leer('movimientos').filter((m) => !en[m.id]).forEach((m) => {
+        if (m.id.indexOf('tes-') === 0) { borrar('movimientos', m.id); r.retirados++; }
+        // Lo metido a mano deja de verse para no contar dos veces. No se borra.
+        else if (m.publicado === 'SI') { actualizar('movimientos', m, { publicado: 'NO' }); r.ocultados++; }
+      });
+      filas.forEach((f) => {
+        const m = hay[f.id];
+        if (!m) { insertar('movimientos', f); r.cambios++; return; }
+        // La fecha sola no es un cambio: el fichero lleva la del día en que se genera.
+        if (['tipo', 'concepto', 'partida', 'publicado'].some((k) => String(m[k]) !== String(f[k])) || Number(m.importe) !== f.importe) { actualizar('movimientos', m, f); r.cambios++; }
+      });
+      return r;
+    }
+    // Cada fila es una familia con la cuota pagada. La referencia del libro, con su curso, se guarda al final del «motivo»
+    // del apunte de la cuota (las familias no lo ven): así no se duplica aunque no tenga correo ni alumnado.
+    // Nunca da de baja ni desmarca, y ante la duda avisa en lugar de dar de alta.
+    function importarFamiliasLibro(texto) {
+      const filas = tabla(texto, ['ref', 'email', 'nombre', 'telefono', 'alumnos', 'curso']);
+      const curso = config().curso;
+      const otro = filas.filter((x) => x.curso !== curso)[0];
+      if (otro) throw fallo('CAMPO_INVALIDO', 'el libro es del curso ' + otro.curso + ' y la app está en ' + curso);
+      const r = { altas: 0, marcadas: 0, sinCorreo: 0, enLibro: filas.length, enApp: 0, sobran: [], errores: [] };
+      const marca = (ref) => 'tes:' + curso + ':' + ref;
+      const enlace = {}; const usada = {}; const anulada = {};
+      const enlazar = (ref, id) => { enlace[ref] = id; usada[id] = ref; };
+      leer('pagos').forEach((p) => {
+        const m = p.tipo === 'CUOTA' && MARCA_LIBRO.exec(p.motivo || '');
+        if (!m || m[1] !== curso) return;
+        enlazar(m[2], p.familiaId); if (p.estado !== 'CONFIRMADO') anulada[m[2]] = true;
+      });
+      const enLibro = {};
+      const datos = filas.map((x) => {
+        try {
+          if (!/^F\d{1,6}$/.test(x.ref) || enLibro[x.ref] || !x.nombre) throw fallo('CAMPO_INVALIDO', 'referencia o nombre');
+          enLibro[x.ref] = true;
+          let email = ''; try { if (x.email) email = correo(x.email); } catch (e) { r.errores.push(x.ref + ': correo no válido'); }
+          let tel = ''; try { tel = telefono(x.telefono); } catch (e) { /* el teléfono es opcional */ }
+          return { ref: x.ref, email: email, nombre: x.nombre, telefono: tel, hijos: leerHijos(x.alumnos) };
+        } catch (e) { r.errores.push('línea ' + x.linea + ': ' + (e.detalle || e.codigo)); return null; }
+      }).filter(Boolean);
+      const porId_ = (id) => leer('familias').filter((f) => f.id === id)[0];
+      // Primero por alumnado, para que dos familias con el mismo correo no se crucen.
+      const porAlumno = (x) => { const claves = x.hijos.map(claveHijo); return leer('alumnos').filter((a) => claves.indexOf(claveHijo(a)) >= 0).map((a) => porId_(a.familiaId)).filter((f) => f && !usada[f.id])[0]; };
+      const porCorreo = (x) => { const f = x.email && familiaDe(x.email); return f && !usada[f.id] && f; };
+      const porNombre = (x) => leer('familias').filter((f) => !usada[f.id] && sinTildes(f.nombre) === sinTildes(x.nombre))[0];
+      const retenidas = {};
+      [porAlumno, porCorreo, porNombre].forEach((por) => datos.filter((x) => !enlace[x.ref] && !retenidas[x.ref]).forEach((x) => {
+        const f = por(x); if (!f) return;
+        // El alumno o el nombre los pudo poner cualquiera al darse de alta: por sí solos no convierten en pagadora.
+        if (f.consentimiento && !cuotaPagada(f, curso) && f.email !== x.email) { retenidas[x.ref] = true; r.errores.push(x.ref + ': coincide con ' + f.ref + ', que no ha pagado y tiene otro correo. Compruébalo y márcala a mano'); return; }
+        enlazar(x.ref, f.id);
+      }));
+      const nuevas = datos.filter((x) => !enlace[x.ref] && !retenidas[x.ref]).map((x) => x.ref);
+      const frenar = nuevas.length > 0 && leer('familias').some((f) => f.estado === 'SOCIA' && f.curso === curso && !usada[f.id]);
+      if (frenar) r.errores.push('No se ha dado de alta a nadie: no sé si estas referencias ya están en la app con otro nombre: ' + nuevas.join(', '));
+      let max = maxRef(); const marcados = [];
+      datos.filter((x) => !retenidas[x.ref] && (enlace[x.ref] || !frenar)).forEach((x) => {
+        let f = enlace[x.ref] && porId_(enlace[x.ref]);
+        if (anulada[x.ref]) { r.errores.push(x.ref + ': su cuota se anuló en la app (' + (f ? f.ref : '') + '). Quítala del libro o márcala a mano'); return; }
+        if (f && f.estado === 'BAJA') { r.errores.push(x.ref + ': está de baja en la app (' + f.ref + ')'); return; }
+        // El correo de otra familia no se reparte.
+        const correoLibre = x.email && !familiaDe(x.email) && !leer('tutores').some((t) => t.email === x.email) ? x.email : '';
+        if (!f) {
+          if (x.email && !correoLibre) r.sinCorreo++;
+          f = insertar('familias', { ref: refFamilia(++max), email: correoLibre, nombre: linea(x.nombre, 'nombre', 100), telefono: x.telefono, estado: 'SOCIA', curso: curso, comunicaciones: 'NO' });
+          enlazar(x.ref, f.id); r.altas++;
+        } else {
+          // Lo que se completa después en el libro. Nada de lo que ya tenga la familia se cambia.
+          const falta = {}; if (!f.email && correoLibre) falta.email = correoLibre; if (!f.telefono && x.telefono) falta.telefono = x.telefono;
+          if (Object.keys(falta).length) f = actualizar('familias', f, falta);
+        }
+        const suyoYa = leer('alumnos').some((a) => a.familiaId === f.id);
+        if (!suyoYa && x.hijos.length) {
+          const otros = {}; leer('alumnos').forEach((a) => { otros[claveHijo(a)] = true; });
+          insertarVarios('alumnos', x.hijos.filter((h) => !otros[claveHijo(h)]).map((h) => Object.assign({}, h, { familiaId: f.id })));
+        }
+        if (marcarPagada(f, curso)) r.marcadas++;
+        const cuotas = leer('pagos').filter((p) => p.familiaId === f.id && p.tipo === 'CUOTA' && p.estado === 'CONFIRMADO');
+        if (cuotas.some((p) => (p.motivo || '').split(' ').indexOf(marca(x.ref)) >= 0)) return;
+        const apunte = cuotas.filter((p) => p.refId === curso && !MARCA_LIBRO.test(p.motivo || ''))[0];
+        if (apunte) marcados.push({ p: apunte, motivo: ((apunte.motivo || '') + ' ' + marca(x.ref)).trim() });
+        else insertar('pagos', Object.assign(apunteCuota(f, curso), { motivo: marca(x.ref) }));
+      });
+      // De una vez: en la primera sincronización son todas.
+      actualizarVarios('pagos', marcados.map((x) => x.p), (p, i) => ({ motivo: marcados[i].motivo }));
+      const delCurso = leer('familias').filter((f) => f.estado === 'SOCIA' && f.curso === curso);
+      r.enApp = delCurso.length;
+      r.sobran = delCurso.filter((f) => !enLibro[usada[f.id]]).map((f) => f.ref);
       return r;
     }
     const refFamilia = (n) => 'F-' + ('000' + n).slice(-Math.max(4, String(n).length));
@@ -1651,7 +1770,7 @@
     const compartir = (f) => { if (env.compartir && f.fichero) env.compartir(f.fichero, f.publicado === 'SI' && f.audiencia !== 'JUNTA'); };
     function sincronizar(actor) {
       if (!env.carpetas) throw fallo('SIN_CARPETAS');
-      const r = { documentos: { nuevos: 0, retirados: 0, sinPublicar: 0 }, escritos: null, banco: { ficheros: 0, ingresos: 0, noLeidos: 0, sinIngresos: 0, lineas: 0 }, errores: [] };
+      const r = { documentos: { nuevos: 0, retirados: 0, sinPublicar: 0 }, escritos: null, banco: { ficheros: 0, ingresos: 0, noLeidos: 0, sinIngresos: 0, lineas: 0 }, tesoreria: { cuentas: null, familias: null }, errores: [] };
       const paso = (nombre, fn) => { try { fn(); } catch (e) { const d = e.detalle || e.codigo || e.message; r.errores.push(nombre + ': ' + d); anotar('Carpeta ' + nombre, d); } };
       paso('Documentos', () => {
         const lista = env.carpetas.documentos(); // si falla la lectura no se retira nada
@@ -1695,6 +1814,17 @@
           r.banco.ficheros++;
         });
       });
+      if (env.carpetas.tesoreria) {
+        let t = {};
+        paso('Tesorería', () => { t = env.carpetas.tesoreria(); });
+        paso('Tesorería', () => { if (t.cuentas) r.tesoreria.cuentas = importarCuentas(t.cuentas); });
+        paso('Tesorería', () => {
+          const f = t.familias && (r.tesoreria.familias = importarFamiliasLibro(t.familias));
+          if (!f) return;
+          f.errores.forEach((x) => anotar('Carpeta Tesorería', x));
+          if (f.sobran.length) anotar('Carpeta Tesorería', 'Familias socias en la app que no están en el libro: ' + f.sobran.join(', '));
+        });
+      }
       auditar(actor, 'sincronizar', '');
       guardarNotas();
       return r;
@@ -3152,6 +3282,13 @@
       if (r.banco.noLeidos) l.push((va ? 'Fitxers del banc que no es poden llegir (guarda’ls en CSV): ' : 'Ficheros del banco que no se pueden leer (guárdalos en CSV): ') + r.banco.noLeidos + '.');
       if (r.banco.sinIngresos) l.push((va ? 'Fitxers del banc sense cap ingrés llegible (seguixen en la carpeta): ' : 'Ficheros del banco sin ningún ingreso legible (siguen en la carpeta): ') + r.banco.sinIngresos + '.');
       if (r.banco.lineas) l.push((va ? 'Línies del banc amb un import que no s’entén (el fitxer seguix en la carpeta): ' : 'Líneas del banco con un importe que no se entiende (el fichero sigue en la carpeta): ') + r.banco.lineas + '.');
+      const tc = r.tesoreria.cuentas; const tf = r.tesoreria.familias;
+      if (tc) l.push((va ? 'Comptes de tresoreria amb canvis: ' : 'Cuentas de tesorería con cambios: ') + tc.cambios + (va ? '. Retirats: ' : '. Retiradas: ') + tc.retirados + (va ? '. Ocultats els posats a mà: ' : '. Ocultadas las metidas a mano: ') + tc.ocultados + '.');
+      if (tf) {
+        l.push((va ? 'Famílies del llibre: ' : 'Familias del libro: ') + tf.enLibro + (va ? '. Sòcies en l’app: ' : '. Socias en la app: ') + tf.enApp + (va ? '. Altes: ' : '. Altas: ') + tf.altas + (va ? '. Marcades com a pagades: ' : '. Marcadas como pagadas: ') + tf.marcadas + '.');
+        if (tf.sobran.length) l.push((va ? 'Sòcies en l’app que no estan al llibre: ' : 'Socias en la app que no están en el libro: ') + tf.sobran.join(', ') + '.');
+        if (tf.errores.length) l.push((va ? 'Famílies per a revisar: ' : 'Familias para revisar: ') + tf.errores.join(' · ') + '.');
+      }
       if (r.errores.length) l.push((va ? 'Amb problemes: ' : 'Con problemas: ') + r.errores.join('; ') + '.');
       return Object.assign(r, { texto: l.join('\n') });
     }];

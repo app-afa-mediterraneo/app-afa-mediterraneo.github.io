@@ -563,3 +563,14 @@ test('v45: sincronizar informa de escritos publicados con cambios e invalida cac
   assert.match(rMenu, /07/);
   assert.match(rMenu, /revis/i);
 });
+
+test('sincronizar lee cuentas y familias de la carpeta «Tesorería»', () => {
+  const g = instalada();
+  g.fichero('cuentas.tsv', g.dir('tesoreria'), 'id\tpartida\ttipo\tconcepto\timporte\tfecha\ncuotas\tCuotas\tINGRESO\tCuotas de socios\t2800\t2026-12-28\nfin\t1', 'text/tab-separated-values');
+  g.fichero('familias.tsv', g.dir('tesoreria'), 'ref\temail\tnombre\ttelefono\talumnos\tcurso\nF001\t\tOrdenante Ficticio\t\t\t2026-27\nfin\t1', 'text/tab-separated-values');
+  const viejo = g.fichero('cuentas.tsv', g.dir('tesoreria'), 'basura', 'text/tab-separated-values');
+  viejo.cambiado = new Date(0); viejo.getLastUpdated = () => viejo.cambiado;
+  assert.match(String(g.haz('sincronizar')), /Familias/);
+  assert.equal(g.hoja('movimientos').c.length, 2);
+  assert.equal(g.hoja('familias').c.length, 2);
+});

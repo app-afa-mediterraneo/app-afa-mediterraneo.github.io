@@ -630,6 +630,20 @@ function crearCarpetas_() {
       return out;
     },
     archivarBanco: function (id) { DriveApp.getFileById(id).moveTo(carpeta_('procesados')); },
+    // Los dos ficheros del libro de tesorería. Hasta «Revisar y reparar» la carpeta no existe: no es un error.
+    tesoreria: function () {
+      var out = { cuentas: null, familias: null };
+      if (!leerJson_('CARPETAS').tesoreria) return out;
+      // Drive admite nombres repetidos: vale el más reciente.
+      var ultimos = {};
+      ficheros_(carpeta_('tesoreria'), 0, function (f) {
+        var m = /^(cuentas|familias)\.tsv$/i.exec(f.getName()); if (!m) return;
+        var k = m[1].toLowerCase();
+        if (!ultimos[k] || f.getLastUpdated() > ultimos[k].getLastUpdated()) ultimos[k] = f;
+      });
+      Object.keys(ultimos).forEach(function (k) { out[k] = textoDe_(ultimos[k]); });
+      return out;
+    },
   };
 }
 // Solo se comparte lo que está dentro de «Documentos», aunque alguien escriba otro identificador en la hoja.
@@ -887,6 +901,7 @@ function prepararCarpetas_(ss, hecho) {
   asegurar('escritos', 'Escritos', raiz);
   asegurar('procesados', 'Procesados', asegurar('banco', 'Banco', raiz));
   asegurar('copias', 'Copias', raiz);
+  asegurar('tesoreria', 'Tesorería', raiz);
   props_().setProperty('CARPETAS', JSON.stringify(ids));
   // La hoja se mete en la carpeta solo la primera vez: si luego la mueven, se respeta.
   if (!props_().getProperty('HOJA_COLOCADA')) { DriveApp.getFileById(ss.getId()).moveTo(raiz); props_().setProperty('HOJA_COLOCADA', 'SI'); }
@@ -955,6 +970,13 @@ function sincronizar() {
       if (r.escritos.revisar && r.escritos.revisar.length) l.push('Escritos ya publicados con cambios en el registro (revisar): ' + r.escritos.revisar.join(', '));
     }
     l.push('Ingresos del banco nuevos: ' + r.banco.ingresos);
+    var tc = r.tesoreria.cuentas, tf = r.tesoreria.familias;
+    if (tc) l.push('Cuentas de tesorería con cambios: ' + tc.cambios + '. Retiradas: ' + tc.retirados + '. Ocultadas las metidas a mano: ' + tc.ocultados);
+    if (tf) {
+      l.push('Familias del libro: ' + tf.enLibro + '. Socias en la app: ' + tf.enApp + '. Altas: ' + tf.altas + '. Marcadas como pagadas: ' + tf.marcadas);
+      if (tf.sobran.length) l.push('Socias en la app que no están en el libro: ' + tf.sobran.join(', '));
+      tf.errores.forEach(function (e) { l.push('Revisar. ' + guion_(e)); });
+    }
     if (r.banco.noLeidos) l.push('Ficheros del banco que no se pueden leer (guárdalos en CSV): ' + r.banco.noLeidos);
     if (r.banco.sinIngresos) l.push('Ficheros del banco sin ningún ingreso legible (siguen en la carpeta): ' + r.banco.sinIngresos);
     if (r.banco.lineas) l.push('Líneas del banco con un importe que no se entiende (el fichero sigue en la carpeta): ' + r.banco.lineas);

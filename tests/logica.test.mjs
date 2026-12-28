@@ -1709,3 +1709,158 @@ test('escritos: un publicado sí pasa a contestado o cerrado al importar, pero n
   assert.equal(m.T.escritos[2].estado, 'Resuelto');
   assert.deepEqual(r2.revisar, ['3']);
 });
+
+// ---------- Importación desde el libro de tesorería (carpeta «Tesorería») ----------
+const CUENTAS = 'id\tpartida\ttipo\tconcepto\timporte\tfecha\ncuotas\tCuotas\tINGRESO\tCuotas de socios\t2800\t2026-12-28\nfiesta\tFiesta\tGASTO\tFiesta de Navidad\t1448,02\t2026-12-28';
+const cabFam = 'ref\temail\tnombre\ttelefono\talumnos\n';
+const conFin = (t) => (/\nfin\t/.test(t) ? t : t + '\nfin\t' + (t.split('\n').length - 1));
+const conCurso = (t, curso = '2026-27') => t.split('\n').map((l, i) => (i ? l + '\t' + curso : l + '\tcurso')).join('\n');
+function conTesoreria(extra) {
+  const c = { cuentas: null, familias: null };
+  const m = mundo({ carpetas: { documentos: () => [], escritos: () => null, banco: () => [], archivarBanco() {}, tesoreria: () => ({ cuentas: c.cuentas && conFin(c.cuentas), familias: c.familias && conFin(conCurso(c.familias, c.curso)) }) }, ...extra });
+  m.sync = () => m.ok('junta.sincronizar', {}, m.secre());
+  return { m, c };
+}
+const socias = (m) => m.T.familias.filter((f) => f.estado === 'SOCIA');
+
+test('tesorería: las cuentas del libro sustituyen a las publicadas y no se duplican', () => {
+  const { m, c } = conTesoreria();
+  m.pon('movimientos', { fecha: '2026-12-23', tipo: 'INGRESO', concepto: 'A mano', importe: 10, partida: 'Cuotas', publicado: 'SI' });
+  m.pon('movimientos', { fecha: '2026-12-23', tipo: 'GASTO', concepto: 'Interno', importe: 3, partida: 'Caja', publicado: 'NO' });
+  c.cuentas = CUENTAS;
+  const r = m.sync();
+  assert.deepEqual(r.errores, []);
+  assert.deepEqual(r.tesoreria.cuentas, { cambios: 2, retirados: 0, ocultados: 1 });
+  const pub = () => m.T.movimientos.filter((x) => x.publicado === 'SI').map((x) => [x.id, x.importe]).sort();
+  assert.deepEqual(pub(), [['tes-cuotas', 2800], ['tes-fiesta', 1448.02]]);
+  assert.equal(m.sync().tesoreria.cuentas.cambios, 0);
+  assert.equal(m.T.movimientos.length, 4);
+  // Una partida que desaparece del libro se retira.
+  c.cuentas = CUENTAS.split('\n').slice(0, 2).join('\n');
+  assert.equal(m.sync().tesoreria.cuentas.retirados, 1);
+  assert.deepEqual(pub(), [['tes-cuotas', 2800]]);
+});
+
+test('tesorería: un fichero de cuentas con una línea mala no cambia nada', () => {
+  const { m, c } = conTesoreria();
+  c.cuentas = CUENTAS + '\notra\tOtra\tGASTO\tMala\tmucho\t2026-12-28';
+  const r = m.sync();
+  assert.equal(m.T.movimientos.length, 0);
+  assert.match(r.errores.join(' '), /Tesorería.*línea 4/);
+});
+
+test('tesorería: familias sin correo ni alumno, mismo correo y repetición diaria', () => {
+  const { m, c } = conTesoreria();
+  c.familias = cabFam
+    + 'F001\t\tOrdenante Sin Alumno\t\t\n'
+    + 'F051\tpadres@ejemplo.test\tPrimera Ficticia\t\tDami|Uno Ficticio|PRIMARIA|2|A\n'
+    + 'F052\tpadres@ejemplo.test\tSegunda Ficticia\t\tNeus|Dos Ficticia|PRIMARIA|2|A';
+  const r = m.sync();
+  assert.deepEqual(r.errores, []);
+  assert.equal(r.tesoreria.familias.altas, 3);
+  assert.equal(socias(m).length, 3);
+  assert.deepEqual(socias(m).map((f) => f.email).sort(), ['', '', 'padres@ejemplo.test']);
+  assert.equal(r.tesoreria.familias.sinCorreo, 1); // la segunda con el mismo correo entra, sin él
+  assert.ok(m.T.pagos.every((p) => p.importe === 0 && p.estado === 'CONFIRMADO'));
+  const otra = m.sync().tesoreria.familias;
+  assert.equal(otra.altas, 0);
+  assert.equal(m.T.familias.length, 3);
+  assert.equal(m.T.pagos.length, 3);
+});
+
+test('tesorería: reconoce a las familias que ya estaban y avisa de las que sobran', () => {
+  const { m, c } = conTesoreria();
+  const porCorreo = m.familia('antigua'); // socia que pagó en la app
+  const sinPagar = m.familia('pendiente', false);
+  const sobra = m.familia('sobrante');
+  c.familias = cabFam
+    + `F001\t${porCorreo.email}\tOtro Nombre\t\t\n`
+    + `F002\t${sinPagar.email}\tDistinto\t\tPeque pendiente|Mar Ficticia|PRIMARIA|2|A`;
+  const r = m.sync();
+  assert.deepEqual(r.errores, []);
+  assert.equal(r.tesoreria.familias.altas, 0);
+  assert.equal(r.tesoreria.familias.marcadas, 1);
+  assert.equal(m.T.familias.length, 3);
+  assert.equal(m.T.familias.find((f) => f.id === sinPagar.f.id).estado, 'SOCIA');
+  assert.equal(r.tesoreria.familias.enLibro, 2);
+  assert.equal(r.tesoreria.familias.enApp, 3);
+  assert.deepEqual(r.tesoreria.familias.sobran, [m.T.familias.find((f) => f.id === sobra.f.id).ref]);
+});
+
+test('tesorería: el carnet de las cuotas sigue sin ver las marcas internas', () => {
+  const { m, c } = conTesoreria();
+  const fam = m.familia('vista');
+  c.familias = cabFam + `F009\t${fam.email}\tX\t\t`;
+  m.sync();
+  assert.doesNotMatch(JSON.stringify(m.ok('familia.mia', {}, fam.token)), /tes:/);
+});
+
+test('tesorería: la primera vez, ante la duda no da de alta a nadie', () => {
+  const { m, c } = conTesoreria();
+  m.familia('antigua');
+  c.familias = cabFam + 'F001\t\tNombre Que No Casa\t\t';
+  const r = m.sync();
+  assert.equal(r.tesoreria.familias.altas, 0);
+  assert.equal(m.T.familias.length, 1);
+  assert.match(r.tesoreria.familias.errores.join(' '), /No se ha dado de alta a nadie.*F001/);
+});
+
+test('tesorería: el freno de duplicados dura mientras haya dudas, no solo la primera pasada', () => {
+  const { m, c } = conTesoreria();
+  const fam = m.familia('antigua'); m.familia('otra');
+  c.familias = cabFam + `F001\t${fam.email}\tX\t\t\nF002\t\tNombre Que No Casa\t\t`;
+  m.sync(); const r = m.sync();
+  assert.equal(r.tesoreria.familias.altas, 0);
+  assert.equal(m.T.familias.length, 2);
+});
+
+test('tesorería: el libro de otro curso no da la cuota por pagada', () => {
+  const { m, c } = conTesoreria();
+  c.curso = '2025-26'; c.familias = cabFam + 'F001\t\tOrdenante Ficticio\t\t';
+  const r = m.sync();
+  assert.equal(m.T.familias.length, 0);
+  assert.match(r.errores.join(' '), /2025-26/);
+});
+
+test('tesorería: anular una cuota se respeta en la siguiente sincronización', () => {
+  const { m, c } = conTesoreria();
+  c.familias = cabFam + 'F001\t\tOrdenante Ficticio\t\t';
+  m.sync();
+  m.ok('junta.pago.anular', { id: m.T.pagos[0].id, motivo: 'Devuelta' }, m.teso());
+  const r = m.sync();
+  assert.equal(m.T.familias.length, 1);
+  assert.notEqual(m.T.familias[0].estado, 'SOCIA');
+  assert.equal(m.T.pagos.length, 1);
+  assert.match(r.tesoreria.familias.errores.join(' '), /F001.*anuló/);
+});
+
+test('tesorería: declarar un alumno ajeno no convierte a nadie en socio', () => {
+  const { m, c } = conTesoreria();
+  const intruso = m.familia('intruso', false);
+  c.familias = cabFam + 'F001\treal@ejemplo.test\tFamilia Real\t\tPeque intruso|Mar Ficticia|PRIMARIA|2|A';
+  const r = m.sync();
+  assert.notEqual(m.T.familias.find((f) => f.id === intruso.f.id).estado, 'SOCIA');
+  assert.equal(m.T.familias.length, 1);
+  assert.match(r.tesoreria.familias.errores.join(' '), /F001/);
+});
+
+test('tesorería: un fichero cortado no borra cuentas y lo dice', () => {
+  const { m, c } = conTesoreria();
+  c.cuentas = CUENTAS; m.sync();
+  c.cuentas = CUENTAS.split('\n').slice(0, 2).join('\n') + '\nfin\t2';
+  const r = m.sync();
+  assert.equal(m.T.movimientos.filter((x) => x.publicado === 'SI').length, 2);
+  assert.match(r.errores.join(' '), /incompleto/);
+  assert.match(r.texto, /incompleto/);
+});
+
+test('tesorería: el correo y el alumnado añadidos después al libro llegan a la familia', () => {
+  const { m, c } = conTesoreria();
+  c.familias = cabFam + 'F001\t\tOrdenante Ficticio\t\t';
+  m.sync();
+  c.familias = cabFam + 'F001\tnuevo@ejemplo.test\tOrdenante Ficticio\t600000000\tAna|Ficticia|PRIMARIA|1|A';
+  const r = m.sync();
+  assert.equal(m.T.familias[0].email, 'nuevo@ejemplo.test');
+  assert.equal(m.T.alumnos.length, 1);
+  assert.match(r.texto, /Familias/);
+});
