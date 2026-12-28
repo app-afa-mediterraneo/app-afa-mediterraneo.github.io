@@ -1555,7 +1555,9 @@
         const prev = porN[f.n];
         // Lo ya publicado no cambia de texto solo: el asunto nuevo podría llevar datos que nadie ha revisado.
         if (prev && prev.audiencia !== 'OCULTO') {
-          ['asunto', 'destinatario', 'frente', 'estado', 'registro', 'expediente'].forEach((k) => { if (f[k] !== prev[k]) { if (r.revisar.indexOf(f.n) < 0) r.revisar.push(f.n); delete f[k]; } });
+          // Salvo que se cierre: un estado fijo, sin texto libre, se puede aplicar sin revisar y así deja de salir como plazo.
+          const cierra = /^(contestado|respondido|resuelto|archivado|cerrado)( \(\d{1,2}\/\d{1,2}\/\d{4}\))?$/.test(sinTildes(f.estado));
+          ['asunto', 'destinatario', 'frente', 'estado', 'registro', 'expediente'].forEach((k) => { if (!(k === 'estado' && cierra) && f[k] !== prev[k]) { if (r.revisar.indexOf(f.n) < 0) r.revisar.push(f.n); delete f[k]; } });
         }
         let v;
         try { v = validarFila('escritos', f, prev || null, hoy()); } catch (e) { r.errores.push({ linea: i + 2, motivo: e.detalle || e.codigo }); return; }

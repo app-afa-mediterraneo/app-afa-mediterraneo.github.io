@@ -1693,3 +1693,19 @@ test('turnos: el recordatorio no borra los errores anotados por la tarea anterio
   falla = true; m.reloj += 9 * DIA; m.api.tareas.caducarReservas(); m.api.tareas.recordarTurnos();
   assert.ok(m.T.errores.some((e) => /PayPal/.test(e.detalle)), JSON.stringify(m.T.errores));
 });
+
+test('escritos: un publicado sí pasa a contestado o cerrado al importar, pero ningún otro texto', () => {
+  const m = mundo();
+  const cab = 'n\tfecha\tfrente\tasunto\testado';
+  const fila = (n, estado) => `${n}\t2026-11-30\tClima\tAsunto ${n}\t${estado}`;
+  const imp = (...f) => m.ok('junta.escritos.importar', { texto: [cab, ...f].join('\n') }, m.secre());
+  imp(fila(1, 'Registrado'), fila(2, 'Registrado'), fila(3, 'Registrado'));
+  m.T.escritos.forEach((e) => m.ok('junta.guardar', { tabla: 'escritos', fila: { id: e.id, audiencia: 'PUBLICO' } }, m.secre()));
+  const r = imp(fila(1, 'Contestado (22/12/2026)'), fila(2, 'En seguimiento pasivo; alzada lista'), fila(3, 'Resuelto'));
+  assert.deepEqual(m.T.escritos.map((e) => e.estado), ['Contestado (22/12/2026)', 'Registrado', 'Resuelto']);
+  assert.deepEqual(r.revisar, ['2']);
+  // Cerrado a mano en la app: la hoja atrasada no lo reabre.
+  const r2 = imp(fila(3, 'Registrado'));
+  assert.equal(m.T.escritos[2].estado, 'Resuelto');
+  assert.deepEqual(r2.revisar, ['3']);
+});
