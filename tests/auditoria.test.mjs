@@ -220,11 +220,13 @@ test('PWA: sw.js sin logica/demo, OpenGraph presente, cero innerHTML y config.js
   const sw = leerWeb('sw.js');
   const app = leerWeb('js/app.js');
   const html = leerWeb('index.html');
-  assert.equal(/afa-app-(v\d+)/.exec(sw)?.[1], 'v55');
-  assert.equal(/var VERSION = '(v\d+)'/.exec(app)?.[1], 'v55');
+  // El número no se fija aquí: lo sube publicar.sh. Solo importa que web y service worker coincidan.
+  assert.match(sw, /afa-app-v\d+/);
+  assert.equal(/var VERSION = '(v\d+)'/.exec(app)?.[1], /afa-app-(v\d+)/.exec(sw)[1]);
   assert.doesNotMatch(sw, /js\/(logica|demo)\.js/);
   assert.match(html, /property="og:image" content="https:\/\/app-afa-mediterraneo\.github\.io\/img\/icon-512\.png"/);
   assert.match(html, /property="og:title" content="AFA CEIP Mediterráneo"/);
+  // Vacía aquí (modo demo); en el repositorio público lleva la dirección del servidor.
   assert.match(leerWeb('js/config.js'), /apiUrl:\s*'(|https:\/\/script\.google\.com\/macros\/s\/[^']+\/exec)'/);
   for (const f of ['app.js', 'familia.js', 'admin.js', 'participacion.js', 'expedientes.js', 'logica.js']) {
     // Única excepción: el panel de la campaña, en un marco aislado que no puede ejecutar nada.
