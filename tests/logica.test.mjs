@@ -1864,3 +1864,23 @@ test('tesorería: el correo y el alumnado añadidos después al libro llegan a l
   assert.equal(m.T.alumnos.length, 1);
   assert.match(r.texto, /Familias/);
 });
+
+test('tesorería: quien declara un hijo ajeno no recibe datos del libro, aunque haya pagado', () => {
+  const { m, c } = conTesoreria();
+  const otro = m.familia('pagador');
+  c.familias = cabFam + 'F001\treal@ejemplo.test\tFamilia Real\t600000000\tPeque pagador|Mar Ficticia|PRIMARIA|2|A';
+  m.sync();
+  assert.ok(!m.T.familias.find((f) => f.id === otro.f.id).telefono);
+});
+
+test('tesorería: quien pide borrar sus datos no vuelve a entrar desde el libro', () => {
+  const { m, c } = conTesoreria();
+  c.familias = cabFam + 'F001\tmadre@ejemplo.test\tMadre Ficticia\t600000000\tAna|Ficticia|PRIMARIA|1|A';
+  m.sync();
+  m.ok('datos.suprimir', { confirmar: 'SUPRIMIR' }, m.entrar('madre@ejemplo.test'));
+  m.sync();
+  assert.equal(m.T.familias.length, 1);
+  assert.equal(m.T.familias[0].estado, 'BAJA');
+  assert.equal(m.T.alumnos.length, 0);
+  assert.doesNotMatch(JSON.stringify(m.T.familias), /madre@|600000000|Madre Ficticia/);
+});

@@ -1727,19 +1727,21 @@
         let f = enlace[x.ref] && porId_(enlace[x.ref]);
         if (anulada[x.ref]) { r.errores.push(x.ref + ': su cuota se anuló en la app (' + (f ? f.ref : '') + '). Quítala del libro o márcala a mano'); return; }
         if (f && f.estado === 'BAJA') { r.errores.push(x.ref + ': está de baja en la app (' + f.ref + ')'); return; }
+        // A quien se dio de alta por su cuenta con otro correo no se le copian datos del libro: podría no ser esa familia.
+        const ajena = f && f.consentimiento && f.email !== x.email;
         // El correo de otra familia no se reparte.
         const correoLibre = x.email && !familiaDe(x.email) && !leer('tutores').some((t) => t.email === x.email) ? x.email : '';
         if (!f) {
           if (x.email && !correoLibre) r.sinCorreo++;
           f = insertar('familias', { ref: refFamilia(++max), email: correoLibre, nombre: linea(x.nombre, 'nombre', 100), telefono: x.telefono, estado: 'SOCIA', curso: curso, comunicaciones: 'NO' });
           enlazar(x.ref, f.id); r.altas++;
-        } else {
+        } else if (!ajena) {
           // Lo que se completa después en el libro. Nada de lo que ya tenga la familia se cambia.
           const falta = {}; if (!f.email && correoLibre) falta.email = correoLibre; if (!f.telefono && x.telefono) falta.telefono = x.telefono;
           if (Object.keys(falta).length) f = actualizar('familias', f, falta);
         }
         const suyoYa = leer('alumnos').some((a) => a.familiaId === f.id);
-        if (!suyoYa && x.hijos.length) {
+        if (!suyoYa && !ajena && x.hijos.length) {
           const otros = {}; leer('alumnos').forEach((a) => { otros[claveHijo(a)] = true; });
           insertarVarios('alumnos', x.hijos.filter((h) => !otros[claveHijo(h)]).map((h) => Object.assign({}, h, { familiaId: f.id })));
         }
