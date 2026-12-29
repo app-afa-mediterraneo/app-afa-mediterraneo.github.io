@@ -116,3 +116,10 @@ test('la página no promete ni afirma más de lo probado', () => {
   const html = leer('index.html');
   assert.doesNotMatch(html, /cientos de centros|centenars de centres|fecha y calendario\.|data i calendari\.|electoral/i);
 });
+
+test('el bloque para otros colegios va destacado, en condicional y sin prometer efectos sobre terceros', () => {
+  const html = leer('index.html');
+  assert.equal(html.split('class="seccion destacado"').length - 1, 1);
+  for (const m of ['No es solo para nuestro colegio', 'No és només per al nostre col·legi', 'Si el juez nos da la razón', 'Si el jutge ens dona la raó']) assert.ok(html.includes(m), m);
+  assert.doesNotMatch(html, /jurisprudencia|jurisprudència|Malpartida/i);
+});

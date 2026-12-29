@@ -548,3 +548,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .seccion .remate { font: 700 1.08rem/1.4 var(--titulo); color: var(--azul-oscuro); }
 .detalle .cronologia { margin-left: 4px; }
 @media (min-width: 720px) { .contraste { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+
+/* Utilidad para otros colegios */
+.seccion.destacado { background: var(--arena-suave); border: 3px solid var(--azul); }
+.destacado .remate { margin-top: 12px; }
