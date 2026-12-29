@@ -555,3 +555,92 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* Titularidad del edificio */
 .seccion.titular { border-top: 6px solid var(--coral); }
+
+/* Cifras de portada, índice y barra del móvil */
+section[id] { scroll-margin-top: 84px; }
+.cifras { list-style: none; margin: 0 0 20px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cifras li { background: rgba(255, 253, 247, .12); border: 1px solid rgba(241, 227, 203, .4); border-radius: 14px; padding: 12px; }
+.cifras strong { display: block; font: 700 clamp(1.25rem, 5.6vw, 1.7rem)/1.15 var(--titulo); color: var(--arena); }
+.cifras span { display: block; margin-top: 4px; font-size: .86rem; line-height: 1.35; }
+.indice { display: flex; gap: 8px; margin: 0 -16px 18px; padding: 2px 16px 6px; overflow-x: auto; }
+.indice a { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--borde); border-radius: 99px; background: #fff; font: 700 .84rem var(--titulo); text-decoration: none; }
+.indice a:hover { background: var(--azul-suave); }
+.barra-movil { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--borde); box-shadow: 0 -4px 16px rgba(15, 72, 92, .12); }
+.barra-movil div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* Lo que pedimos, reparto y calendario de los 9.500 € */
+.reconoce blockquote { border-left-color: var(--azul); background: var(--azul-suave); color: var(--azul-oscuro); }
+.pedimos { list-style: none; counter-reset: p; margin: 10px 0 16px; padding: 0; display: grid; gap: 10px; }
+.pedimos li { counter-increment: p; position: relative; padding: 12px 14px 12px 52px; border: 1px solid var(--borde); border-radius: 14px; background: var(--fondo); }
+.pedimos li::before { content: counter(p); position: absolute; left: 14px; top: 13px; width: 26px; height: 26px; border-radius: 50%; background: var(--azul); color: #FFFDF7; font: 700 .88rem/26px var(--titulo); text-align: center; }
+.pedimos strong, .gastos strong { display: block; font-family: var(--titulo); color: var(--azul-oscuro); }
+.pedimos span, .gastos span { font-size: .93rem; }
+.division { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.division span { padding: 12px 8px; border: 1px solid var(--borde); border-radius: 14px; background: #fff; text-align: center; font-size: .84rem; line-height: 1.35; }
+.division strong { display: block; font: 700 clamp(1.1rem, 5vw, 1.7rem)/1.2 var(--titulo); color: var(--azul-oscuro); white-space: nowrap; }
+.division .total { background: var(--coral-suave); border-color: var(--coral); }
+.division .total strong { color: var(--coral-oscuro); }
+.calendario { list-style: none; margin: 10px 0 16px; padding: 0; display: grid; gap: 8px; }
+.calendario li { padding: 10px 12px; border-left: 4px solid var(--azul); border-radius: 10px; background: #fff; font-size: .92rem; line-height: 1.4; }
+.calendario .fecha { display: table; }
+.calendario .alerta { border-left-color: var(--coral); }
+.calendario .alerta .fecha { background: var(--coral-suave); color: var(--coral-oscuro); }
+
+/* Tablas que en el móvil pasan a fichas */
+.tabla tbody th { background: none; font-size: .94rem; }
+.tabla .calor { background: var(--coral-suave); color: var(--coral-oscuro); font-weight: 700; }
+.tabla .grupo th { background: var(--azul-suave); font-size: .8rem; }
+.tabla-fichas { background: #fff; }
+@media (max-width: 719px) {
+  .tabla-fichas { min-width: 0; background: none; }
+  .tabla-fichas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tabla-fichas, .tabla-fichas tbody, .tabla-fichas tr, .tabla-fichas tbody th, .tabla-fichas td { display: block; }
+  .tabla-fichas tr { margin-bottom: 10px; border: 1px solid var(--borde); border-radius: 12px; background: #fff; overflow: hidden; }
+  .tabla.tabla-fichas tbody th { padding: 10px 12px; background: var(--azul-suave); border: 0; white-space: normal; font-size: .94rem; }
+  .tabla.tabla-fichas td { padding: 7px 12px; border: 0; white-space: normal; font-size: .94rem; }
+  .tabla-fichas td::before { content: attr(data-col) ": "; font-weight: 700; color: var(--suave); }
+}
+
+/* Pasos, gasto y cita doble */
+/* Tabla de dos columnas: cabe entera en el móvil */
+.tabla-dos { min-width: 0; background: #fff; }
+.tabla-dos th, .tabla-dos td { width: 50%; }
+.pasos { margin: 10px 0 0; padding-left: 1.3rem; }
+.pasos li + li { margin-top: 8px; }
+.pasos li::marker { font: 700 1rem var(--titulo); color: var(--azul); }
+.gastos { list-style: none; margin: 10px 0 16px; padding: 0; display: grid; gap: 10px; }
+.gastos li { padding: 12px 14px; border: 1px solid var(--borde); border-left: 4px solid var(--verde); border-radius: 12px; background: var(--fondo); }
+.iguales .anuncio blockquote { margin: 0; font: 700 1.02rem/1.4 var(--titulo); color: var(--azul-oscuro); }
+.iguales .anuncio cite { display: block; margin-top: 6px; font: normal 400 .82rem/1.4 var(--cuerpo); color: var(--grafito); }
+.iguales .escrito { background: var(--coral-suave); border-radius: 14px; padding: 14px; }
+.iguales .escrito blockquote { margin: 0; padding: 0; border: 0; background: none; }
+
+@media (min-width: 720px) {
+  .cifras { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .indice { flex-wrap: wrap; margin: 0 0 18px; padding: 0; }
+  .barra-movil { display: none; }
+  .pedimos, .gastos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .calendario { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .calendario li { border-left: 0; border-top: 4px solid var(--azul); }
+  .calendario .alerta { border-top-color: var(--coral); }
+  .contraste.iguales { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 719px) {
+  .pedimos, .gastos { gap: 0; border: 1px solid var(--borde); border-radius: 14px; background: var(--fondo); }
+  .pedimos li, .gastos li { border: 0; border-radius: 0; background: none; padding-top: 9px; padding-bottom: 9px; }
+  .pedimos li + li, .gastos li + li { border-top: 1px solid var(--borde); }
+  .calendario { gap: 0; border-radius: 12px; background: #fff; }
+  .calendario li { display: grid; grid-template-columns: 7.4rem minmax(0, 1fr); gap: 10px; align-items: start; border-radius: 0; background: none; padding: 8px 10px; }
+  .calendario .fecha { display: block; font-size: .8rem; }
+  .datos { gap: 0; }
+  .datos .dato { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: 10px; align-items: center; border-radius: 0; border-bottom-width: 0; padding: 9px 12px; }
+  .datos .dato:last-child { border-bottom-width: 1px; }
+  .dato strong { font-size: 1.2rem; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
+@media print {
+  .cabecera, .indice, .barra-movil, .hero-acciones, .saltar { display: none; }
+  .seccion, .hero { box-shadow: none; break-inside: auto; }
+  .hero { background: none; color: var(--grafito); border: 2px solid var(--azul); }
+  .hero h1, .hero-sub, .hero-nota, .etiqueta, .cifras strong { color: var(--grafito); }
+}

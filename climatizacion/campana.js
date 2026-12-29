@@ -15,7 +15,7 @@
     va: {
       titulo: 'Climatització a les aules — AFA CEIP Mediterráneo',
       imgSrc: 'invassat-va.png',
-      imgAlt: 'Extracte literal de l’informe de l’INVASSAT (EVR/2026/2226/46, pàg. 33), amb mesuraments del 25 de setembre de 2026: de 28,2 a 30,8 °C, els 26 espais mesurats no compleixen el RD 486/1997; conclou que s’han d’adoptar mesures actives de climatització amb prioritat 3 (curt termini).',
+      imgAlt: 'Extracte literal de l’informe de l’INVASSAT (EVR/2026/2226/46, pàg. 33), amb mesuraments del 25 de setembre de 2026: de 28,2 a 30,8 °C, els 26 espais mesurats no complixen el RD 486/1997; conclou que s’han d’adoptar mesures actives de climatització amb prioritat 3 (curt termini).',
       copiado: 'Enllaç copiat: ' + URL_CAMPANA + '?lang=va',
       copiaError: 'No s’ha pogut copiar automàticament. Enllaç: ' + URL_CAMPANA
     }
@@ -139,8 +139,46 @@
     if (bloque) bloque.hidden = false;
   }
 
+  // Días de calendario entre hoy y una fecha AAAA-MM-DD, sin que cuente la hora.
+  function diasHasta(fecha) {
+    var p = fecha.split('-');
+    var hoy = new Date();
+    return Math.round((Date.UTC(+p[0], p[1] - 1, +p[2]) - Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) / 86400000);
+  }
+
+  function pintarDias() {
+    var desde = document.querySelectorAll('[data-dias-desde]');
+    for (var i = 0; i < desde.length; i++) {
+      var pasados = -diasHasta(desde[i].getAttribute('data-dias-desde'));
+      if (pasados > 0) desde[i].textContent = String(pasados);
+    }
+    var hasta = document.querySelectorAll('[data-dias-hasta]');
+    for (var j = 0; j < hasta.length; j++) {
+      var quedan = diasHasta(hasta[j].getAttribute('data-dias-hasta'));
+      if (quedan > 1) {
+        hasta[j].textContent = hasta[j].getAttribute('data-texto').replace('{n}', String(quedan));
+        hasta[j].hidden = false;
+      }
+    }
+  }
+
+  // En el móvil, los botones se quedan abajo mientras no se vean los de arriba ni los del final.
+  function vigilarBarra() {
+    var barra = document.getElementById('barra-movil');
+    if (!barra || typeof window.IntersectionObserver !== 'function') return;
+    var visibles = {};
+    var ojo = new window.IntersectionObserver(function (entradas) {
+      for (var i = 0; i < entradas.length; i++) visibles[entradas[i].target.id] = entradas[i].isIntersecting;
+      barra.hidden = Boolean(visibles.inicio || visibles.aportar);
+    });
+    ojo.observe(document.getElementById('inicio'));
+    ojo.observe(document.getElementById('aportar'));
+  }
+
   function iniciar() {
     cargarCifras();
+    pintarDias();
+    vigilarBarra();
     aplicarIdioma(detectarIdiomaInicial(), false);
 
     var botonesIdioma = document.querySelectorAll('[data-set-lang]');

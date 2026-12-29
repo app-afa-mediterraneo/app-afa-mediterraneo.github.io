@@ -143,3 +143,32 @@ test('los 9.500 euros: el AFA dice que son una trampa, como opinión y con los h
   const html = leer('index.html');
   for (const m of ['9.500 € para aparentar que se actúa', '9.500 € per a aparentar que s’actua', 'No falta voluntad', 'No falta voluntat', 'mal y tarde', 'mal i tard', '17 de julio', '17 de juliol', 'pregunta 23', 'Creemos que ni esta dotación ni el Plan EduClima', 'Creiem que ni esta dotació ni el Pla EduClima']) assert.ok(html.includes(m), m);
 });
+
+test('las cifras de los 26 locales salen de los datos del INVASSAT', () => {
+  const filas = csv('mediciones-invassat-2026.csv');
+  const t = filas.map((f) => Number(f[2]));
+  assert.equal(filas.length, 26);
+  assert.equal(Math.min(...t), 28.2);
+  assert.equal(Math.max(...t), 30.8);
+  assert.equal(t.filter((v) => v >= 30).length, 12);
+  assert.ok(filas.filter((f) => f[0].startsWith('2.ª')).every((f) => Number(f[2]) >= 30));
+  assert.equal(t.filter((v) => v > 29.3).length, 22);
+  assert.ok(filas.every((f) => Number(f[3]) >= 30 && Number(f[3]) <= 70));
+  assert.equal(Math.round(9500 / 26), 365);
+  const html = leer('index.html');
+  for (const m of ['<strong>12 de 26</strong>', '<strong>22 de 26</strong>', '<strong>+3,2 °C</strong>', '<strong>365 €</strong>']) assert.equal(html.split(m).length - 1, 2, m);
+  for (const l of ['es', 'va']) for (const g of ['invassat', 'mapa']) assert.ok(html.includes(`src="grafica-${g}-${l}.svg"`));
+});
+
+test('el índice, el WhatsApp y la imagen para compartir funcionan en los dos idiomas', () => {
+  const html = leer('index.html');
+  const anclas = [...html.matchAll(/href="#([a-z]+)"/g)].map((m) => m[1]);
+  assert.ok(anclas.length >= 16);
+  for (const a of anclas) assert.equal(html.split(`id="${a}"`).length - 1, 1, a);
+  const wa = [...html.matchAll(/https:\/\/wa\.me\/\?text=([^"]+)/g)].map((m) => decodeURIComponent(m[1]));
+  assert.equal(wa.length, 6);
+  for (const t of wa) assert.match(t, /https:\/\/app-afa-mediterraneo\.github\.io\/climatizacion\//);
+  assert.match(html, /og:image" content="[^"]+compartir\.png"/);
+  assert.ok(statSync(new URL('compartir.png', base)).size < 300000);
+  assert.doesNotMatch(html, /\sstyle=/, 'la CSP bloquea los estilos en línea');
+});
