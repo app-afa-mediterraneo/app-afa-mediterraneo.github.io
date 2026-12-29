@@ -516,3 +516,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .avance-cifra { margin: 0 0 8px; font-size: 1.35rem; }
 .avance progress { display: block; width: 100%; height: 18px; accent-color: #3F7E64; }
 .avance p:last-child { margin-bottom: 0; }
+
+/* Mediciones del AFA */
+.datos { display: grid; gap: 10px; margin: 10px 0 16px; }
+.dato { border: 1px solid var(--borde); border-left: 4px solid var(--coral); border-radius: 12px; padding: 12px 14px; background: var(--fondo); }
+.dato strong { display: block; font: 700 1.5rem/1.2 var(--titulo); color: var(--coral-oscuro); }
+.dato span { display: block; font-size: .88rem; color: var(--suave); line-height: 1.4; }
+.grafica { margin: 0 auto 16px; max-width: 640px; border: 1px solid var(--borde); border-radius: 14px; overflow: hidden; background: #fff; }
+.grafica img { display: block; width: 100%; height: auto; }
+.grafica figcaption { padding: 10px 12px; font-size: .88rem; border-top: 1px solid var(--borde); background: var(--arena-suave); }
+.detalle { margin: 0 0 12px; }
+.detalle summary { cursor: pointer; min-height: 44px; display: list-item; padding: 10px 0; font: 700 .96rem var(--titulo); color: var(--azul-oscuro); }
+.detalle .tabla { min-width: 0; }
+.detalle .tabla th, .detalle .tabla td { padding: 6px 4px; font-size: .8rem; white-space: nowrap; }
+.pie-tabla { font-size: .84rem; color: var(--suave); }
+@media (min-width: 720px) { .datos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

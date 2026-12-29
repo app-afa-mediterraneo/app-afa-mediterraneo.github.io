@@ -65,3 +65,40 @@ test('la landing incluye los hechos y descargos legales obligatorios en ES y VA'
   }
   assert.ok(js.includes('invassat-es.png') && js.includes('invassat-va.png'));
 });
+
+const csv = (f) => leer(f).trim().split('\n').slice(1).map((l) => l.split(';'));
+
+test('las cifras de junio salen de las 1.825 lecturas publicadas', () => {
+  const filas = csv('mediciones-junio-2026.csv');
+  assert.equal(filas.length, 1825);
+  const sobre = filas.filter((f) => Number(f[1]) > 27).length;
+  assert.equal(sobre, 1128);
+  const lectivas = filas.filter((f) => {
+    const dia = new Date(f[0].slice(0, 10) + 'T12:00:00Z').getUTCDay();
+    const hora = Number(f[0].slice(11, 13));
+    return dia > 0 && dia < 6 && hora >= 9 && hora < 17;
+  });
+  assert.equal((100 * lectivas.filter((f) => Number(f[1]) > 27).length / lectivas.length).toFixed(1), '60.7');
+  const html = leer('index.html');
+  for (const m of ['61,8', '60,7', '57,1', '1.128', '5 días', '5 dies']) assert.ok(html.includes(m), `falta ${m}`);
+});
+
+test('en septiembre las 303 lecturas superan 27 °C', () => {
+  const filas = csv('mediciones-septiembre-2026.csv');
+  assert.equal(filas.length, 303);
+  assert.ok(filas.every((f) => Number(f[1]) > 27));
+  assert.equal(filas.filter((f) => Number(f[3]) < 27).length, 295);
+});
+
+test('las gráficas y la tabla diaria están en los dos idiomas', () => {
+  const html = leer('index.html');
+  for (const g of ['junio', 'dias', 'septiembre']) {
+    for (const l of ['es', 'va']) {
+      const f = `grafica-${g}-${l}.svg`;
+      assert.ok(statSync(new URL(f, base)).size > 1000, f);
+      assert.ok(html.includes(`src="${f}"`), `index.html no usa ${f}`);
+    }
+  }
+  assert.equal((html.match(/<td>09\/06<\/td>/g) || []).length, 2);
+  assert.ok(html.indexOf('id="mediciones-es"') > html.indexOf('class="cronologia"'), 'el bloque va debajo de lo oficial');
+});
