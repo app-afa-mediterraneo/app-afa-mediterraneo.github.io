@@ -531,3 +531,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .detalle .tabla th, .detalle .tabla td { padding: 6px 4px; font-size: .8rem; white-space: nowrap; }
 .pie-tabla { font-size: .84rem; color: var(--suave); }
 @media (min-width: 720px) { .datos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Anunciado frente a escrito y camino sin fechas */
+.contraste { display: grid; gap: 14px; margin: 12px 0; }
+.rotulo { display: block; font: 700 .8rem var(--titulo); color: var(--suave); margin-bottom: 6px; }
+.anuncio { background: var(--azul-suave); border-radius: 14px; padding: 14px; }
+.anuncio strong { display: block; font: 700 2.4rem/1.1 var(--titulo); color: var(--azul-oscuro); }
+.anuncio p { font-size: .92rem; }
+.escrito blockquote { margin: 0 0 10px; padding: 10px 12px; border-left: 4px solid var(--coral); background: var(--coral-suave); font: 700 1.02rem/1.4 var(--titulo); color: var(--coral-oscuro); }
+.escrito cite { display: block; margin-top: 6px; font: normal 400 .82rem/1.4 var(--cuerpo); color: var(--grafito); }
+.camino { list-style: none; margin: 8px 0 14px; padding: 0; }
+.camino li { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-left: 8px; padding: 9px 0 9px 16px; border-left: 3px dashed var(--borde); }
+.camino li.hecho { border-left: 3px solid var(--verde); }
+.camino em { flex: none; font: normal 700 .8rem var(--titulo); border-radius: 99px; padding: 3px 10px; background: var(--coral-suave); color: var(--coral-oscuro); }
+.camino li.hecho em { background: var(--verde-suave); color: var(--verde); }
+.seccion .remate { font: 700 1.08rem/1.4 var(--titulo); color: var(--azul-oscuro); }
+.detalle .cronologia { margin-left: 4px; }
+@media (min-width: 720px) { .contraste { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }

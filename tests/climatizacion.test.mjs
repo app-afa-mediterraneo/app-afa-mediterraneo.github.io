@@ -102,3 +102,17 @@ test('las gráficas y la tabla diaria están en los dos idiomas', () => {
   assert.equal((html.match(/<td>09\/06<\/td>/g) || []).length, 2);
   assert.ok(html.indexOf('id="mediciones-es"') > html.indexOf('class="cronologia"'), 'el bloque va debajo de lo oficial');
 });
+
+test('arriba se ve lo anunciado frente a lo que consta por escrito, en los dos idiomas', () => {
+  const html = leer('index.html');
+  for (const m of ['Hay anuncios. Las aulas no tienen fecha.', 'Hi ha anuncis. Les aules no tenen data.']) assert.ok(html.includes(m), m);
+  for (const m of ['en proceso de elaboración o no existe', 'no ha sido establecida todavía secuencia ni plazos de ejecución', 'class="camino"']) {
+    assert.ok(html.split(m).length - 1 >= 2, `falta en ES o VA: ${m}`);
+  }
+  assert.ok(html.indexOf('class="contraste"') < html.indexOf('id="img-invassat"'));
+});
+
+test('la página no promete ni afirma más de lo probado', () => {
+  const html = leer('index.html');
+  assert.doesNotMatch(html, /cientos de centros|centenars de centres|fecha y calendario\.|data i calendari\.|electoral/i);
+});
