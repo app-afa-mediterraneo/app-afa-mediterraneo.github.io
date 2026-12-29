@@ -131,3 +131,10 @@ test('la titularidad del edificio va destacada, con sus pruebas y la sentencia s
   for (const m of ['al tratarse de un inmueble de su propiedad', 'ubicados en edificios de su titularidad', '1377/2021', 'inclosa la seua administració, defensa i conservació']) assert.equal(html.split(m).length - 1, 2, m);
   for (const m of ['Ley 8/2010', 'Llei 8/2010', 'no trataba de climatización', 'no tractava de climatització']) assert.ok(html.includes(m), m);
 });
+
+test('los 9.500 euros se explican: portátiles, split fijo con recuperador y potencia', () => {
+  const html = leer('index.html');
+  assert.doesNotMatch(html, /estrictamente provisionales|permite comprar aparatos de aire|permet comprar aparells d’aire/i);
+  for (const m of ['Aparatos portátiles', 'Aparells portàtils', 'recuperador de calor', 'por encima de la potencia contratada', 'per damunt de la potència contractada', 'norma general']) assert.ok(html.includes(m), m);
+  assert.equal(html.split('class="lista-hechos limites"').length - 1, 2);
+});

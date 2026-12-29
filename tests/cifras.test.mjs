@@ -72,7 +72,7 @@ test('la página no muestra el bloque sin servidor o sin cifras', async () => {
 test('la página no afirma lo que se ha corregido', () => {
   const t = leer('climatizacion/index.html');
   for (const mal of [/aprobado en acta|aprovat en acta/i, /6 (meses en caso de silencio|mesos en cas de silenci)/i, /puede pedir la devolución|pot demanar la devolució|a quien lo solicite|a qui ho sol·licite/i,
-    /44,48/, /3\.025|1\.150|485–610/, /01\/06\/2027/, /28\/02\/2027/, /precedente|precedent/i, /certificó|va certificar|certifica /i, /portátiles|portàtils/i]) assert.doesNotMatch(t, mal);
+    /44,48/, /3\.025|1\.150|485–610/, /01\/06\/2027/, /28\/02\/2027/, /precedente|precedent/i, /certificó|va certificar|certifica /i]) assert.doesNotMatch(t, mal);
   for (const bien of [/sin tener que pedirlo/, /sense haver de demanar-ho/, /24\.1/, /sin climatización/, /data-cifra="recaudado"/, /id="avance-barra"/, /\.\.\/js\/config\.js/, /connect-src https:\/\/script\.google\.com https:\/\/script\.googleusercontent\.com/]) assert.match(t, bien);
 });
 
