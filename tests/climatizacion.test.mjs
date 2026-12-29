@@ -187,3 +187,10 @@ test('el índice, el WhatsApp y la imagen para compartir funcionan en los dos id
   assert.ok(statSync(new URL('compartir.png', base)).size < 300000);
   assert.doesNotMatch(html, /\sstyle=/, 'la CSP bloquea los estilos en línea');
 });
+
+test('la historia cita a la Conselleria y deja la falta de voluntad como opinión', () => {
+  const html = leer('index.html');
+  const h = html.slice(html.indexOf('id="historia"'), html.indexOf('id="anuncio"'));
+  for (const m of ['todavía están por concretar', 'en proceso de elaboración o no existe', 'naturaleza exclusivamente informativa', 'no ha sido establecida todavía secuencia ni plazos de ejecución', '30,7 °C']) assert.equal(h.split(m).length - 1, 2, m);
+  for (const m of ['Creemos que no hay voluntad', 'Creiem que no hi ha voluntat', 'la Asamblea lo aprueba', 'l’Assemblea ho aprova']) assert.ok(h.includes(m), m);
+});
