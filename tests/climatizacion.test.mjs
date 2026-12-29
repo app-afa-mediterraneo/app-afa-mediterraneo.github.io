@@ -138,3 +138,8 @@ test('los 9.500 euros se explican: portátiles, split fijo con recuperador y pot
   for (const m of ['Aparatos portátiles', 'Aparells portàtils', 'recuperador de calor', 'por encima de la potencia contratada', 'per damunt de la potència contractada', 'norma general']) assert.ok(html.includes(m), m);
   assert.equal(html.split('class="lista-hechos limites"').length - 1, 2);
 });
+
+test('los 9.500 euros: el AFA dice que son una trampa, como opinión y con los hechos', () => {
+  const html = leer('index.html');
+  for (const m of ['Para nosotros, los 9.500 € son una trampa', 'Per a nosaltres, els 9.500 € són un parany', '17 de julio', '17 de juliol', 'pregunta 23', 'Creemos que ni esta dotación ni el Plan EduClima', 'Creiem que ni esta dotació ni el Pla EduClima']) assert.ok(html.includes(m), m);
+});
