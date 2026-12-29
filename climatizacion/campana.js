@@ -125,6 +125,40 @@
     for (var i = 0; i < nodos.length; i++) nodos[i].textContent = texto;
   }
 
+  // Total acumulado al cerrar cada semana (lunes a domingo). Cada lunes se añade la semana que acaba de cerrar.
+  var SEMANAS_CERRADAS = { 1: 995, 2: 1545 };
+  var DIA = 86400000;
+  var PRIMER_LUNES = Date.UTC(2026, 11, 14);
+
+  function pintarSemanas(d) {
+    var lista = document.getElementById('avance-semanas');
+    var f = String(d.fecha).split('-');
+    if (!lista || !lista.appendChild || f.length !== 3) return;
+    var actual = Math.max(1, Math.floor((Date.UTC(+f[0], f[1] - 1, +f[2]) - PRIMER_LUNES) / (7 * DIA)) + 1);
+    var dia = function (ms) { var x = new Date(ms); return x.getUTCDate() + '/' + (x.getUTCMonth() + 1); };
+    var datos = [];
+    for (var n = 1; n <= actual; n++) {
+      var total = n === actual ? d.recaudado : SEMANAS_CERRADAS[n];
+      if (typeof total !== 'number') continue;
+      var lunes = PRIMER_LUNES + (n - 1) * 7 * DIA;
+      datos.push({ rango: dia(n === 1 ? PRIMER_LUNES + DIA : lunes) + ' – ' + dia(lunes + 6 * DIA), total: total });
+    }
+    var tope = Math.max.apply(null, datos.map(function (x) { return x.total; })) || 1;
+    lista.textContent = '';
+    datos.forEach(function (x) {
+      var li = document.createElement('li');
+      var cifra = document.createElement('strong');
+      var barra = document.createElement('span');
+      var rango = document.createElement('small');
+      cifra.textContent = euros(x.total);
+      barra.style.height = Math.round(x.total / tope * 110) + 'px';
+      barra.setAttribute('aria-hidden', 'true');
+      rango.textContent = x.rango;
+      li.appendChild(cifra); li.appendChild(barra); li.appendChild(rango);
+      lista.appendChild(li);
+    });
+  }
+
   function pintarCifras(d) {
     if (!d || typeof d.recaudado !== 'number' || !(d.objetivo > 0) || typeof d.aportaciones !== 'number') return;
     var pct = Math.floor(d.recaudado / d.objetivo * 100);
@@ -137,6 +171,7 @@
     if (barra) barra.value = Math.min(100, pct);
     var bloque = document.getElementById('avance');
     if (bloque) bloque.hidden = false;
+    pintarSemanas(d);
   }
 
   // Días de calendario entre hoy y una fecha AAAA-MM-DD, sin que cuente la hora.
