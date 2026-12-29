@@ -552,3 +552,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Utilidad para otros colegios */
 .seccion.destacado { background: var(--arena-suave); border: 3px solid var(--azul); }
 .destacado .remate { margin-top: 12px; }
+
+/* Titularidad del edificio */
+.seccion.titular { border-top: 6px solid var(--coral); }

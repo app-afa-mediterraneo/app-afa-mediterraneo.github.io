@@ -121,5 +121,13 @@ test('el bloque para otros colegios va destacado, en condicional y sin prometer 
   const html = leer('index.html');
   assert.equal(html.split('class="seccion destacado"').length - 1, 1);
   for (const m of ['No es solo para nuestro colegio', 'No és només per al nostre col·legi', 'Si el juez nos da la razón', 'Si el jutge ens dona la raó']) assert.ok(html.includes(m), m);
-  assert.doesNotMatch(html, /jurisprudencia|jurisprudència|Malpartida/i);
+  assert.doesNotMatch(html, /jurisprudencia|jurisprudència/i);
+});
+
+test('la titularidad del edificio va destacada, con sus pruebas y la sentencia sin estirarla', () => {
+  const html = leer('index.html');
+  assert.equal(html.split('class="seccion titular"').length - 1, 1);
+  for (const m of ['El edificio es de la Generalitat', 'L’edifici és de la Generalitat']) assert.ok(html.includes(m), m);
+  for (const m of ['al tratarse de un inmueble de su propiedad', 'ubicados en edificios de su titularidad', '1377/2021', 'inclosa la seua administració, defensa i conservació']) assert.equal(html.split(m).length - 1, 2, m);
+  for (const m of ['Ley 8/2010', 'Llei 8/2010', 'no trataba de climatización', 'no tractava de climatització']) assert.ok(html.includes(m), m);
 });
