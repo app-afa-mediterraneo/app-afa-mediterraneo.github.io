@@ -644,3 +644,12 @@ section[id] { scroll-margin-top: 84px; }
   .hero { background: none; color: var(--grafito); border: 2px solid var(--azul); }
   .hero h1, .hero-sub, .hero-nota, .etiqueta, .cifras strong { color: var(--grafito); }
 }
+
+/* Coste y tiempo orientativos */
+.tabla th small { display: block; font-weight: 400; font-size: .85em; opacity: .8; }
+#dotacion .lista-hechos + p { margin-top: .9rem; }
+@media (max-width: 480px) {
+  .division { gap: .4rem; }
+  .division > span { padding-left: .3rem; padding-right: .3rem; }
+  .division strong { font-size: 1.05rem; white-space: nowrap; }
+}

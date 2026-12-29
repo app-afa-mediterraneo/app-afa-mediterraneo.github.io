@@ -132,16 +132,31 @@ test('la titularidad del edificio va destacada, con sus pruebas y la sentencia s
   for (const m of ['Ley 8/2010', 'Llei 8/2010', 'no trataba de climatización', 'no tractava de climatització']) assert.ok(html.includes(m), m);
 });
 
-test('los 9.500 euros se explican: portátiles, split fijo con recuperador y potencia', () => {
+test('los 9.500 euros se explican: hoy no se puede instalar nada, y por qué', () => {
   const html = leer('index.html');
   assert.doesNotMatch(html, /estrictamente provisionales|permite comprar aparatos de aire|permet comprar aparells d’aire/i);
-  for (const m of ['Aparatos portátiles', 'Aparells portàtils', 'recuperador de calor', 'por encima de la potencia contratada', 'per damunt de la potència contractada', 'norma general']) assert.ok(html.includes(m), m);
+  for (const m of ['Hoy no se puede instalar aire acondicionado, ni portátil', 'Hui no es pot instal·lar aire condicionat, ni portàtil', 'memoria técnica', 'memòria tècnica', 'recuperador de calor', 'por encima de la potencia contratada', 'per damunt de la potència contractada', 'norma general']) assert.ok(html.includes(m), m);
   assert.equal(html.split('class="lista-hechos limites"').length - 1, 2);
+});
+
+test('el coste orientativo de climatizar cuadra con sus fuentes', () => {
+  const html = leer('index.html');
+  const split = 1070.44;
+  const ventilacion = (89729.49 / (14445 + 7155)) * 1125;
+  const aula = (split + ventilacion) * 1.21;
+  assert.equal(Math.round(ventilacion), 4673);
+  assert.equal(Math.round((split + ventilacion) * 0.21), 1206);
+  assert.equal(Math.round(aula), 6950);
+  assert.equal(Math.round((22 * aula + 4 * split * 1.21) / 1000), 158);
+  assert.equal(Math.round((9500 / 26 / aula) * 100), 5);
+  for (const m of ['1.070 €', '4.673 €', '1.206 €', '<strong>6.950 €</strong>', '<strong>158.000 €</strong>', '21.600 m³/h']) assert.equal(html.split(m).length - 1, 2, m);
+  for (const m of ['24 meses como poco', '24 mesos com a mínim', 'obligue a la Conselleria a ejecutar la obra con urgencia', 'obligue la Conselleria a executar l’obra amb urgència']) assert.ok(html.includes(m), m);
+  assert.doesNotMatch(html, /Split con unidad exterior móvil|Split amb unitat exterior mòbil|<td[^>]*>No hace falta/);
 });
 
 test('los 9.500 euros: el AFA dice que son una trampa, como opinión y con los hechos', () => {
   const html = leer('index.html');
-  for (const m of ['9.500 € para aparentar que se actúa', '9.500 € per a aparentar que s’actua', 'No falta voluntad', 'No falta voluntat', 'mal y tarde', 'mal i tard', '17 de julio', '17 de juliol', 'pregunta 23', 'Creemos que ni esta dotación ni el Plan EduClima', 'Creiem que ni esta dotació ni el Pla EduClima']) assert.ok(html.includes(m), m);
+  for (const m of ['9.500 € para aparentar que se actúa', '9.500 € per a aparentar que s’actua', 'no falta voluntad', 'no falta voluntat', 'mal y tarde', 'mal i tard', '17 de julio', '17 de juliol', 'pregunta 23', 'Creemos que ni esta dotación ni el Plan EduClima', 'Creiem que ni esta dotació ni el Pla EduClima']) assert.ok(html.includes(m), m);
 });
 
 test('las cifras de los 26 locales salen de los datos del INVASSAT', () => {
