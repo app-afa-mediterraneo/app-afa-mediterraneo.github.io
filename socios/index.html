@@ -22,6 +22,8 @@ details{border-bottom:2px solid var(--ar);padding:12px 0}summary{font-weight:700
 footer{font-size:15px;padding:24px 0;color:#444}a{color:var(--az)}ul{padding-left:20px}
 .pago{position:sticky;top:0;z-index:20;display:flex;flex-direction:column;align-items:center;padding:9px 12px 7px;background:rgba(255,253,247,.96);box-shadow:0 2px 14px rgba(0,0,0,.14)}
 .pago .btn{margin:0 0 5px;padding:13px 10px;max-width:420px;width:100%;font-size:18px}.pago small{font-size:13px}#como,#condiciones{scroll-margin-top:96px}
+section{overflow-x:clip}.partido{display:grid}.partido>*{grid-area:1/1;min-width:0}
+.card.unido{position:relative}.card.unido::before{content:"";position:absolute;top:-9px;left:50%;width:76px;height:19px;background:rgba(226,205,150,.85);transform:translateX(-50%) rotate(-4deg)}
 .portada{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 80% 20%,#1f7d9f 0,#17647F 45%,#0d4154 100%);padding:18px 14px 30px}
 .hojas{position:relative;display:grid;max-width:620px;margin:0 auto}
 .lado{grid-area:1/1;position:relative;filter:drop-shadow(0 10px 18px rgba(0,0,0,.38))}
@@ -111,4 +113,29 @@ footer{font-size:15px;padding:24px 0;color:#444}a{color:var(--az)}ul{padding-lef
 <p><strong>Protección de datos.</strong> Responsable: Asociación de Madres/Padres de Alumnos/as «Colegio Público Mediterráneo» (AFA CEIP Mediterráneo), NIF G46277703. Finalidad: gestionar el alta y la condición de persona asociada. Base: la relación asociativa. La ficha es un formulario de Google y el pago con tarjeta lo gestiona PayPal. Los datos se conservan mientras dure la condición de socio y después, bloqueados, durante los plazos legales. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). Puedes acceder, rectificar, suprimir, oponerte, limitar el tratamiento o pedir la portabilidad escribiendo a ampa.mediterraneo.pto@gmail.com.</p></div></footer>
 <script>function copiar(t,b){var ok=function(){var o=b.dataset.o||(b.dataset.o=b.textContent);b.textContent='¡Copiado!';setTimeout(function(){b.textContent=o},1500)};
 function viejo(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(e){prompt('Copia:',t)}a.remove()}
-if(navigator.clipboard){navigator.clipboard.writeText(t).then(ok,viejo)}else viejo()}</script></body></html>
+if(navigator.clipboard){navigator.clipboard.writeText(t).then(ok,viejo)}else viejo()}
+(function(){
+if(matchMedia('(prefers-reduced-motion:reduce)').matches||!window.CSS||!CSS.supports('clip-path','polygon(0 0,1px 0,1px 1px)'))return;
+var items=[].slice.call(document.querySelectorAll('section .w > *')).map(function(el,k){
+  var h=el.offsetHeight||60,n=Math.max(4,Math.round(h/9)),pts=[];
+  for(var i=0;i<=n;i++){var x=Math.sin(i/2.3+k)*4+((i*7919+k*131)%11-5)*.8;pts.push('calc(50% + '+x.toFixed(1)+'px) '+(i*100/n).toFixed(2)+'%')}
+  var m=getComputedStyle(el).margin,antes=el.style.margin,w=document.createElement('div'),b=el.cloneNode(true);
+  w.className='partido';w.style.margin=m;el.style.margin=b.style.margin='0';
+  b.setAttribute('aria-hidden','true');b.setAttribute('inert','');b.style.pointerEvents='none';
+  el.parentNode.insertBefore(w,el);w.appendChild(el);w.appendChild(b);
+  el.style.clipPath='polygon(0 0,'+pts.join(',')+',0 100%)';b.style.clipPath='polygon('+pts.join(',')+',100% 100%,100% 0)';
+  var it={w:w,a:el,b:b,m:antes,p:0,pago:!!el.closest('#como')};
+  w.addEventListener('pointerdown',function(){unir(it)});
+  return it});
+function unir(it){if(it.hecho)return;it.hecho=true;var a=it.a;a.style.clipPath=a.style.transform='';a.style.margin=it.m;
+  it.w.parentNode.replaceChild(a,it.w);if(a.classList.contains('card'))a.classList.add('unido')}
+function pinta(){var vh=innerHeight,fin=scrollY+vh>=document.documentElement.scrollHeight-4;
+  items.forEach(function(it){if(it.hecho)return;
+    var top=it.w.getBoundingClientRect().top,p=fin?1:(vh*.97-top)/(vh*(it.pago?.2:.47));
+    it.p=Math.max(it.p,Math.min(1,p));if(it.p>=1)return unir(it);
+    var q=1-it.p;
+    it.a.style.transform='translate('+(-26*q)+'px,0) rotate('+(-2.6*q)+'deg)';
+    it.b.style.transform='translate('+(30*q)+'px,'+(14*q)+'px) rotate('+(3.4*q)+'deg)';
+    it.b.style.opacity=.2+.8*it.p*it.p})}
+addEventListener('scroll',pinta,{passive:true});addEventListener('resize',pinta);pinta()})();
+</script></body></html>
